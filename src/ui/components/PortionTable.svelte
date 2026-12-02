@@ -2,7 +2,7 @@
   /**
    * Quantités à peser pour N blocs, arrondies au pas de leur unité (SPEC v1.1 §5),
    * avec l'écart d'arrondi par ingrédient et le signalement « arrondi fort ».
-   * `compact` (feuille de détail du Jour, SPEC v1.3 §10) : quantité et équivalence seules.
+   * `compact` (feuille de détail du Jour, SPEC v1.4 §1) : quantité et équivalence seules.
    */
   import { formatAmount, hintFor } from '../../domain/amountFormat';
   import type { PortionLine } from '../../domain/calc';

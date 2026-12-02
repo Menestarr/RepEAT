@@ -1,5 +1,5 @@
 /**
- * Confirmation des actions destructrices (SPEC v1.3 §14) : une seule fenêtre stylée
+ * Confirmation des actions destructrices (SPEC v1.4 §5) : une seule fenêtre stylée
  * (ConfirmDialog, montée dans App) à la place de window.confirm.
  */
 export type ConfirmOptions = {

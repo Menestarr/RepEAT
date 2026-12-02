@@ -320,7 +320,7 @@
   }
 
   /**
-   * Applique un modèle (SPEC v1.3 §13) : journée vide, on part du modèle ; journée commencée,
+   * Applique un modèle (SPEC v1.4 §4) : journée vide, on part du modèle ; journée commencée,
    * ses recettes s'ajoutent. Recette déjà au menu : kcal additionnées dans l'entrée existante
    * (sa version est conservée), comme avec « + ».
    */
