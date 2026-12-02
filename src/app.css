@@ -15,11 +15,19 @@
   --warn-soft: #fbe6c4;
   --danger: #b3261e;
   --danger-soft: #fbe1de;
-  --radius: 12px;
+  /* Macros (v1.3) : une couleur par macro, partout. */
+  --c-prot: #b0532c;
+  --c-carb: #d39a2f;
+  --c-fat: #7c8a35;
+  --shadow: 0 1px 2px rgb(74 42 20 / 0.06), 0 6px 18px rgb(74 42 20 / 0.08);
+  --shadow-lg: 0 -8px 32px rgb(46 29 20 / 0.18);
+  --radius: 18px;
+  --radius-sm: 12px;
+  --font-display: 'Fraunces Variable', Georgia, serif;
   --tap: 44px;
   --nav-h: 60px;
   color-scheme: light;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Nunito Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 16px;
   line-height: 1.4;
   color: var(--text);
@@ -44,6 +52,11 @@
     --warn-soft: #3d2a12;
     --danger: #ff8a80;
     --danger-soft: #3d1c1a;
+    --c-prot: #e58a62;
+    --c-carb: #f0c060;
+    --c-fat: #b5c46a;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 18px rgb(0 0 0 / 0.25);
+    --shadow-lg: 0 -8px 32px rgb(0 0 0 / 0.5);
     color-scheme: dark;
   }
 }
@@ -65,7 +78,10 @@ h3 {
   margin: 0 0 0.5rem;
 }
 h1 {
-  font-size: 1.4rem;
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
 }
 h2 {
   font-size: 1.15rem;
@@ -87,10 +103,11 @@ button,
   min-height: var(--tap);
   min-width: var(--tap);
   padding: 0 1rem;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
+  font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -132,7 +149,7 @@ textarea {
   font-size: 16px; /* évite le zoom iOS */
   min-height: var(--tap);
   padding: 0 0.75rem;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
@@ -179,9 +196,10 @@ label.check {
 
 .card {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius);
-  padding: 1rem;
+  box-shadow: var(--shadow);
+  padding: 1.1rem;
   margin-bottom: 1rem;
 }
 

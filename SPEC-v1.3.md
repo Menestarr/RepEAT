@@ -1,0 +1,35 @@
+# SPEC v1.3 : interface grand public
+
+Retour utilisateur : interface « trop tech ». Référence : applis de suivi nutritionnel grand public (anneau de progression, chiffre héros en kcal, liste de repas en cartes, actions dans des feuilles du bas). Le modèle de données ne change pas (export schéma 3).
+
+## 1. Principes
+
+- Les kcal sont l'unité principale affichée ; les blocs restent visibles en petit (modèle inchangé : multiples de 0,5 bloc).
+- L'écran Jour montre ce qui est mangé, pas les réglages. Les réglages d'une recette passent dans une feuille dédiée.
+- Une action principale par écran (« Ajouter une recette »).
+
+## 2. En-tête de la journée (`DayHero`)
+
+- Anneau : kcal restantes au centre ; « +N kcal en trop » en rouge si dépassement ; « Pile, objectif atteint » en vert.
+- À droite : kcal mangées / cible, blocs et écart d'arrondi en petit, barre P/G/L proportionnelle aux kcal de chaque macro, grammes par macro, phase en pastille.
+
+## 3. Feuilles du bas (`BottomSheet`)
+
+- `<dialog>` modal : focus piégé, Échap et bouton retour natifs, fermeture par ✕ ou appui sur le fond.
+- « Ajouter une recette » : recherche + catalogue groupé par catégorie ; « + » ajoute la recette entière (SPEC v1.2 §5) et laisse la feuille ouverte pour enchaîner ; une recette déjà au menu ouvre son détail.
+- Détail d'une recette du jour : champ kcal en grand avec − / +, blocs en petit, « Compléter avec le reste », macros (SPEC v1.2 §7), « Voir la recette », « Retirer du menu ».
+
+## 4. Liste « Au menu »
+
+Lignes en lecture seule : pictogramme de catégorie, nom, grammes P/G/L, kcal. Appui sur la ligne : feuille de détail. La compensation de défilement (SPEC v1.2 §6) est retirée : la liste de recherche n'est plus sur le même écran que « Au menu ».
+
+## 5. Style
+
+- Polices auto-hébergées (fontsource, sous-ensemble latin, précachées pour le hors-ligne) : Fraunces pour les titres et chiffres héros, Nunito pour le texte.
+- Couleurs macros dédiées (`--c-prot`, `--c-carb`, `--c-fat`), ombres douces, rayons 18 px / 12 px, palette chocolat (v1.2.1) conservée, clair et sombre.
+- Barre de navigation à icônes au trait (`Icon`), onglet actif en pastille.
+- Notifications : une seule info à la fois, la plus récente remplace les précédentes ; les erreurs s'empilent.
+
+## 6. Hors v1.3
+
+- Moments de repas (petit-déjeuner, déjeuner, dîner, collation) : nécessite un champ par entrée du jour, donc un schéma d'export 4 et une migration.

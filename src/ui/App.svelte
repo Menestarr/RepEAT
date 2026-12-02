@@ -15,6 +15,7 @@
   import History from './screens/History.svelte';
   import HistoryDay from './screens/HistoryDay.svelte';
   import InstallGate from './screens/InstallGate.svelte';
+  import Icon, { type IconName } from './components/Icon.svelte';
   import Phases from './screens/Phases.svelte';
   import RecipeEdit from './screens/RecipeEdit.svelte';
   import Settings from './screens/Settings.svelte';
@@ -55,12 +56,12 @@
 
   const section = $derived(route.parts[0] ?? 'jour');
 
-  const nav = [
-    { id: 'jour', label: 'Jour', icon: '◐' },
-    { id: 'catalogue', label: 'Recettes', icon: '▤' },
-    { id: 'aliments', label: 'Aliments', icon: '◇' },
-    { id: 'historique', label: 'Historique', icon: '↺' },
-    { id: 'reglages', label: 'Réglages', icon: '⚙' },
+  const nav: { id: IconName; label: string }[] = [
+    { id: 'jour', label: 'Jour' },
+    { id: 'catalogue', label: 'Recettes' },
+    { id: 'aliments', label: 'Aliments' },
+    { id: 'historique', label: 'Historique' },
+    { id: 'reglages', label: 'Réglages' },
   ];
 
   function activeNav(id: string): boolean {
@@ -139,7 +140,7 @@
   <nav aria-label="Navigation principale">
     {#each nav as n (n.id)}
       <a href={href('/' + n.id)} class:active={activeNav(n.id)} aria-current={activeNav(n.id) ? 'page' : undefined}>
-        <span class="icon" aria-hidden="true">{n.icon}</span>
+        <span class="icon"><Icon name={n.id} /></span>
         <span>{n.label}</span>
       </a>
     {/each}
@@ -167,7 +168,9 @@
     left: 0;
     right: 0;
     display: flex;
-    background: var(--surface);
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border-top: 1px solid var(--border);
     padding-bottom: env(safe-area-inset-bottom, 0px);
     z-index: 10;
@@ -185,12 +188,17 @@
     text-decoration: none;
   }
   nav a .icon {
-    font-size: 1.25rem;
-    line-height: 1;
+    display: flex;
+    padding: 2px 14px;
+    border-radius: 999px;
+    transition: background 0.15s;
   }
   nav a.active {
     color: var(--accent);
-    font-weight: 700;
+    font-weight: 800;
+  }
+  nav a.active .icon {
+    background: var(--accent-soft);
   }
   @media (min-width: 900px) {
     nav {
@@ -233,6 +241,7 @@
     background: var(--text);
     color: var(--bg);
     border: 0;
+    border-radius: var(--radius-sm);
     box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
   }
   .toast.error {

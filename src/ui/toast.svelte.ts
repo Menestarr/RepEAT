@@ -6,6 +6,10 @@ let seq = 0;
 
 export function notify(text: string, kind: Toast['kind'] = 'info'): void {
   const id = ++seq;
+  // Une seule info à la fois : la plus récente remplace les précédentes (les erreurs restent).
+  if (kind === 'info') {
+    for (let i = toasts.length - 1; i >= 0; i--) if (toasts[i]?.kind === 'info') toasts.splice(i, 1);
+  }
   toasts.push({ id, text, kind });
   setTimeout(() => dismiss(id), kind === 'error' ? 8000 : 3000);
 }

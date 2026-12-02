@@ -83,70 +83,104 @@
   }
 </script>
 
-{#if target && !readOnly}
-  <div class="macro-edit">
-    <label class="m">
-      <span>P</span>
-      <input type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" aria-label="Protéines (g) de {name}" {disabled} bind:value={protText} {onfocus} {onkeydown} {onblur} />
-      <span class="muted">g</span>
-    </label>
-    <label class="m">
-      <span>L</span>
-      <input type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" aria-label="Lipides (g) de {name}" {disabled} bind:value={fatText} {onfocus} {onkeydown} {onblur} />
-      <span class="muted">g</span>
-    </label>
-    <span class="num">G {fmtInt(achieved.carb)} g</span>
-    <button type="button" class="ghost small" {disabled} onclick={() => oncommit(undefined)} aria-label="Revenir aux proportions de {name}">Auto</button>
-  </div>
-  {#if !exact}
-    <p class="small warn-text num">
-      Cible inatteignable à ces kcal : P {fmtInt(achieved.prot)} g, L {fmtInt(achieved.fat)} g.
-    </p>
-  {/if}
-{:else}
-  <div class="small muted num summary">
-    <span>P {fmtInt(achieved.prot)} · G {fmtInt(achieved.carb)} · L {fmtInt(achieved.fat)} g</span>
-    {#if !readOnly && adjustable}
-      <button type="button" class="ghost small" {disabled} onclick={() => oncommit(natural)} aria-label="Régler les macros de {name}">Macros</button>
+<div class="macros">
+  <ul class="chips num">
+    <li><i style="background: var(--c-prot)"></i><b>{fmtInt(achieved.prot)} g</b> protéines</li>
+    <li><i style="background: var(--c-carb)"></i><b>{fmtInt(achieved.carb)} g</b> glucides</li>
+    <li><i style="background: var(--c-fat)"></i><b>{fmtInt(achieved.fat)} g</b> lipides</li>
+  </ul>
+
+  {#if target && !readOnly}
+    <p class="small muted intro">Quantités ajustées pour viser ces macros ; les glucides complètent les kcal.</p>
+    <div class="fields">
+      <label class="m">
+        <span>Protéines</span>
+        <span class="input">
+          <input type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" aria-label="Protéines (g) de {name}" {disabled} bind:value={protText} {onfocus} {onkeydown} {onblur} />
+          <span class="muted">g</span>
+        </span>
+      </label>
+      <label class="m">
+        <span>Lipides</span>
+        <span class="input">
+          <input type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" aria-label="Lipides (g) de {name}" {disabled} bind:value={fatText} {onfocus} {onkeydown} {onblur} />
+          <span class="muted">g</span>
+        </span>
+      </label>
+    </div>
+    {#if !exact}
+      <p class="small warn-text num">
+        Impossible d'atteindre cette cible avec ces kcal. Au plus proche : {fmtInt(achieved.prot)} g de protéines, {fmtInt(achieved.fat)} g de lipides.
+      </p>
     {/if}
-  </div>
-{/if}
+    <button type="button" class="ghost small reset" {disabled} onclick={() => oncommit(undefined)}>Revenir aux proportions de la recette</button>
+  {:else if !readOnly && adjustable}
+    <button type="button" class="tune" {disabled} onclick={() => oncommit(natural)} aria-label="Régler les macros de {name}">
+      Régler protéines et lipides
+    </button>
+  {/if}
+</div>
 
 <style>
-  .macro-edit {
+  .chips {
+    list-style: none;
+    margin: 0;
+    padding: 0;
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: 0.3rem 0.5rem;
-    margin-top: 0.3rem;
-    font-size: 0.9rem;
+    gap: 0.4rem;
+  }
+  .chips li {
+    background: var(--surface-2);
+    border-radius: 999px;
+    padding: 0.2rem 0.65rem;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .chips b {
+    color: var(--text);
+  }
+  .chips i {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    margin-right: 0.35rem;
+    vertical-align: 1px;
+  }
+  .intro {
+    margin: 0.75rem 0 0.5rem;
+  }
+  .fields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
   }
   .m {
-    display: flex;
-    align-items: baseline;
-    gap: 0.2rem;
     margin: 0;
   }
-  .m input {
-    width: 2.7rem;
-    min-height: 36px;
-    text-align: center;
-    padding-left: 0.2rem;
-    padding-right: 0.2rem;
-    font-variant-numeric: tabular-nums;
-  }
-  .summary {
+  .input {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.2rem;
   }
-  .summary button,
-  .macro-edit button {
-    min-height: 32px;
+  .input input {
+    text-align: center;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .tune {
+    margin-top: 0.75rem;
+    width: 100%;
+  }
+  .reset {
+    margin-top: 0.5rem;
+    padding: 0;
+    color: var(--accent);
   }
   .warn-text {
     color: var(--warn);
-    margin: 0.2rem 0 0;
+    margin: 0.5rem 0 0;
   }
 </style>
