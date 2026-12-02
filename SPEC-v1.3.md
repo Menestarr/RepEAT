@@ -41,3 +41,9 @@ Lignes en lecture seule : pictogramme de catégorie, nom, grammes P/G/L, kcal. A
 ## 8. v1.3.2
 
 - « Au menu » débordait à droite avec un nom long : la grille n'avait pas de colonne bornée et s'élargissait au nom (une ligne, sans retour). Colonne `minmax(0, 1fr)`, nom sur 2 lignes au plus, kcal jamais compressées.
+
+## 9. v1.3.3 : logo
+
+- R (Fraunces 800, converti en tracé : pas de police requise) au centre d'un anneau de progression caramel aux 3/4, sur fond chocolat. Reprend l'anneau de l'écran Jour.
+- `icon.svg` (favicon), `icon-192.png`, `icon-512.png` (aussi `maskable` : l'anneau, rayon extérieur 38,5 %, tient dans la zone sûre de 40 %), `apple-touch-icon.png`.
+- iOS fige l'icône à l'ajout sur l'écran d'accueil : la nouvelle n'apparaît qu'après suppression et nouvel ajout, ce qui efface les données de l'app. Export complet avant, import après.
