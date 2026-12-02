@@ -60,8 +60,8 @@ describe('modèles : utilisation', () => {
     if (back.export_type !== 'full') throw new Error('export complet attendu');
     expect(back.data.templates[0]!.last_used_at).toEqual(expect.any(String));
 
-    const old = structuredClone(file);
-    delete (old.data.templates[0] as { last_used_at?: string }).last_used_at;
+    const old = JSON.parse(JSON.stringify(file)) as { data: { templates: { last_used_at?: string }[] } };
+    delete old.data.templates[0]!.last_used_at;
     expect(() => parseExport(JSON.stringify(old))).not.toThrow();
 
     const bad = JSON.parse(JSON.stringify(file)) as { data: { templates: { last_used_at: unknown }[] } };
