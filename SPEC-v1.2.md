@@ -121,3 +121,8 @@ Vérifié dans Chromium (Pixel 7) : ligne de recherche stable à 0,3 px près su
 - Cible de macros à l'échelle de la journée (répartie entre les recettes).
 - Cible de glucides explicite (G est toujours déduit).
 - Entrée de whey par parfum.
+
+## 11. v1.2.1
+
+- **Correctif** : « Échec de l'enregistrement (journée) : DataCloneError » en changeant les kcal d'une recette en mode macros. La cible `macros` restait un proxy d'état Svelte après la copie superficielle des entrées, et IndexedDB ne sait pas le cloner. Corrigé à deux niveaux : instantané (`$state.snapshot`) avant toute écriture dans l'écran Jour, et copie explicite des entrées de journée et de modèle dans le repository (objets simples, sans champ inconnu). Test de non-régression avec un `Proxy`.
+- **Palette chocolat** : crème, cacao (`#6b3a1f`), caramel (`#e2a66b` en sombre et dans l'icône). Mode clair et sombre, contrastes texte et boutons ≥ 4,5:1 (WCAG AA). Icônes PNG régénérées, `theme_color` et `background_color` du manifeste mis à jour.

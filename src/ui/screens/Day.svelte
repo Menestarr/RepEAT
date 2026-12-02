@@ -116,8 +116,14 @@
     return !!cur && cur.id !== v.id;
   }
 
-  async function saveEntries(entries: DayEntry[]) {
+  /**
+   * Entrées construites à partir de `day` ($state) : une copie superficielle garde des
+   * objets imbriqués proxifiés (ex. `macros`), qu'IndexedDB refuse de cloner
+   * (DataCloneError). Toute écriture passe donc par un instantané.
+   */
+  async function saveEntries(input: DayEntry[]) {
     if (busy) return;
+    const entries = $state.snapshot(input);
     busy = true;
     try {
       const r = repos();
@@ -290,7 +296,7 @@
   async function saveTemplate(e: SubmitEvent) {
     e.preventDefault();
     const entries = items.map((i) => withMacros({ recipe_id: i.version.recipe_id, blocks: i.entry.blocks }, i.entry.macros));
-    const ok = await attempt(() => repos().templates.create(templateName, entries), 'Modèle enregistré.');
+    const ok = await attempt(() => repos().templates.create(templateName, $state.snapshot(entries)), 'Modèle enregistré.');
     if (ok) {
       templateName = '';
       showTemplateForm = false;
