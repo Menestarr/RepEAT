@@ -36,7 +36,7 @@
   import { Autosave } from '../autosave';
   import FoodPicker from '../components/FoodPicker.svelte';
   import PortionTable from '../components/PortionTable.svelte';
-  import { withoutParam, withReturn } from '../paths';
+  import { safeReturnPath, withoutParam, withReturn } from '../paths';
   import { currentPath, go, href, replace, route } from '../router.svelte';
   import { attempt, notify } from '../toast.svelte';
 
@@ -295,9 +295,12 @@
   }
 
   void load();
+
+  /** Écran appelant (ex. détail d'une recette du jour), sinon le catalogue. */
+  const back = $derived(safeReturnPath(route.query.get('retour')));
 </script>
 
-<a class="btn ghost" href={href('/catalogue')}>‹ Recettes</a>
+<a class="btn ghost" href={href(back ?? '/catalogue')}>{back ? '‹ Retour' : '‹ Recettes'}</a>
 
 {#if !loaded}
   <p class="muted">Chargement…</p>

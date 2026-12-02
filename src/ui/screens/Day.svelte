@@ -16,7 +16,8 @@
     type Template,
   } from '../../domain/types';
   import { activePhase } from '../../domain/versions';
-  import { go, href, route } from '../router.svelte';
+  import { currentPath, go, href, replace, route } from '../router.svelte';
+  import { withoutParam, withParam, withReturn } from '../paths';
   import { data } from '../store.svelte';
   import { CATEGORY_EMOJI } from '../categoryStyle';
   import BottomSheet from '../components/BottomSheet.svelte';
@@ -49,6 +50,23 @@
   let addOpen = $state(false);
   /** Feuille de détail : recipe_version_id de l'entrée ouverte. */
   let detailId = $state<string | null>(null);
+
+  // Retour depuis « Voir la recette » : `detail` rouvre la feuille, puis est retiré de l'URL
+  // (fermer la feuille ne doit pas la rouvrir au prochain Précédent).
+  $effect(() => {
+    const d = route.query.get('detail');
+    if (!d) return;
+    detailId = d;
+    const here = currentPath();
+    if (here.startsWith('/jour')) replace(withoutParam(here, 'detail'));
+  });
+
+  /** « Voir la recette » : l'entrée courante mémorise la feuille ouverte (Précédent et ‹ Retour y ramènent). */
+  function openRecipe(recipeId: string, versionId: string) {
+    const here = withParam(withoutParam(currentPath(), 'detail'), 'detail', versionId);
+    replace(here);
+    go(withReturn(`/recette/${recipeId}`, here));
+  }
 
   $effect(() => {
     void data.rev;
@@ -512,7 +530,7 @@
         <button class="update" onclick={() => updateVersion(detail.entry)}>La recette a changé : utiliser la nouvelle version</button>
       {/if}
       <div class="detail-actions">
-        {#if detail.recipe}<a class="btn ghost" href={href(`/recette/${rid}`)}>Voir la recette</a>{/if}
+        {#if detail.recipe}<button onclick={() => openRecipe(rid, detail.entry.recipe_version_id)}>Voir la recette</button>{/if}
         <button class="ghost danger-text" disabled={busy} onclick={() => removeRecipe(rid)}>Retirer du menu</button>
       </div>
     {/if}

@@ -59,3 +59,9 @@ Lignes en lecture seule : pictogramme de catégorie, nom, grammes P/G/L, kcal. A
 - Navigation : Jour, Recettes, Aliments, Réglages.
 - Anciens liens : `#/historique/<date>` redirige vers `#/jour?date=<date>`, `#/historique` vers `#/jour` (remplacement d'entrée, Précédent ne boucle pas).
 - Code mort retiré : écrans History et HistoryDay, `formatDateShortFr`, `versionNumber`.
+
+## 12. Retour depuis « Voir la recette »
+
+- « Voir la recette » remplace l'entrée courante par `/jour?date=…&detail=<recipe_version_id>`, puis ouvre `/recette/<id>?retour=<cette URL>`.
+- Écran Recette : avec `retour`, le lien du haut devient « ‹ Retour » vers l'appelant ; sans, « ‹ Recettes » (inchangé).
+- Écran Jour : `detail` rouvre la feuille de la recette, puis est retiré de l'URL. « ‹ Retour » et le Précédent du navigateur (geste iOS compris) ramènent à la portion consultée.
