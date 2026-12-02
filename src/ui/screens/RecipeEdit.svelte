@@ -37,6 +37,7 @@
   import FoodPicker from '../components/FoodPicker.svelte';
   import PortionTable from '../components/PortionTable.svelte';
   import { safeReturnPath, withoutParam, withReturn } from '../paths';
+  import { confirmAction } from '../confirm.svelte';
   import { currentPath, go, href, replace, route } from '../router.svelte';
   import { attempt, notify } from '../toast.svelte';
 
@@ -193,7 +194,12 @@
   }
 
   async function discardDraft() {
-    if (!confirm('Abandonner le brouillon ? Les modifications non enregistrées seront perdues.')) return;
+    const ok = await confirmAction({
+      title: 'Abandonner le brouillon ?',
+      message: 'Les modifications non enregistrées de cette recette seront perdues.',
+      confirmLabel: 'Abandonner',
+    });
+    if (!ok) return;
     await autosave.cancel();
     await attempt(() => repos().drafts.remove(draftId));
     hasDraft = false;
@@ -238,8 +244,15 @@
     else l.role = value as MacroRole;
   }
 
-  function removeLine(key: number) {
-    lines = lines.filter((l) => l.key !== key);
+  async function removeLine(key: number) {
+    const l = lines.find((x) => x.key === key);
+    if (!l) return;
+    const ok = await confirmAction({
+      title: 'Retirer cet ingrédient ?',
+      message: `« ${l.food.name} » sera retiré de la recette. La recette n'est modifiée qu'à l'enregistrement ; les versions précédentes restent restaurables.`,
+      confirmLabel: 'Retirer',
+    });
+    if (ok) lines = lines.filter((x) => x.key !== key);
   }
 
   async function save(e: SubmitEvent) {

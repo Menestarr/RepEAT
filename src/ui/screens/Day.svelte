@@ -28,6 +28,7 @@
   import PortionTable from '../components/PortionTable.svelte';
   import MacroFields from '../components/MacroFields.svelte';
   import { attempt, notify } from '../toast.svelte';
+  import { confirmAction } from '../confirm.svelte';
 
   const date = $derived.by(() => {
     const q = route.query.get('date');
@@ -202,6 +203,9 @@
    * le premier + l'ajoute entière (SPEC v1.2 §5).
    */
   function changeBlocks(recipeId: string, delta: number) {
+    const inMenu = blocksByRecipe[recipeId] ?? 0;
+    // « − » jusqu'à 0 retire la recette : même confirmation que « Retirer du menu ».
+    if (inMenu > 0 && inMenu + delta <= 0) return void removeRecipe(recipeId);
     updateBlocks(recipeId, (b) => {
       const cur = currents.get(recipeId);
       return b === 0 && delta > 0 && cur ? wholeRecipeBlocks(cur) : b + delta;
@@ -210,12 +214,19 @@
 
   /** Saisie directe des kcal (KcalField) ; l'arrondi au demi-bloc est signalé. */
   function commitKcal(recipeId: string, input: Exclude<KcalInput, { kind: 'invalid' }>) {
-    if (input.kind === 'remove') return removeRecipe(recipeId);
+    if (input.kind === 'remove') return void removeRecipe(recipeId);
     if (input.adjusted) notify(`Arrondi à ${fmtInt(input.blocks * 100)} kcal.`);
     updateBlocks(recipeId, () => input.blocks);
   }
 
-  function removeRecipe(recipeId: string) {
+  async function removeRecipe(recipeId: string) {
+    const name = recipeById.get(recipeId)?.name ?? 'cette recette';
+    const ok = await confirmAction({
+      title: 'Retirer du menu ?',
+      message: `« ${name} » sera retirée de cette journée, avec ses kcal et ses macros réglées.`,
+      confirmLabel: 'Retirer',
+    });
+    if (!ok) return;
     detailId = null;
     updateBlocks(recipeId, () => 0);
   }
@@ -342,7 +353,12 @@
 
   async function resetDay() {
     if (!day) return;
-    if (!confirm('Recommencer la journée ? Les recettes au menu seront retirées.')) return;
+    const ok = await confirmAction({
+      title: 'Recommencer la journée ?',
+      message: 'Toutes les recettes au menu de cette journée seront retirées, macros réglées comprises. Action définitive.',
+      confirmLabel: 'Recommencer',
+    });
+    if (!ok) return;
     await attempt(() => repos().days.remove(day!.id), 'Journée réinitialisée.');
   }
 
@@ -465,11 +481,11 @@
         {:else}
           <button class="ghost small" onclick={() => (showTemplateForm = true)}>Enregistrer comme modèle</button>
         {/if}
-        <button class="ghost small" onclick={resetDay}>Recommencer la journée</button>
+        <button class="ghost small danger-text" onclick={resetDay}><span aria-hidden="true">⚠️</span> Recommencer la journée</button>
       </div>
     {:else if day}
       <div class="more">
-        <button class="ghost small" onclick={resetDay}>Recommencer la journée</button>
+        <button class="ghost small danger-text" onclick={resetDay}><span aria-hidden="true">⚠️</span> Recommencer la journée</button>
       </div>
     {/if}
   {/if}
@@ -784,6 +800,9 @@
   }
   .more button {
     color: var(--muted);
+  }
+  .more button.danger-text {
+    color: var(--danger);
   }
   .more form {
     width: 100%;

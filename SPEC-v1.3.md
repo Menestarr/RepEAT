@@ -74,3 +74,9 @@ Lignes en lecture seule : pictogramme de catégorie, nom, grammes P/G/L, kcal. A
 - Tri : utilisés le plus récemment d'abord (`last_used_at`, mis à jour à chaque application), puis jamais utilisés, par nom.
 - Données : `Template.last_used_at` optionnel, validé à l'import ; schéma d'export 3 inchangé, anciens fichiers acceptés.
 - « Recommencer la journée » : confirmation avant d'effacer (libellé unique, l'ancien « Recommencer (zéro, veille, modèle) » est retiré).
+
+## 14. Confirmation des actions destructrices
+
+- Fenêtre unique `ConfirmDialog` (feuille du bas, montée dans App) appelée par `confirmAction()` ; remplace `window.confirm`. Message d'avertissement ⚠️ sur fond orangé, boutons « Annuler » et action en rouge. ✕, Échap et appui sur le fond valent Annuler.
+- Actions confirmées : Recommencer la journée (bouton en rouge avec ⚠️), Retirer du menu (bouton, « − » jusqu'à 0, saisie de 0 kcal), retirer un ingrédient d'une recette, abandonner un brouillon de recette, supprimer un modèle, supprimer une phase (remplace la confirmation en ligne Confirmer / Non).
+- Recettes et aliments ne se suppriment pas : seul l'archivage existe, réversible, sans confirmation.

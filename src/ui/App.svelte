@@ -6,6 +6,7 @@
   import { mustInstallFirst, requestPersistentStorage } from '../platform';
   import ImportPanel from './components/ImportPanel.svelte';
   import { href, replace, route } from './router.svelte';
+  import ConfirmDialog from './components/ConfirmDialog.svelte';
   import { data, editing } from './store.svelte';
   import { dismiss, toasts } from './toast.svelte';
   import Catalogue from './screens/Catalogue.svelte';
@@ -146,6 +147,8 @@
     {/each}
   </nav>
 {/if}
+
+<ConfirmDialog />
 
 <div class="toasts" aria-live="polite">
   {#each toasts as t (t.id)}

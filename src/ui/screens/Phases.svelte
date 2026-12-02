@@ -8,12 +8,12 @@
   import { href } from '../router.svelte';
   import { data } from '../store.svelte';
   import { attempt } from '../toast.svelte';
+  import { confirmAction } from '../confirm.svelte';
 
   let phases = $state<Phase[]>([]);
   let editingId = $state<string | null>(null);
   let form = $state({ name: '', target: '', start: todayLocal() });
   let tried = $state(false);
-  let confirmDelete = $state<string | null>(null);
 
   $effect(() => {
     void data.rev;
@@ -56,8 +56,14 @@
     if (ok) reset();
   }
 
-  async function remove(id: string) {
-    confirmDelete = null;
+  async function remove(p: Phase) {
+    const ok = await confirmAction({
+      title: 'Supprimer la phase ?',
+      message: `La phase « ${p.name} » sera supprimée. Les journées validées gardent leur cible de kcal ; les journées en brouillon prendront celle de la phase précédente.`,
+      confirmLabel: 'Supprimer',
+    });
+    if (!ok) return;
+    const id = p.id;
     await attempt(() => repos().phases.remove(id), 'Phase supprimée.');
     if (editingId === id) reset();
   }
@@ -111,13 +117,8 @@
           </div>
           <div class="small muted num">{fmtInt(p.kcal_target)} kcal · depuis le {formatDateFr(p.start_date)}</div>
         </div>
-        {#if confirmDelete === p.id}
-          <button class="danger" onclick={() => remove(p.id)}>Confirmer</button>
-          <button class="ghost" onclick={() => (confirmDelete = null)}>Non</button>
-        {:else}
-          <button class="ghost" onclick={() => edit(p)}>Modifier</button>
-          <button class="ghost" aria-label="Supprimer {p.name}" onclick={() => (confirmDelete = p.id)}>✕</button>
-        {/if}
+        <button class="ghost" onclick={() => edit(p)}>Modifier</button>
+        <button class="ghost" aria-label="Supprimer {p.name}" onclick={() => remove(p)}>✕</button>
       </li>
     {/each}
   </ul>
