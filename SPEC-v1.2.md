@@ -71,6 +71,8 @@ Module unique `src/ciqual/search.ts`, utilisé par Ciqual, les génériques, mes
 
 ## 6. Défilement stable
 
+> **Retiré en v1.3** ([SPEC-v1.3.md](SPEC-v1.3.md) §4) : la recherche est dans une feuille du bas, séparée de « Au menu ». Texte conservé pour l'historique.
+
 Ajouter, retirer ou modifier une recette depuis la liste de recherche change la hauteur de « Au menu », placé au-dessus. La ligne touchée est mesurée avant l'écriture, puis le défilement est compensé après la mise à jour du DOM, avant l'affichage. L'ancrage natif (`overflow-anchor`) est désactivé sur l'écran Jour : Safari iOS ne l'applique pas, et deux mécanismes se cumuleraient sous Chrome.
 
 ## 7. Mode macros

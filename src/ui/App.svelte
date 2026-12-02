@@ -55,7 +55,7 @@
 
   const section = $derived(route.parts[0] ?? 'jour');
 
-  // Onglet Historique supprimé (SPEC v1.3 §11) : anciens liens redirigés vers l'écran Jour.
+  // Onglet Historique supprimé (SPEC v1.4 §2) : anciens liens redirigés vers l'écran Jour.
   $effect(() => {
     if (section !== 'historique') return;
     const date = route.parts[1];

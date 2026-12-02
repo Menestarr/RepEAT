@@ -71,6 +71,8 @@ Règles :
 
 ## 6. Modèle de données
 
+> Modèle de la v1. Champs ajoutés depuis, tous optionnels : [SPEC-v1.1.md](SPEC-v1.1.md) §4.4, §6.4 et §6 bis.3 (unités, brouillons de recette, saisie des kcal), [SPEC-v1.2.md](SPEC-v1.2.md) §8 (aliments génériques, rôles, cibles de macros), [SPEC-v1.4.md](SPEC-v1.4.md) §4 (`Template.last_used_at`). Référence à jour : `src/domain/types.ts`.
+
 Identifiants : `crypto.randomUUID()`. Dates : ISO 8601 UTC. Toute entité fusionnable porte `created_at`, `updated_at` et `deleted_at` (tombstone, sinon un élément supprimé réapparaît au prochain import).
 
 ```ts
@@ -203,7 +205,8 @@ Migrations : via `db.version(n).upgrade()`. Chaque migration a un test.
 - Lisible à distance. Écran maintenu allumé via Wake Lock API si disponible (support en mode écran d'accueil iOS à vérifier), sans erreur sinon.
 
 ### 8.6 Historique
-- Journées passées en lecture seule. Chaque journée affiche les versions utilisées ce jour-là.
+- ~~Journées passées en lecture seule. Chaque journée affiche les versions utilisées ce jour-là.~~
+- **Supprimé en v1.4** ([SPEC-v1.4.md](SPEC-v1.4.md) §2) : les journées passées s'ouvrent dans l'écran Jour (navigation ‹ ›), avec les versions de recettes enregistrées ce jour-là.
 
 ### 8.7 Export, import, sauvegarde
 - **Export catalogue** : aliments, recettes, versions (tombstones inclus). Aucune donnée personnelle.
@@ -267,7 +270,7 @@ rounding_delta_kcal  = (units_for * unit_weight_g - grams_for) * kcal_100g / 100
 3. **Domaine** : types, calculs, validation. Tests unitaires exhaustifs (arrondis, ml, unités, cas limites).
 4. **Données** : schéma Dexie, repositories, export/import/fusion. Tests avec fake-indexeddb (fusion, tombstones, versions concurrentes, migrations de schéma d'export).
 5. **Ciqual** : script de prétraitement, tests sur un échantillon du XML, recherche.
-6. **UI** : Jour, Feuille du jour, Catalogue, Aliments, Phases, Historique, Réglages.
+6. **UI** : Jour, Feuille du jour, Catalogue, Aliments, Phases, Historique, Réglages. (Historique supprimé en v1.4.)
 7. **Finition** : rappels de sauvegarde, restauration au démarrage, prompt de mise à jour, attribution Ciqual.
 
 ## 12. Exigences non fonctionnelles
