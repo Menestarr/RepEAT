@@ -106,8 +106,11 @@ export interface DayRepo {
 }
 
 export interface TemplateRepo {
+  /** Récents d'abord (`last_used_at`), puis jamais utilisés, par nom. */
   list(): Promise<Template[]>;
   create(name: string, entries: TemplateEntry[]): Promise<Template>;
+  /** Note l'application du modèle à une journée. */
+  markUsed(id: string): Promise<void>;
   remove(id: string): Promise<void>;
 }
 

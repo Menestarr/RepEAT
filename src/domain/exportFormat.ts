@@ -240,6 +240,7 @@ function checkPersonal(d: Obj) {
       c.num(e, 'blocks');
       checkMacros(c, e);
     }
+    c.str(o, 'last_used_at', true);
     c.timestamps(o);
   });
   if (d.settings !== undefined && !isObj(d.settings)) throw root.err('« settings » invalide.');

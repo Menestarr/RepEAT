@@ -18,6 +18,7 @@ import {
 import { indicativeFields, unitDefaultsFor } from '../domain/unitDefaults';
 import { DEFAULT_UNIT_STEP, hasUnitWeight } from '../domain/units';
 import { defaultDensity, validateBlocks, validateFood, validateKcalTarget, validateLines } from '../domain/validation';
+import { byRecentUse } from '../domain/templates';
 import { currentVersion, sameLines, sortVersions } from '../domain/versions';
 import type { RepeatDB } from './db';
 import { DataError, type LineInput, type Repos } from './repos';
@@ -485,7 +486,7 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
 
     templates: {
       async list() {
-        return (await db.templates.toArray()).filter(alive).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+        return (await db.templates.toArray()).filter(alive).sort(byRecentUse);
       },
       async create(name, entries) {
         if (!name.trim()) throw new DataError('Le nom du modèle est requis.');
@@ -495,6 +496,13 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
         return write('modèle', ['templates'], async () => {
           await db.templates.add(t);
           return t;
+        });
+      },
+      markUsed(id) {
+        return write('modèle', ['templates'], async () => {
+          const cur = await mustGet(db.templates.get(id), 'Modèle');
+          const now = nowIso();
+          await db.templates.put({ ...cur, last_used_at: now, updated_at: now });
         });
       },
       remove(id) {

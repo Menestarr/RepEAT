@@ -135,6 +135,8 @@ export type Template = {
   id: string;
   name: string;
   entries: TemplateEntry[];
+  /** Dernière application à une journée (tri « récents d'abord »). Absent : jamais utilisé. */
+  last_used_at?: string;
 } & Timestamps;
 
 export type Settings = {

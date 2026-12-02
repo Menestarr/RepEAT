@@ -5,15 +5,14 @@
   import { daysSince } from '../domain/dates';
   import { mustInstallFirst, requestPersistentStorage } from '../platform';
   import ImportPanel from './components/ImportPanel.svelte';
-  import { href, route } from './router.svelte';
+  import { href, replace, route } from './router.svelte';
+  import ConfirmDialog from './components/ConfirmDialog.svelte';
   import { data, editing } from './store.svelte';
   import { dismiss, toasts } from './toast.svelte';
   import Catalogue from './screens/Catalogue.svelte';
   import Day from './screens/Day.svelte';
   import FoodEdit from './screens/FoodEdit.svelte';
   import Foods from './screens/Foods.svelte';
-  import History from './screens/History.svelte';
-  import HistoryDay from './screens/HistoryDay.svelte';
   import InstallGate from './screens/InstallGate.svelte';
   import Icon, { type IconName } from './components/Icon.svelte';
   import Phases from './screens/Phases.svelte';
@@ -56,11 +55,17 @@
 
   const section = $derived(route.parts[0] ?? 'jour');
 
+  // Onglet Historique supprimé (SPEC v1.3 §11) : anciens liens redirigés vers l'écran Jour.
+  $effect(() => {
+    if (section !== 'historique') return;
+    const date = route.parts[1];
+    replace(date ? `/jour?date=${encodeURIComponent(date)}` : '/jour');
+  });
+
   const nav: { id: IconName; label: string }[] = [
     { id: 'jour', label: 'Jour' },
     { id: 'catalogue', label: 'Recettes' },
     { id: 'aliments', label: 'Aliments' },
-    { id: 'historique', label: 'Historique' },
     { id: 'reglages', label: 'Réglages' },
   ];
 
@@ -126,10 +131,6 @@
       {/key}
     {:else if section === 'phases'}
       <Phases />
-    {:else if section === 'historique' && route.parts[1]}
-      <HistoryDay date={route.parts[1]} />
-    {:else if section === 'historique'}
-      <History />
     {:else if section === 'reglages'}
       <Settings />
     {:else}
@@ -146,6 +147,8 @@
     {/each}
   </nav>
 {/if}
+
+<ConfirmDialog />
 
 <div class="toasts" aria-live="polite">
   {#each toasts as t (t.id)}

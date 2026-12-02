@@ -16,15 +16,19 @@
     type Template,
   } from '../../domain/types';
   import { activePhase } from '../../domain/versions';
-  import { go, href, route } from '../router.svelte';
+  import { currentPath, go, href, replace, route } from '../router.svelte';
+  import { templateKcal } from '../../domain/templates';
+  import { withoutParam, withParam, withReturn } from '../paths';
   import { data } from '../store.svelte';
   import { CATEGORY_EMOJI } from '../categoryStyle';
   import BottomSheet from '../components/BottomSheet.svelte';
   import DayHero from '../components/DayHero.svelte';
   import Icon from '../components/Icon.svelte';
   import KcalField from '../components/KcalField.svelte';
+  import PortionTable from '../components/PortionTable.svelte';
   import MacroFields from '../components/MacroFields.svelte';
   import { attempt, notify } from '../toast.svelte';
+  import { confirmAction } from '../confirm.svelte';
 
   const date = $derived.by(() => {
     const q = route.query.get('date');
@@ -40,14 +44,34 @@
   let dayVersions = $state(new Map<string, RecipeVersion>());
   let templates = $state<Template[]>([]);
   let query = $state('');
-  let templateId = $state('');
   let templateName = $state('');
   let showTemplateForm = $state(false);
   let busy = $state(false);
   /** Feuille « Ajouter une recette ». */
   let addOpen = $state(false);
+  /** Feuille « Modèles » (liste complète). */
+  let templatesOpen = $state(false);
+  /** Modèles proposés en tête de la feuille d'ajout ; les autres via « Tous les modèles… ». */
+  const RECENT_TEMPLATES = 3;
   /** Feuille de détail : recipe_version_id de l'entrée ouverte. */
   let detailId = $state<string | null>(null);
+
+  // Retour depuis « Voir la recette » : `detail` rouvre la feuille, puis est retiré de l'URL
+  // (fermer la feuille ne doit pas la rouvrir au prochain Précédent).
+  $effect(() => {
+    const d = route.query.get('detail');
+    if (!d) return;
+    detailId = d;
+    const here = currentPath();
+    if (here.startsWith('/jour')) replace(withoutParam(here, 'detail'));
+  });
+
+  /** « Voir la recette » : l'entrée courante mémorise la feuille ouverte (Précédent et ‹ Retour y ramènent). */
+  function openRecipe(recipeId: string, versionId: string) {
+    const here = withParam(withoutParam(currentPath(), 'detail'), 'detail', versionId);
+    replace(here);
+    go(withReturn(`/recette/${recipeId}`, here));
+  }
 
   $effect(() => {
     void data.rev;
@@ -130,8 +154,8 @@
    * objets imbriqués proxifiés (ex. `macros`), qu'IndexedDB refuse de cloner
    * (DataCloneError). Toute écriture passe donc par un instantané.
    */
-  async function saveEntries(input: DayEntry[]) {
-    if (busy) return;
+  async function saveEntries(input: DayEntry[]): Promise<boolean> {
+    if (busy) return false;
     const entries = $state.snapshot(input);
     busy = true;
     try {
@@ -140,13 +164,14 @@
       const current = day;
       let saved: Day | undefined;
       if (!current) {
-        if (target === undefined) return;
+        if (target === undefined) return false;
         saved = await attempt(() => r.days.create(date, target, entries));
       } else {
         saved = await attempt(() => r.days.update(current.id, { entries }));
       }
       // Appliqué tout de suite : un second tap ne repart pas d'entrées périmées.
       if (saved) day = saved;
+      return !!saved;
     } finally {
       busy = false;
     }
@@ -178,6 +203,9 @@
    * le premier + l'ajoute entière (SPEC v1.2 §5).
    */
   function changeBlocks(recipeId: string, delta: number) {
+    const inMenu = blocksByRecipe[recipeId] ?? 0;
+    // « − » jusqu'à 0 retire la recette : même confirmation que « Retirer du menu ».
+    if (inMenu > 0 && inMenu + delta <= 0) return void removeRecipe(recipeId);
     updateBlocks(recipeId, (b) => {
       const cur = currents.get(recipeId);
       return b === 0 && delta > 0 && cur ? wholeRecipeBlocks(cur) : b + delta;
@@ -186,12 +214,19 @@
 
   /** Saisie directe des kcal (KcalField) ; l'arrondi au demi-bloc est signalé. */
   function commitKcal(recipeId: string, input: Exclude<KcalInput, { kind: 'invalid' }>) {
-    if (input.kind === 'remove') return removeRecipe(recipeId);
+    if (input.kind === 'remove') return void removeRecipe(recipeId);
     if (input.adjusted) notify(`Arrondi à ${fmtInt(input.blocks * 100)} kcal.`);
     updateBlocks(recipeId, () => input.blocks);
   }
 
-  function removeRecipe(recipeId: string) {
+  async function removeRecipe(recipeId: string) {
+    const name = recipeById.get(recipeId)?.name ?? 'cette recette';
+    const ok = await confirmAction({
+      title: 'Retirer du menu ?',
+      message: `« ${name} » sera retirée de cette journée, avec ses kcal et ses macros réglées.`,
+      confirmLabel: 'Retirer',
+    });
+    if (!ok) return;
     detailId = null;
     updateBlocks(recipeId, () => 0);
   }
@@ -284,11 +319,32 @@
     await saveEntries(entriesFromRecipes(list));
   }
 
-  async function startFromTemplate() {
-    const t = templates.find((x) => x.id === templateId);
-    if (!t) return;
+  /**
+   * Applique un modèle (SPEC v1.3 §13) : journée vide, on part du modèle ; journée commencée,
+   * ses recettes s'ajoutent. Recette déjà au menu : kcal additionnées dans l'entrée existante
+   * (sa version est conservée), comme avec « + ».
+   */
+  async function applyTemplate(t: Template) {
+    addOpen = false;
+    templatesOpen = false;
     dayVersions = new Map([...dayVersions, ...[...currents.values()].map((v) => [v.id, v] as [string, RecipeVersion])]);
-    await saveEntries(entriesFromRecipes(t.entries));
+    const wasEmpty = !day || day.entries.length === 0;
+    const entries = (day?.entries ?? []).map((e) => ({ ...e }));
+    const added = entriesFromRecipes(t.entries);
+    for (const a of added) {
+      const rid = dayVersions.get(a.recipe_version_id)?.recipe_id;
+      const existing = entries.find((e) => dayVersions.get(e.recipe_version_id)?.recipe_id === rid);
+      if (existing) mergeInto(existing, a);
+      else entries.push(a);
+    }
+    const skipped = new Set(t.entries.map((e) => e.recipe_id)).size - added.length;
+    if (!(await saveEntries(entries))) return;
+    void attempt(() => repos().templates.markUsed(t.id));
+    const s = skipped > 1 ? 's' : '';
+    notify(
+      `Modèle « ${t.name} » ${wasEmpty ? 'appliqué' : 'ajouté à la journée'}.` +
+        (skipped > 0 ? ` ${skipped} recette${s} supprimée${s} ignorée${s}.` : ''),
+    );
   }
 
   async function setStatus(status: Day['status']) {
@@ -296,7 +352,14 @@
   }
 
   async function resetDay() {
-    if (day) await attempt(() => repos().days.remove(day!.id), 'Journée réinitialisée.');
+    if (!day) return;
+    const ok = await confirmAction({
+      title: 'Recommencer la journée ?',
+      message: 'Toutes les recettes au menu de cette journée seront retirées, macros réglées comprises. Action définitive.',
+      confirmLabel: 'Recommencer',
+    });
+    if (!ok) return;
+    await attempt(() => repos().days.remove(day!.id), 'Journée réinitialisée.');
   }
 
   async function saveTemplate(e: SubmitEvent) {
@@ -348,23 +411,14 @@
     <section class="card start">
       <h2>Nouvelle journée</h2>
       <div class="choices">
-        <button onclick={() => saveEntries([])}><span aria-hidden="true">✨</span> Partir de zéro</button>
+        <button onclick={() => saveEntries([])}><span class="ico" aria-hidden="true">✨</span> Partir de zéro</button>
         <button disabled={!yesterday || yesterday.entries.length === 0} onclick={startFromYesterday}>
-          <span aria-hidden="true">🔁</span> Comme hier
+          <span class="ico" aria-hidden="true">🔁</span> Comme hier
+        </button>
+        <button disabled={templates.length === 0} onclick={() => (templatesOpen = true)}>
+          <span class="ico" aria-hidden="true">📋</span> Modèle
         </button>
       </div>
-      {#if templates.length > 0}
-        <div class="row tpl">
-          <label class="sr-only" for="tpl">Modèle</label>
-          <select id="tpl" bind:value={templateId}>
-            <option value="">Partir d'un modèle…</option>
-            {#each templates as t (t.id)}
-              <option value={t.id}>{t.name}</option>
-            {/each}
-          </select>
-          <button disabled={!templateId} onclick={startFromTemplate}>OK</button>
-        </div>
-      {/if}
     </section>
   {/if}
 
@@ -427,11 +481,11 @@
         {:else}
           <button class="ghost small" onclick={() => (showTemplateForm = true)}>Enregistrer comme modèle</button>
         {/if}
-        <button class="ghost small" onclick={resetDay}>Recommencer la journée</button>
+        <button class="ghost small danger-text" onclick={resetDay}><span aria-hidden="true">⚠️</span> Recommencer la journée</button>
       </div>
     {:else if day}
       <div class="more">
-        <button class="ghost small" onclick={resetDay}>Recommencer (zéro, veille, modèle)</button>
+        <button class="ghost small danger-text" onclick={resetDay}><span aria-hidden="true">⚠️</span> Recommencer la journée</button>
       </div>
     {/if}
   {/if}
@@ -442,6 +496,22 @@
     <label class="sr-only" for="q">Rechercher une recette</label>
     <input id="q" type="search" placeholder="🔍 Rechercher" bind:value={query} autocomplete="off" autocorrect="off" spellcheck="false" />
   </div>
+  {#if templates.length > 0 && !query.trim()}
+    <h3 class="cat">📋 Modèles</h3>
+    <ul class="picks">
+      {#each templates.slice(0, RECENT_TEMPLATES) as t (t.id)}
+        <li>{@render templatePick(t)}</li>
+      {/each}
+      {#if templates.length > RECENT_TEMPLATES}
+        <li>
+          <button class="pick more-tpl" onclick={() => ((addOpen = false), (templatesOpen = true))}>
+            <span class="grow">Tous les modèles ({templates.length})</span>
+            <Icon name="chevron" size={18} />
+          </button>
+        </li>
+      {/if}
+    </ul>
+  {/if}
   {#if groups.length === 0}
     <p class="muted">
       {recipes.length === 0 ? 'Aucune recette pour l’instant.' : 'Aucune recette ne correspond.'}
@@ -470,6 +540,29 @@
   {/each}
 </BottomSheet>
 
+{#snippet templatePick(t: Template)}
+  <button class="pick" disabled={busy} onclick={() => applyTemplate(t)}>
+    <span class="grow tpl-text">
+      <span class="name">{t.name}</span>
+      <span class="small muted num">{t.entries.length} recette{t.entries.length > 1 ? 's' : ''}</span>
+    </span>
+    <span class="small muted num">{fmtInt(templateKcal(t))} kcal</span>
+    <span class="plus" aria-hidden="true"><Icon name="plus" size={18} /></span>
+  </button>
+{/snippet}
+
+<BottomSheet open={templatesOpen} title="Modèles" onclose={() => (templatesOpen = false)}>
+  <p class="small muted sheet-intro">
+    {day && day.entries.length > 0 ? 'Les recettes du modèle s’ajoutent à la journée.' : 'La journée part du modèle.'}
+    Gérer les modèles : <a href={href('/reglages')}>Réglages</a>.
+  </p>
+  <ul class="picks">
+    {#each templates as t (t.id)}
+      <li>{@render templatePick(t)}</li>
+    {/each}
+  </ul>
+</BottomSheet>
+
 <BottomSheet open={!!detail} title={detail?.recipe?.name ?? 'Recette'} onclose={() => (detailId = null)}>
   {#if detail}
     {@const rid = detail.version.recipe_id}
@@ -490,6 +583,9 @@
       {/if}
     {/if}
 
+    <h3 class="sub-title">Pour cette portion</h3>
+    <PortionTable lines={detail.portion.lines} compact />
+
     <h3 class="sub-title">Macros</h3>
     <MacroFields
       {name}
@@ -508,7 +604,7 @@
         <button class="update" onclick={() => updateVersion(detail.entry)}>La recette a changé : utiliser la nouvelle version</button>
       {/if}
       <div class="detail-actions">
-        {#if detail.recipe}<a class="btn ghost" href={href(`/recette/${rid}`)}>Voir la recette</a>{/if}
+        {#if detail.recipe}<button onclick={() => openRecipe(rid, detail.entry.recipe_version_id)}>Voir la recette</button>{/if}
         <button class="ghost danger-text" disabled={busy} onclick={() => removeRecipe(rid)}>Retirer du menu</button>
       </div>
     {/if}
@@ -554,16 +650,31 @@
   }
   .choices {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.6rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
   }
   .choices button {
-    min-height: 56px;
+    min-height: 76px;
+    padding: 0.5rem 0.25rem;
     background: var(--surface-2);
     border-color: transparent;
+    flex-direction: column;
+    gap: 0.25rem;
+    line-height: 1.15;
+    font-size: 0.92rem;
   }
-  .tpl {
-    margin-top: 0.6rem;
+  .choices .ico {
+    font-size: 1.35rem;
+  }
+  .tpl-text {
+    display: flex;
+    flex-direction: column;
+  }
+  .more-tpl {
+    color: var(--accent);
+  }
+  .sheet-intro {
+    margin: 0 0 0.5rem;
   }
   .menu-head {
     display: flex;
@@ -689,6 +800,9 @@
   }
   .more button {
     color: var(--muted);
+  }
+  .more button.danger-text {
+    color: var(--danger);
   }
   .more form {
     width: 100%;

@@ -5,6 +5,7 @@
   import { exportFileName, type ExportType } from '../../domain/exportFormat';
   import { fmtBlocks } from '../../domain/format';
   import type { Settings, Template } from '../../domain/types';
+  import { confirmAction } from '../confirm.svelte';
   import { isStandalone, isStoragePersisted, requestPersistentStorage, shareOrDownload } from '../../platform';
   import ImportPanel from '../components/ImportPanel.svelte';
   import { href } from '../router.svelte';
@@ -48,7 +49,14 @@
     if (!p) notify('Le navigateur a refusé le stockage persistant.', 'error');
   }
 
-  async function removeTemplate(id: string) {
+  async function removeTemplate(t: Template) {
+    const ok = await confirmAction({
+      title: 'Supprimer le modèle ?',
+      message: `Le modèle « ${t.name} » sera supprimé. Les journées déjà faites avec lui ne changent pas.`,
+      confirmLabel: 'Supprimer',
+    });
+    if (!ok) return;
+    const id = t.id;
     await attempt(() => repos().templates.remove(id), 'Modèle supprimé.');
   }
 </script>
@@ -87,7 +95,7 @@
             {t.name}
             <span class="small muted num">· {fmtBlocks(t.entries.reduce((s, e) => s + e.blocks, 0))} blocs</span>
           </span>
-          <button class="ghost" aria-label="Supprimer le modèle {t.name}" onclick={() => removeTemplate(t.id)}>✕</button>
+          <button class="ghost" aria-label="Supprimer le modèle {t.name}" onclick={() => removeTemplate(t)}>✕</button>
         </li>
       {/each}
     </ul>

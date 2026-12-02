@@ -16,11 +16,6 @@ export function currentVersion<T extends Ordered>(versions: T[]): T | undefined 
   return sortVersions(versions).at(-1);
 }
 
-/** Numéro d'affichage (à partir de 1) d'une version parmi celles de sa recette, 0 si absente. */
-export function versionNumber(versions: Ordered[], id: string): number {
-  return sortVersions(versions).findIndex((v) => v.id === id) + 1;
-}
-
 export function sameLines(a: RecipeVersion['lines'], b: RecipeVersion['lines']): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }

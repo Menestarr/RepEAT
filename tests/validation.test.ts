@@ -10,7 +10,7 @@ import {
   validateLines,
   validateQuantity,
 } from '../src/domain/validation';
-import { activePhase, currentVersion, sortVersions, versionNumber } from '../src/domain/versions';
+import { activePhase, currentVersion, sortVersions } from '../src/domain/versions';
 import { line, phase, T0, T1 } from './helpers';
 
 describe('contraintes', () => {
@@ -75,11 +75,6 @@ describe('versions', () => {
   it('version courante = la plus récente', () => {
     expect(currentVersion([a, c, b])?.id).toBe('c');
     expect(currentVersion([])).toBeUndefined();
-  });
-  it('numéro dérivé', () => {
-    expect(versionNumber([a, b, c], 'c')).toBe(3);
-    expect(versionNumber([a, b, c], 'b')).toBe(1);
-    expect(versionNumber([a], 'zz')).toBe(0);
   });
 });
 
