@@ -23,6 +23,7 @@
   import DayHero from '../components/DayHero.svelte';
   import Icon from '../components/Icon.svelte';
   import KcalField from '../components/KcalField.svelte';
+  import PortionTable from '../components/PortionTable.svelte';
   import MacroFields from '../components/MacroFields.svelte';
   import { attempt, notify } from '../toast.svelte';
 
@@ -489,6 +490,9 @@
         </button>
       {/if}
     {/if}
+
+    <h3 class="sub-title">Pour cette portion</h3>
+    <PortionTable lines={detail.portion.lines} compact />
 
     <h3 class="sub-title">Macros</h3>
     <MacroFields

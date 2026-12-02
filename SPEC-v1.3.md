@@ -47,3 +47,8 @@ Lignes en lecture seule : pictogramme de catégorie, nom, grammes P/G/L, kcal. A
 - R (Fraunces 800, converti en tracé : pas de police requise) au centre d'un anneau de progression caramel aux 3/4, sur fond chocolat. Reprend l'anneau de l'écran Jour.
 - `icon.svg` (favicon), `icon-192.png`, `icon-512.png` (aussi `maskable` : l'anneau, rayon extérieur 38,5 %, tient dans la zone sûre de 40 %), `apple-touch-icon.png`.
 - iOS fige l'icône à l'ajout sur l'écran d'accueil : la nouvelle n'apparaît qu'après suppression et nouvel ajout, ce qui efface les données de l'app. Export complet avant, import après.
+
+## 10. Quantités dans le détail d'une recette du jour
+
+- Section « Pour cette portion » dans la feuille de détail, entre les kcal et les macros : quantités à peser pour les kcal et la cible macros de l'entrée (même calcul que la Feuille du jour), mises à jour en direct.
+- Affichage compact : aliment, quantité, équivalence en pièces ; sans écart d'arrondi en kcal ni pastille « arrondi fort » (visibles dans la Feuille du jour).
