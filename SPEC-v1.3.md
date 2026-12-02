@@ -33,3 +33,7 @@ Lignes en lecture seule : pictogramme de catégorie, nom, grammes P/G/L, kcal. A
 ## 6. Hors v1.3
 
 - Moments de repas (petit-déjeuner, déjeuner, dîner, collation) : nécessite un champ par entrée du jour, donc un schéma d'export 4 et une migration.
+
+## 7. v1.3.1
+
+- `touch-action: manipulation` sur la racine : Safari iOS zoomait au double appui (− / + ou « + » répétés) et l'app installée gardait ce zoom à la réouverture. Le zoom par pincement reste disponible.

@@ -33,6 +33,8 @@
   color: var(--text);
   background: var(--bg);
   -webkit-text-size-adjust: 100%;
+  /* iOS : pas de zoom au double appui (− / + répétés) ; le pincement reste possible. */
+  touch-action: manipulation;
 }
 
 @media (prefers-color-scheme: dark) {
