@@ -37,3 +37,7 @@ Lignes en lecture seule : pictogramme de catégorie, nom, grammes P/G/L, kcal. A
 ## 7. v1.3.1
 
 - `touch-action: manipulation` sur la racine : Safari iOS zoomait au double appui (− / + ou « + » répétés) et l'app installée gardait ce zoom à la réouverture. Le zoom par pincement reste disponible.
+
+## 8. v1.3.2
+
+- « Au menu » débordait à droite avec un nom long : la grille n'avait pas de colonne bornée et s'élargissait au nom (une ligne, sans retour). Colonne `minmax(0, 1fr)`, nom sur 2 lignes au plus, kcal jamais compressées.

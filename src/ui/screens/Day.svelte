@@ -584,10 +584,13 @@
     margin: 0 0 0.75rem;
     padding: 0;
     display: grid;
+    /* Colonne bornée : sinon elle s'élargit au contenu (nom long) et déborde. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.6rem;
   }
   .entry {
     width: 100%;
+    min-width: 0;
     min-height: 68px;
     padding: 0.6rem 0.75rem 0.6rem 0.6rem;
     border: 0;
@@ -618,9 +621,13 @@
   .name {
     color: var(--text);
     font-weight: 700;
+    line-height: 1.25;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
   .meta {
     font-size: 0.8rem;
@@ -649,6 +656,7 @@
     color: var(--warn);
   }
   .kcal {
+    flex: none;
     display: flex;
     flex-direction: column;
     align-items: flex-end;
