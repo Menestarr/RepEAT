@@ -56,7 +56,9 @@ describe('modèles : utilisation', () => {
     const t = await repos.templates.create('Sport', [{ recipe_id: 'r1', blocks: 1 }]);
     await repos.templates.markUsed(t.id);
     const file = await repos.backup.exportData('full');
-    expect(parseExport(JSON.stringify(file)).data.templates[0]!.last_used_at).toEqual(expect.any(String));
+    const back = parseExport(JSON.stringify(file));
+    if (back.export_type !== 'full') throw new Error('export complet attendu');
+    expect(back.data.templates[0]!.last_used_at).toEqual(expect.any(String));
 
     const old = structuredClone(file);
     delete (old.data.templates[0] as { last_used_at?: string }).last_used_at;
