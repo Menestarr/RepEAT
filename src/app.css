@@ -1,17 +1,18 @@
 :root {
-  --bg: #f6f7f4;
-  --surface: #ffffff;
-  --surface-2: #eef1ec;
-  --text: #1c2420;
-  --muted: #5b6660;
-  --border: #d5dbd6;
-  --accent: #2f6b4f;
-  --accent-text: #ffffff;
-  --accent-soft: #dcefe3;
-  --ok: #1f7a46;
-  --ok-soft: #d5f0df;
-  --warn: #8a5a00;
-  --warn-soft: #fcefd2;
+  /* Palette chocolat (v1.2) : crème, cacao, caramel. */
+  --bg: #f8f1e8;
+  --surface: #fffaf4;
+  --surface-2: #f1e4d4;
+  --text: #2e1d14;
+  --muted: #76604f;
+  --border: #e3d1bd;
+  --accent: #6b3a1f;
+  --accent-text: #fffaf4;
+  --accent-soft: #f0dcc6;
+  --ok: #4d7326;
+  --ok-soft: #e3edd0;
+  --warn: #9a5200;
+  --warn-soft: #fbe6c4;
   --danger: #b3261e;
   --danger-soft: #fbe1de;
   --radius: 12px;
@@ -28,19 +29,19 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #121614;
-    --surface: #1b211e;
-    --surface-2: #232b27;
-    --text: #e6ebe8;
-    --muted: #9aa7a0;
-    --border: #34403a;
-    --accent: #6cc196;
-    --accent-text: #0d1a13;
-    --accent-soft: #1f3a2c;
-    --ok: #6fd69a;
-    --ok-soft: #173826;
-    --warn: #f1c26b;
-    --warn-soft: #3a2e14;
+    --bg: #17100c;
+    --surface: #221812;
+    --surface-2: #2d2019;
+    --text: #f3e7da;
+    --muted: #b8a191;
+    --border: #47342a;
+    --accent: #e2a66b;
+    --accent-text: #22140b;
+    --accent-soft: #432e1d;
+    --ok: #a5cf6e;
+    --ok-soft: #2a3418;
+    --warn: #f2b35e;
+    --warn-soft: #3d2a12;
     --danger: #ff8a80;
     --danger-soft: #3d1c1a;
     color-scheme: dark;

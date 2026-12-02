@@ -287,3 +287,17 @@ describe('données v1.2', () => {
     expect(parseExport(JSON.stringify(file)).schema_version).toBe(3);
   });
 });
+
+describe('écriture d\'entrées venant de l\'UI', () => {
+  it('cibles de macros proxifiées (état Svelte) : enregistrées sans DataCloneError', async () => {
+    // structuredClone refuse les Proxy, comme IndexedDB : même cas que $state dans l'écran Jour.
+    const macros = new Proxy({ prot: 50, fat: 50 }, {});
+    expect(() => structuredClone(macros)).toThrow();
+    const d = await repos.days.create('2026-12-02', 2800, [{ recipe_version_id: 'v1', blocks: 26, macros }]);
+    const u = await repos.days.update(d.id, { entries: [{ recipe_version_id: 'v1', blocks: 26.5, macros }] });
+    expect(u.entries[0]).toEqual({ recipe_version_id: 'v1', blocks: 26.5, macros: { prot: 50, fat: 50 } });
+    const t = await repos.templates.create('Masse', [{ recipe_id: 'r1', blocks: 26, macros }]);
+    expect(t.entries[0]!.macros).toEqual({ prot: 50, fat: 50 });
+    expect((await repos.days.getByDate('2026-12-02'))!.entries[0]!.blocks).toBe(26.5);
+  });
+});

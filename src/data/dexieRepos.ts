@@ -82,6 +82,22 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
     throw new DataError(Array.isArray(msg) ? msg.join(' ') : msg);
   }
 
+  /**
+   * Copie explicite d'une entrée : objets simples, sans champ inconnu. Les objets venant
+   * de l'UI peuvent être des proxys Svelte, qu'IndexedDB refuse de cloner (DataCloneError).
+   */
+  function plainDayEntry(e: DayEntry): DayEntry {
+    const out: DayEntry = { recipe_version_id: e.recipe_version_id, blocks: e.blocks };
+    if (e.macros) out.macros = { prot: e.macros.prot, fat: e.macros.fat };
+    return out;
+  }
+
+  function plainTemplateEntry(e: TemplateEntry): TemplateEntry {
+    const out: TemplateEntry = { recipe_id: e.recipe_id, blocks: e.blocks };
+    if (e.macros) out.macros = { prot: e.macros.prot, fat: e.macros.fat };
+    return out;
+  }
+
   /** Blocs et, si présente, cible de macros de chaque entrée de journée ou de modèle. */
   function checkEntries(entries: readonly (DayEntry | TemplateEntry)[]): void {
     for (const e of entries) {
@@ -436,8 +452,9 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
         const list = (await db.days.where('date').equals(date).toArray()).filter(alive);
         return list.sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1))[0];
       },
-      async create(date, kcal_target, entries) {
-        checkEntries(entries);
+      async create(date, kcal_target, input) {
+        checkEntries(input);
+        const entries = input.map(plainDayEntry);
         return write('journée', ['days'], async () => {
           const existing = (await db.days.where('date').equals(date).toArray()).find(alive);
           if (existing) throw new DataError('Une journée existe déjà à cette date.');
@@ -449,9 +466,10 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
       },
       async update(id, patch) {
         checkEntries(patch.entries ?? []);
+        const clean = patch.entries ? { ...patch, entries: patch.entries.map(plainDayEntry) } : patch;
         return write('journée', ['days'], async () => {
           const cur = await mustGet(db.days.get(id), 'Journée');
-          const next = { ...cur, ...patch, updated_at: nowIso() };
+          const next = { ...cur, ...clean, updated_at: nowIso() };
           await db.days.put(next);
           return next;
         });
@@ -473,7 +491,7 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
         if (!name.trim()) throw new DataError('Le nom du modèle est requis.');
         checkEntries(entries);
         const now = nowIso();
-        const t = { id: newId(), name: name.trim(), entries, created_at: now, updated_at: now };
+        const t = { id: newId(), name: name.trim(), entries: entries.map(plainTemplateEntry), created_at: now, updated_at: now };
         return write('modèle', ['templates'], async () => {
           await db.templates.add(t);
           return t;
