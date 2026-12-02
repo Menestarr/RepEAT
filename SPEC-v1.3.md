@@ -52,3 +52,10 @@ Lignes en lecture seule : pictogramme de catégorie, nom, grammes P/G/L, kcal. A
 
 - Section « Pour cette portion » dans la feuille de détail, entre les kcal et les macros : quantités à peser pour les kcal et la cible macros de l'entrée (même calcul que la Feuille du jour), mises à jour en direct.
 - Affichage compact : aliment, quantité, équivalence en pièces ; sans écart d'arrondi en kcal ni pastille « arrondi fort » (visibles dans la Feuille du jour).
+
+## 11. Suppression de l'onglet Historique
+
+- Remplace SPEC §8.6. L'onglet faisait doublon avec la navigation ‹ › de l'écran Jour, qui ouvre n'importe quel jour passé avec les versions de recettes enregistrées ce jour-là.
+- Navigation : Jour, Recettes, Aliments, Réglages.
+- Anciens liens : `#/historique/<date>` redirige vers `#/jour?date=<date>`, `#/historique` vers `#/jour` (remplacement d'entrée, Précédent ne boucle pas).
+- Code mort retiré : écrans History et HistoryDay, `formatDateShortFr`, `versionNumber`.

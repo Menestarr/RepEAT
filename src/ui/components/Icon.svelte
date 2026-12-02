@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type IconName = 'jour' | 'catalogue' | 'aliments' | 'historique' | 'reglages' | 'plus' | 'close' | 'chevron';
+  export type IconName = 'jour' | 'catalogue' | 'aliments' | 'reglages' | 'plus' | 'close' | 'chevron';
 </script>
 
 <script lang="ts">
@@ -31,10 +31,6 @@
     <!-- Pomme -->
     <path d="M12 7c-2-1.6-6-1.2-6.5 3-.4 3.6 1.8 9 4.5 9 1 0 1.3-.5 2-.5s1 .5 2 .5c2.7 0 4.9-5.4 4.5-9-.5-4.2-4.5-4.6-6.5-3z" />
     <path d="M12 7c0-2 1-3.5 3-4" />
-  {:else if name === 'historique'}
-    <!-- Calendrier -->
-    <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
-    <path d="M3.5 10h17M8 3v4M16 3v4" />
   {:else if name === 'reglages'}
     <!-- Curseurs -->
     <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
