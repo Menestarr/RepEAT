@@ -1,5 +1,5 @@
 import { versionTotals } from './calc';
-import type { Food, RecipeLine, UnitStep } from './types';
+import { MACRO_ROLES, type Food, type RecipeLine, type UnitStep } from './types';
 import { hasUnitWeight, isOilName, isUnit } from './units';
 
 const EPS = 1e-9;
@@ -43,6 +43,11 @@ export function validateLineUnit(l: Pick<RecipeLine, 'unit' | 'food_snapshot'>):
   return null;
 }
 
+export function validateLineRole(l: Pick<RecipeLine, 'role' | 'food_snapshot'>): string | null {
+  if (l.role !== undefined && !MACRO_ROLES.includes(l.role)) return `${l.food_snapshot.name} : rôle inconnu.`;
+  return null;
+}
+
 export function validateLines(lines: RecipeLine[]): string[] {
   const errors: string[] = [];
   if (lines.length === 0) errors.push('La recette doit contenir au moins un ingrédient.');
@@ -53,6 +58,8 @@ export function validateLines(lines: RecipeLine[]): string[] {
     if (f) errors.push(f);
     const u = validateLineUnit(l);
     if (u) errors.push(u);
+    const r = validateLineRole(l);
+    if (r) errors.push(r);
   }
   if (errors.length === 0 && !(versionTotals({ lines }).kcal > 0)) {
     errors.push('Le total de kcal de la recette doit être strictement positif.');

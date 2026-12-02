@@ -3,6 +3,7 @@
  * Une synchronisation (v2) pourra s'implémenter derrière ces interfaces.
  */
 import type { CiqualFood } from '../ciqual/format';
+import type { GenericFood } from '../generic/foods';
 import type { ExportFile, ExportType } from '../domain/exportFormat';
 import type { MergePlan } from '../domain/merge';
 import type { FoodDraft } from '../domain/validation';
@@ -23,7 +24,7 @@ import type {
 
 export type ListOptions = { includeArchived?: boolean };
 
-export type LineInput = { food_id: string; quantity: number; unit: RecipeLine['unit'] };
+export type LineInput = { food_id: string; quantity: number; unit: RecipeLine['unit']; role?: RecipeLine['role'] };
 
 export interface FoodRepo {
   list(opts?: ListOptions): Promise<Food[]>;
@@ -33,6 +34,8 @@ export interface FoodRepo {
   create(draft: FoodDraft): Promise<Food>;
   /** Copie un aliment Ciqual dans la table foods à sa première utilisation (valeurs figées ensuite). */
   fromCiqual(c: CiqualFood): Promise<Food>;
+  /** Idem pour un aliment générique embarqué (SPEC v1.2 §2), repéré par generic_code. */
+  fromGeneric(g: GenericFood): Promise<Food>;
   update(id: string, patch: Partial<FoodDraft> & { archived?: boolean }): Promise<Food>;
   /** Recettes dont la version courante utilise cet aliment avec un instantané différent de ses valeurs actuelles. */
   outdatedRecipes(foodId: string): Promise<Recipe[]>;

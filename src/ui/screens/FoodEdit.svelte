@@ -210,6 +210,8 @@
   <h1 style="margin-top: 0.5rem">{isNew ? 'Aliment personnalisé' : f.name}</h1>
   {#if food?.source === 'ciqual'}
     <p class="small muted">Ciqual {food.ciqual_version}, code {food.ciqual_code}. Valeurs copiées et figées à l'ajout. Source : {CIQUAL_ATTRIBUTION}.</p>
+  {:else if food?.source === 'generic'}
+    <p class="small muted">Aliment générique : valeurs indicatives d'une étiquette type, copiées à l'ajout. Elles varient selon les marques : vérifiez-les sur votre produit.</p>
   {/if}
   {#if food && food.kcal_100g === null}
     <p class="errors">Valeur kcal manquante : complétez-la pour utiliser cet aliment dans une recette.</p>

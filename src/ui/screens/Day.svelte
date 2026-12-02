@@ -1,14 +1,16 @@
 <script lang="ts">
+  import { onDestroy, onMount, tick } from 'svelte';
   import { repos } from '../../data';
-  import { daySummary, versionTotals } from '../../domain/calc';
+  import { adjustableRoles, daySummary, naturalTarget, portion, versionTotals } from '../../domain/calc';
   import { addDays, formatDateFr, isIsoDate, todayLocal } from '../../domain/dates';
-  import { DEFAULT_ADD_KCAL, fillRemaining, type KcalInput } from '../../domain/dayInput';
+  import { fillRemaining, wholeRecipeBlocks, type KcalInput } from '../../domain/dayInput';
   import { fmtBlocks, fmtInt, fmtSigned } from '../../domain/format';
-  import { normalize } from '../../ciqual/format';
+  import { filterByQuery } from '../../ciqual/search';
   import {
     CATEGORIES,
     type Day,
     type DayEntry,
+    type MacroTarget,
     type Phase,
     type Recipe,
     type RecipeVersion,
@@ -18,6 +20,7 @@
   import { go, href, route } from '../router.svelte';
   import { data } from '../store.svelte';
   import KcalField from '../components/KcalField.svelte';
+  import MacroFields from '../components/MacroFields.svelte';
   import { attempt, notify } from '../toast.svelte';
 
   const date = $derived.by(() => {
@@ -78,13 +81,15 @@
   const items = $derived(
     (day?.entries ?? []).flatMap((e) => {
       const v = dayVersions.get(e.recipe_version_id);
-      return v ? [{ entry: e, version: v, recipe: recipeById.get(v.recipe_id) }] : [];
+      return v
+        ? [{ entry: e, version: v, recipe: recipeById.get(v.recipe_id), portion: portion(v, e.blocks, e.macros), adjustable: adjustableRoles(v).length >= 2 }]
+        : [];
     }),
   );
 
   const summary = $derived(
     daySummary(
-      items.map((i) => ({ version: i.version, blocks: i.entry.blocks })),
+      items.map((i) => ({ version: i.version, blocks: i.entry.blocks, macros: i.entry.macros })),
       day?.kcal_target_snapshot ?? phase?.kcal_target ?? 0,
     ),
   );
@@ -96,10 +101,10 @@
   });
 
   const groups = $derived.by(() => {
-    const q = normalize(query);
-    const tokens = q.split(' ').filter(Boolean);
-    const visible = recipes.filter(
-      (r) => !r.archived && currents.has(r.id) && tokens.every((t) => normalize(r.name).includes(t)),
+    const visible = filterByQuery(
+      recipes.filter((r) => !r.archived && currents.has(r.id)),
+      (r) => r.name,
+      query,
     );
     return CATEGORIES.map((c) => ({ ...c, recipes: visible.filter((r) => r.category === c.id) })).filter(
       (g) => g.recipes.length > 0,
@@ -133,11 +138,33 @@
   }
 
   /**
+   * Garde la ligne de recherche touchée à la même place à l'écran (SPEC v1.2 §6) :
+   * l'ajout ou le retrait d'une recette dans « Au menu », au-dessus, décale la liste.
+   * On mesure la ligne avant l'écriture et on compense le défilement après la mise à
+   * jour du DOM, avant l'affichage. Pas de dépendance à `overflow-anchor`.
+   */
+  // L'ancrage natif de Chrome (overflow-anchor) s'ajoute à la compensation et la fausse
+  // selon le nœud qu'il choisit ; Safari iOS ne l'applique pas. Un seul mécanisme : le nôtre.
+  onMount(() => document.documentElement.style.setProperty('overflow-anchor', 'none'));
+  onDestroy(() => document.documentElement.style.removeProperty('overflow-anchor'));
+
+  async function keepInPlace(recipeId: string | undefined, fn: () => Promise<void>) {
+    const el = recipeId ? document.querySelector<HTMLElement>(`[data-add-recipe="${CSS.escape(recipeId)}"]`) : null;
+    const before = el?.getBoundingClientRect().top;
+    await fn();
+    await tick();
+    if (!el || before === undefined || !el.isConnected) return;
+    const shift = el.getBoundingClientRect().top - before;
+    if (Math.abs(shift) >= 1) window.scrollBy(0, shift);
+  }
+
+  /**
    * Fixe les blocs d'une recette dans la journée : `next` reçoit les blocs actuels
    * (0 si absente) et renvoie la nouvelle valeur ; ≤ 0 retire la recette.
    * Une recette absente est ajoutée dans sa version courante.
+   * `anchor` : action depuis la liste de recherche, à garder en place (keepInPlace).
    */
-  function updateBlocks(recipeId: string, next: (current: number) => number) {
+  function updateBlocks(recipeId: string, next: (current: number) => number, anchor = false) {
     const entries = [...(day?.entries ?? [])].map((e) => ({ ...e }));
     const idx = entries.findIndex((e) => dayVersions.get(e.recipe_version_id)?.recipe_id === recipeId);
     const n = Math.round(next(idx >= 0 ? entries[idx]!.blocks : 0) * 2) / 2;
@@ -150,19 +177,39 @@
       entries.push({ recipe_version_id: cur.id, blocks: n });
       dayVersions = new Map([...dayVersions, [cur.id, cur]]);
     }
-    void saveEntries(entries);
+    void keepInPlace(anchor ? recipeId : undefined, () => saveEntries(entries));
   }
 
-  /** Boutons − / + : pas d'un demi-bloc (50 kcal). */
-  function changeBlocks(recipeId: string, delta: number) {
-    updateBlocks(recipeId, (b) => b + delta);
+  /**
+   * Boutons − / + : pas d'un demi-bloc (50 kcal). Recette absente de la journée :
+   * le premier + l'ajoute entière (SPEC v1.2 §5).
+   */
+  function changeBlocks(recipeId: string, delta: number, anchor = false) {
+    updateBlocks(
+      recipeId,
+      (b) => {
+        const cur = currents.get(recipeId);
+        return b === 0 && delta > 0 && cur ? wholeRecipeBlocks(cur) : b + delta;
+      },
+      anchor,
+    );
   }
 
   /** Saisie directe des kcal (KcalField) ; l'arrondi au demi-bloc est signalé. */
-  function commitKcal(recipeId: string, input: Exclude<KcalInput, { kind: 'invalid' }>) {
-    if (input.kind === 'remove') return updateBlocks(recipeId, () => 0);
+  function commitKcal(recipeId: string, input: Exclude<KcalInput, { kind: 'invalid' }>, anchor = false) {
+    if (input.kind === 'remove') return updateBlocks(recipeId, () => 0, anchor);
     if (input.adjusted) notify(`Arrondi à ${fmtInt(input.blocks * 100)} kcal.`);
-    updateBlocks(recipeId, () => input.blocks);
+    updateBlocks(recipeId, () => input.blocks, anchor);
+  }
+
+  /** Mode macros d'une entrée : cible P/L, ou undefined pour revenir aux proportions. */
+  function setMacros(entry: DayEntry, target: MacroTarget | undefined) {
+    const entries = (day?.entries ?? []).map((e) => {
+      if (e !== entry) return { ...e };
+      const { macros: _old, ...rest } = e;
+      return target ? { ...rest, macros: target } : rest;
+    });
+    void saveEntries(entries);
   }
 
   /** « = reste » : la recette absorbe le reste du jour, au demi-bloc inférieur. */
@@ -180,22 +227,36 @@
     for (const e of day?.entries ?? []) {
       if (e === entry || e.recipe_version_id === cur.id) {
         const existing = entries.find((x) => x.recipe_version_id === cur.id);
-        if (existing) existing.blocks += e.blocks;
-        else entries.push({ recipe_version_id: cur.id, blocks: e.blocks });
+        if (existing) mergeInto(existing, e);
+        else entries.push(withMacros({ recipe_version_id: cur.id, blocks: e.blocks }, e.macros));
       } else entries.push({ ...e });
     }
     void saveEntries(entries);
   }
 
-  function entriesFromRecipes(list: { recipe_id: string; blocks: number }[]): DayEntry[] {
+  function withMacros<T extends { blocks: number }>(e: T, macros: MacroTarget | undefined): T & { macros?: MacroTarget } {
+    return macros ? { ...e, macros: { ...macros } } : e;
+  }
+
+  /**
+   * Fusion de deux entrées d'une même recette : blocs additionnés ; cibles de macros
+   * additionnées si les deux en ont, sinon retour aux proportions de la recette.
+   */
+  function mergeInto(target: DayEntry, e: { blocks: number; macros?: MacroTarget }) {
+    target.blocks += e.blocks;
+    if (target.macros && e.macros) target.macros = { prot: target.macros.prot + e.macros.prot, fat: target.macros.fat + e.macros.fat };
+    else delete target.macros;
+  }
+
+  function entriesFromRecipes(list: { recipe_id: string; blocks: number; macros?: MacroTarget }[]): DayEntry[] {
     const out: DayEntry[] = [];
     for (const x of list) {
       const cur = currents.get(x.recipe_id);
       const rec = recipeById.get(x.recipe_id);
       if (!cur || !rec || rec.deleted_at) continue;
       const existing = out.find((e) => e.recipe_version_id === cur.id);
-      if (existing) existing.blocks += x.blocks;
-      else out.push({ recipe_version_id: cur.id, blocks: x.blocks });
+      if (existing) mergeInto(existing, x);
+      else out.push(withMacros({ recipe_version_id: cur.id, blocks: x.blocks }, x.macros));
     }
     return out;
   }
@@ -206,7 +267,7 @@
     dayVersions = new Map([...dayVersions, ...[...currents.values()].map((v) => [v.id, v] as [string, RecipeVersion])]);
     const list = yesterday.entries.flatMap((e) => {
       const v = versions.get(e.recipe_version_id);
-      return v ? [{ recipe_id: v.recipe_id, blocks: e.blocks }] : [];
+      return v ? [withMacros({ recipe_id: v.recipe_id, blocks: e.blocks }, e.macros)] : [];
     });
     await saveEntries(entriesFromRecipes(list));
   }
@@ -228,7 +289,7 @@
 
   async function saveTemplate(e: SubmitEvent) {
     e.preventDefault();
-    const entries = items.map((i) => ({ recipe_id: i.version.recipe_id, blocks: i.entry.blocks }));
+    const entries = items.map((i) => withMacros({ recipe_id: i.version.recipe_id, blocks: i.entry.blocks }, i.entry.macros));
     const ok = await attempt(() => repos().templates.create(templateName, entries), 'Modèle enregistré.');
     if (ok) {
       templateName = '';
@@ -335,6 +396,17 @@
               {#if !readOnly && outdated(i.version)}
                 <button class="small update" onclick={() => updateVersion(i.entry)}>Nouvelle version : mettre à jour</button>
               {/if}
+              <MacroFields
+                {name}
+                target={i.entry.macros}
+                natural={naturalTarget(i.version, i.entry.blocks)}
+                achieved={i.portion.macros}
+                exact={i.portion.solution?.exact ?? true}
+                adjustable={i.adjustable}
+                {readOnly}
+                disabled={busy}
+                oncommit={(t) => setMacros(i.entry, t)}
+              />
             </div>
             {#if readOnly}
               <div class="ro num">
@@ -392,14 +464,25 @@
             {@const n = blocksByRecipe[r.id] ?? 0}
             {@const cur = currents.get(r.id)}
             {@const canAdd = !!phase || !!day}
-            <li>
+            <li data-add-recipe={r.id}>
               <div class="grow">
                 <div>{r.name}</div>
                 {#if cur}<div class="small muted">{recipeKcalPerBlockInfo(cur)}</div>{/if}
               </div>
-              <button class="round" aria-label="Retirer un demi-bloc de {r.name}" disabled={n === 0 || busy} onclick={() => changeBlocks(r.id, -0.5)}>−</button>
-              <KcalField blocks={n} suggested={DEFAULT_ADD_KCAL} label="kcal de {r.name}" disabled={busy || !canAdd} oncommit={(x) => commitKcal(r.id, x)} />
-              <button class="round" aria-label="Ajouter un demi-bloc de {r.name}" disabled={busy || !canAdd} onclick={() => changeBlocks(r.id, 0.5)}>+</button>
+              <button class="round" aria-label="Retirer un demi-bloc de {r.name}" disabled={n === 0 || busy} onclick={() => changeBlocks(r.id, -0.5, true)}>−</button>
+              <KcalField
+                blocks={n}
+                suggested={cur ? wholeRecipeBlocks(cur) * 100 : undefined}
+                label="kcal de {r.name}"
+                disabled={busy || !canAdd}
+                oncommit={(x) => commitKcal(r.id, x, true)}
+              />
+              <button
+                class="round"
+                aria-label={n === 0 ? `Ajouter ${r.name} (recette entière)` : `Ajouter un demi-bloc de ${r.name}`}
+                disabled={busy || !canAdd}
+                onclick={() => changeBlocks(r.id, 0.5, true)}>+</button
+              >
             </li>
           {/each}
         </ul>

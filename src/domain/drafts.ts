@@ -2,7 +2,7 @@
  * Règles des brouillons de recette (SPEC v1.1 §6), indépendantes du stockage.
  */
 import { daysSince } from './dates';
-import type { Food, RecipeDraft, Unit } from './types';
+import type { Food, MacroRole, RecipeDraft, Unit } from './types';
 import { hasUnitWeight } from './units';
 
 /** Délai après la dernière frappe avant l'enregistrement du brouillon. */
@@ -36,6 +36,8 @@ export type RestoredLine = {
   food: Food;
   quantity: string;
   unit: Unit;
+  /** Rôle choisi (mode macros) ; absent = automatique. */
+  role?: MacroRole;
   /** La ligne était en `u` mais l'aliment n'a plus de poids unitaire : repassée en g. */
   unitReset: boolean;
 };
@@ -62,7 +64,9 @@ export function restoreDraftLines(lines: RecipeDraft['lines'], foods: Map<string
       continue;
     }
     const unitReset = l.unit === 'u' && !hasUnitWeight(food);
-    out.push({ food, quantity: l.quantity, unit: unitReset ? 'g' : l.unit, unitReset });
+    const r: RestoredLine = { food, quantity: l.quantity, unit: unitReset ? 'g' : l.unit, unitReset };
+    if (l.role !== undefined) r.role = l.role;
+    out.push(r);
   }
   return { lines: out, removed };
 }

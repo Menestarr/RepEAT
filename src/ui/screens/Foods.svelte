@@ -1,6 +1,6 @@
 <script lang="ts">
   import { repos } from '../../data';
-  import { normalize } from '../../ciqual/format';
+  import { filterByQuery } from '../../ciqual/search';
   import { fmtInt } from '../../domain/format';
   import type { Food } from '../../domain/types';
   import FoodPicker from '../components/FoodPicker.svelte';
@@ -18,10 +18,7 @@
       .then((f) => (foods = f));
   });
 
-  const visible = $derived.by(() => {
-    const tokens = normalize(query).split(' ').filter(Boolean);
-    return foods.filter((f) => tokens.every((t) => normalize(f.name).includes(t)));
-  });
+  const visible = $derived(filterByQuery(foods, (f) => f.name, query));
 </script>
 
 <div class="spread">
@@ -51,6 +48,7 @@
             {f.name}
             {#if f.archived}<span class="badge">Archivé</span>{/if}
             {#if f.source === 'custom'}<span class="badge">Perso</span>{/if}
+            {#if f.source === 'generic'}<span class="badge">Indicatif</span>{/if}
           </span>
           <span class="small muted num">
             {#if f.kcal_100g === null}
