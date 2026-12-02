@@ -65,3 +65,12 @@ Lignes en lecture seule : pictogramme de catégorie, nom, grammes P/G/L, kcal. A
 - « Voir la recette » remplace l'entrée courante par `/jour?date=…&detail=<recipe_version_id>`, puis ouvre `/recette/<id>?retour=<cette URL>`.
 - Écran Recette : avec `retour`, le lien du haut devient « ‹ Retour » vers l'appelant ; sans, « ‹ Recettes » (inchangé).
 - Écran Jour : `detail` rouvre la feuille de la recette, puis est retiré de l'URL. « ‹ Retour » et le Précédent du navigateur (geste iOS compris) ramènent à la portion consultée.
+
+## 13. Modèles de journée
+
+- Carte « Nouvelle journée » : trois boutons, Partir de zéro, Comme hier, Modèle (désactivé sans modèle). « Modèle » ouvre la feuille « Modèles » (liste complète : nom, nombre de recettes, kcal).
+- Feuille « Ajouter une recette » : section « Modèles » en tête (masquée pendant une recherche), 3 modèles au plus, puis « Tous les modèles (N) » vers la feuille « Modèles ».
+- Application : journée vide, la journée part du modèle ; journée commencée, les recettes s'ajoutent. Recette déjà au menu : kcal additionnées dans l'entrée existante, dont la version est conservée ; cibles de macros additionnées si les deux en ont, sinon proportions de la recette (même règle que la fusion existante). Recettes supprimées ignorées et signalées.
+- Tri : utilisés le plus récemment d'abord (`last_used_at`, mis à jour à chaque application), puis jamais utilisés, par nom.
+- Données : `Template.last_used_at` optionnel, validé à l'import ; schéma d'export 3 inchangé, anciens fichiers acceptés.
+- « Recommencer la journée » : confirmation avant d'effacer (libellé unique, l'ancien « Recommencer (zéro, veille, modèle) » est retiré).
