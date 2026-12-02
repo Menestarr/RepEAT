@@ -1,6 +1,6 @@
 import { isIsoDate } from './dates';
 import type { Day, Food, Phase, Recipe, RecipeVersion, Settings, Template } from './types';
-import { CATEGORIES } from './types';
+import { CATEGORIES, MACRO_ROLES } from './types';
 import { UNITS } from './units';
 
 /**
@@ -8,8 +8,11 @@ import { UNITS } from './units';
  * - 1 : v1 (unités g et ml).
  * - 2 : v1.1, unités ménagères (cac, cas, u, pincee) et champs d'unité optionnels
  *   des aliments (unit_label, unit_step, unit_indicative). Un fichier v2 est refusé par une app v1.
+ * - 3 : v1.2, aliments génériques (source « generic », generic_code), rôle des lignes
+ *   de recette (role) et cibles de macros des entrées de journée et de modèle (macros).
+ *   Champs optionnels uniquement ; un fichier v3 est refusé par une app v1.1.
  */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export type CatalogData = {
   foods: Food[];
@@ -57,6 +60,8 @@ export type Migration = (file: Record<string, unknown>) => Record<string, unknow
 export const MIGRATIONS: Record<number, Migration> = {
   // 1 → 2 : uniquement des champs optionnels ajoutés, aucune transformation.
   1: (file) => file,
+  // 2 → 3 : idem.
+  2: (file) => file,
 };
 
 export function migrateExport(
@@ -161,9 +166,10 @@ function checkCatalog(d: Obj) {
   const root = new Checker('data');
   each(root.arr(d, 'foods'), 'foods', (c, o) => {
     c.str(o, 'name');
-    c.oneOf(o, 'source', ['ciqual', 'custom']);
+    c.oneOf(o, 'source', ['ciqual', 'custom', 'generic']);
     c.str(o, 'ciqual_code', true);
     c.str(o, 'ciqual_version', true);
+    c.str(o, 'generic_code', true);
     for (const k of ['kcal_100g', 'prot_100g', 'carb_100g', 'fat_100g']) c.num(o, k, { nullable: true });
     const flags = c.arr(o, 'missing_flags');
     if (!flags.every((f) => MACRO_KEYS.includes(f as (typeof MACRO_KEYS)[number]))) throw c.err('missing_flags invalide.');
@@ -186,6 +192,7 @@ function checkCatalog(d: Obj) {
       c.str(l, 'food_id');
       c.num(l, 'quantity');
       c.oneOf(l, 'unit', UNITS);
+      if (l.role !== undefined) c.oneOf(l, 'role', MACRO_ROLES);
       const s = checkSnapshot(c, l.food_snapshot);
       // Même règle que validateLineUnit : `u` sans poids unitaire est inutilisable.
       if (l.unit === 'u' && !(typeof s.unit_weight_g === 'number' && s.unit_weight_g > 0)) {
@@ -193,6 +200,16 @@ function checkCatalog(d: Obj) {
       }
     }
   });
+}
+
+/** Cible de macros optionnelle d'une entrée (v1.2) : grammes ≥ 0. */
+function checkMacros(c: Checker, e: Obj) {
+  if (e.macros === undefined) return;
+  if (!isObj(e.macros)) throw c.err('« macros » invalide.');
+  for (const k of ['prot', 'fat']) {
+    c.num(e.macros, k);
+    if ((e.macros[k] as number) < 0) throw c.err(`« macros.${k} » doit être positif ou nul.`);
+  }
 }
 
 function checkPersonal(d: Obj) {
@@ -211,6 +228,7 @@ function checkPersonal(d: Obj) {
       if (!isObj(e)) throw c.err('entrée invalide.');
       c.str(e, 'recipe_version_id');
       c.num(e, 'blocks');
+      checkMacros(c, e);
     }
     c.timestamps(o);
   });
@@ -220,6 +238,7 @@ function checkPersonal(d: Obj) {
       if (!isObj(e)) throw c.err('entrée invalide.');
       c.str(e, 'recipe_id');
       c.num(e, 'blocks');
+      checkMacros(c, e);
     }
     c.timestamps(o);
   });

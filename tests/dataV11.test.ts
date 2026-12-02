@@ -140,16 +140,15 @@ describe('export schéma 2', () => {
     await repos.recipes.create({ name: 'Smoothie', category: 'gouter' }, [{ food_id: f.id, quantity: 1.5, unit: 'u' }]);
     const file = await repos.backup.exportData('catalog');
     expect(file.schema_version).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(2);
     const back = parseExport(JSON.stringify(file));
     expect(back.data.recipeVersions[0]!.lines[0]!.unit).toBe('u');
   });
-  it('fichier v1 importé dans l\'app v1.1 (migration 1 → 2 sans transformation)', async () => {
+  it('fichier v1 importé (migrations 1 → 2 → 3 sans transformation)', async () => {
     const riz = await repos.foods.create(RIZ);
     await repos.recipes.create({ name: 'Bol', category: 'plat' }, [{ food_id: riz.id, quantity: 100, unit: 'g' }]);
     const file = { ...(await repos.backup.exportData('catalog')), schema_version: 1 };
     const parsed = parseExport(JSON.stringify(file));
-    expect(parsed.schema_version).toBe(2);
+    expect(parsed.schema_version).toBe(SCHEMA_VERSION);
     expect(parsed.data.foods).toHaveLength(1);
   });
   it('ligne en u sans poids unitaire refusée à l\'import', async () => {

@@ -14,6 +14,10 @@ import type { Food, UnitStep } from './types';
 /** Sous-groupes Ciqual (alim_ssgrp_code) utilisés par les règles. */
 export const SSGRP_FRUITS = '0204';
 export const SSGRP_EGGS = '0410';
+/** Pains et panification sèche (tortillas, pain de mie). */
+export const SSGRP_BREADS = '0302';
+/** Laits fermentés et spécialités laitières (yaourts, petits-suisses). */
+export const SSGRP_YOGURTS = '0502';
 
 export type UnitDefaults = Required<Pick<Food, 'unit_step'>> & Partial<Pick<Food, 'unit_weight_g' | 'unit_label'>>;
 
@@ -56,6 +60,32 @@ function isRegionalSample(tokens: string[]): boolean {
   return tokens.includes('martinique');
 }
 
+/**
+ * Produits vendus à la pièce (SPEC v1.2 §3), reconnus par sous-groupe et début du nom.
+ * Pas de 1 : on ne coupe pas une tranche de pain de mie en deux pour 50 kcal.
+ */
+type PiecePattern = {
+  ssgrp: string;
+  /** Premiers mots du nom normalisé. */
+  prefix: string[];
+  /** Mots qui excluent l'aliment. */
+  exclude?: string[];
+  weight: number;
+  label: string;
+};
+
+const PIECE_PATTERNS: readonly PiecePattern[] = [
+  { ssgrp: SSGRP_BREADS, prefix: ['tortilla', 'souple'], weight: 40, label: 'tortilla' },
+  { ssgrp: SSGRP_BREADS, prefix: ['pain', 'de', 'mie'], exclude: ['complet'], weight: 25, label: 'tranche' },
+  { ssgrp: SSGRP_BREADS, prefix: ['pain', 'de', 'mie', 'complet'], weight: 27, label: 'tranche' },
+  { ssgrp: SSGRP_YOGURTS, prefix: ['yaourt'], weight: 125, label: 'pot' },
+  { ssgrp: SSGRP_YOGURTS, prefix: ['fromage', 'frais', 'type', 'petit', 'suisse'], weight: 60, label: 'petit-suisse' },
+];
+
+function startsWith(tokens: string[], prefix: string[]): boolean {
+  return prefix.every((p, i) => tokens[i] === p);
+}
+
 export type CiqualIdentity = { name: string; ssgrp?: string };
 
 /**
@@ -71,6 +101,11 @@ export function unitDefaultsFor(c: CiqualIdentity): UnitDefaults | null {
 
   // Avocat : classé en légumes (0201) par Ciqual, reconnu par son nom seul.
   if (first === 'avocat' && pattern) return full(pattern);
+
+  const piece = PIECE_PATTERNS.find(
+    (p) => p.ssgrp === c.ssgrp && startsWith(tokens, p.prefix) && !p.exclude?.some((x) => tokens.includes(x)),
+  );
+  if (piece) return { unit_step: 1, unit_weight_g: piece.weight, unit_label: piece.label };
 
   if (c.ssgrp === SSGRP_EGGS) {
     if (first !== 'oeuf' || !pattern || tokens.some((t) => EGG_EXCLUDED.has(t))) return null;

@@ -1,7 +1,7 @@
 # RepEAT
 Planifie tes repas par blocs de 100 kcal et obtiens les grammes à peser. PWA hors ligne, sans compte, pensée pour la prise de masse et la sèche.
 
-Spécification : [SPEC.md](SPEC.md).
+Spécification : [SPEC.md](SPEC.md), [SPEC-v1.1.md](SPEC-v1.1.md), [SPEC-v1.2.md](SPEC-v1.2.md).
 
 ## Développement
 
@@ -37,7 +37,8 @@ Données : Anses. 2025. Table de composition nutritionnelle des aliments Ciqual.
 ```
 src/domain/    calculs, validation, fusion d'import, format d'export (TS pur, testé)
 src/data/      Dexie et repositories : seul accès aux données depuis l'UI
-src/ciqual/    format, normalisation, recherche, chargement du JSON
+src/ciqual/    format, normalisation, chargement du JSON, moteur de recherche commun
+src/generic/   aliments génériques embarqués (hors Ciqual)
 src/platform/  standalone iOS, stockage persistant, wake lock, partage de fichiers
 src/ui/        écrans Svelte 5, routeur par hash
 scripts/       prétraitement Ciqual

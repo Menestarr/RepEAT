@@ -2,8 +2,9 @@
  * Calculs nutritionnels d'une recette et d'une journée.
  * Tout est en flottants ; l'arrondi d'affichage est délégué à rounding.ts.
  */
+import { roleOf, solveRoleScales, type MacroSolution } from './macroTarget';
 import { isStrongRounding, normalizeSpoons, roundAmount } from './rounding';
-import type { FoodSnapshot, RecipeLine, RecipeVersion, Unit } from './types';
+import type { FoodSnapshot, MacroRole, MacroTarget, RecipeLine, RecipeVersion, Unit } from './types';
 import { toGrams, type Amount } from './units';
 
 export { densityOf } from './units';
@@ -60,17 +61,60 @@ export function scaleFactor(v: Lines, blocks: number): number {
   return (blocks * BLOCK_KCAL) / total;
 }
 
+/** Macros de chaque rôle dans la recette telle que saisie (mode macros, SPEC v1.2 §7). */
+export function roleGroups(v: Lines): Record<MacroRole, Macros> {
+  const out: Record<MacroRole, Macros> = { prot: { ...ZERO_MACROS }, carb: { ...ZERO_MACROS }, fat: { ...ZERO_MACROS } };
+  for (const l of v.lines) {
+    const r = roleOf(l);
+    out[r] = addMacros(out[r], lineMacros(l));
+  }
+  return out;
+}
+
+/** Rôles réglables (avec des kcal) : le mode macros a du sens à partir de deux. */
+export function adjustableRoles(v: Lines): MacroRole[] {
+  const g = roleGroups(v);
+  return (['prot', 'carb', 'fat'] as const).filter((r) => g[r].kcal > 0);
+}
+
+/** Cible « naturelle » pour N blocs : P et L de la recette à ses proportions, au gramme. */
+export function naturalTarget(v: Lines, blocks: number): MacroTarget {
+  const m = scaleMacros(versionTotals(v), scaleFactor(v, blocks));
+  return { prot: Math.round(m.prot), fat: Math.round(m.fat) };
+}
+
+/** Solution du mode macros pour N blocs, ou null si la recette n'a aucun rôle réglable. */
+export function solveMacros(v: Lines, blocks: number, target: MacroTarget): MacroSolution | null {
+  return solveRoleScales(roleGroups(v), blocks * BLOCK_KCAL, target);
+}
+
+/**
+ * Facteur de chaque ligne pour N blocs. Sans cible : le même pour toutes (scaleFactor).
+ * Avec une cible de macros : facteur du rôle de la ligne. Un ingrédient sans kcal
+ * (eau, sel, épices) suit le facteur global, sinon il disparaîtrait.
+ */
+export function lineFactors(v: Lines, blocks: number, macros?: MacroTarget): number[] {
+  const global = scaleFactor(v, blocks);
+  const sol = macros ? solveMacros(v, blocks, macros) : null;
+  if (!sol) return v.lines.map(() => global);
+  return v.lines.map((l) => ((l.food_snapshot.kcal_100g ?? 0) > 0 ? sol.scales[roleOf(l)] : global));
+}
+
 /** grams_for(line, N) */
-export function gramsFor(v: Lines, line: RecipeLine, blocks: number): number {
-  return lineGrams(line) * scaleFactor(v, blocks);
+export function gramsFor(v: Lines, line: RecipeLine, blocks: number, macros?: MacroTarget): number {
+  const i = v.lines.indexOf(line);
+  const f = macros && i >= 0 ? lineFactors(v, blocks, macros)[i]! : scaleFactor(v, blocks);
+  return lineGrams(line) * f;
 }
 
 /**
  * Quantité exacte (non arrondie) pour N blocs, dans l'unité de saisie de la ligne.
  * Les cuillères sont normalisées en c. à café (voir rounding.normalizeSpoons).
  */
-export function exactAmountFor(v: Lines, line: RecipeLine, blocks: number): Amount {
-  return normalizeSpoons({ unit: line.unit, value: line.quantity * scaleFactor(v, blocks) });
+export function exactAmountFor(v: Lines, line: RecipeLine, blocks: number, macros?: MacroTarget): Amount {
+  const i = v.lines.indexOf(line);
+  const f = macros && i >= 0 ? lineFactors(v, blocks, macros)[i]! : scaleFactor(v, blocks);
+  return normalizeSpoons({ unit: line.unit, value: line.quantity * f });
 }
 
 /** Une ligne du tableau des portions : quantité exacte, quantité à peser et écart en kcal. */
@@ -97,15 +141,17 @@ export type Portion = {
   lines: PortionLine[];
   /** Macros exactes (blocs × 100 kcal), indépendantes des arrondis. */
   macros: Macros;
+  /** Mode macros : solution retenue (cible atteinte ou non) ; null sinon. */
+  solution: MacroSolution | null;
   /** Somme des écarts d'arrondi des lignes. */
   delta_kcal: number;
 };
 
-function portionLine(v: Lines, line: RecipeLine, blocks: number): PortionLine {
+function portionLine(line: RecipeLine, factor: number): PortionLine {
   const s = line.food_snapshot;
-  const exact = exactAmountFor(v, line, blocks);
+  const exact = normalizeSpoons({ unit: line.unit, value: line.quantity * factor });
   const rounded = roundAmount(exact, s);
-  const grams = gramsFor(v, line, blocks);
+  const grams = lineGrams(line) * factor;
   const roundedGrams = toGrams(rounded, s);
   return {
     food_id: line.food_id,
@@ -120,14 +166,25 @@ function portionLine(v: Lines, line: RecipeLine, blocks: number): PortionLine {
   };
 }
 
-export function portion(v: Lines, blocks: number): Portion {
-  const lines = v.lines.map((line) => portionLine(v, line, blocks));
+/**
+ * Quantités d'une recette pour N blocs. `macros` : mode macros (facteur par rôle),
+ * sinon toutes les lignes varient ensemble.
+ */
+export function portion(v: Lines, blocks: number, macros?: MacroTarget): Portion {
+  const solution = macros ? solveMacros(v, blocks, macros) : null;
+  const factors = lineFactors(v, blocks, macros);
+  const lines = v.lines.map((line, i) => portionLine(line, factors[i]!));
+  const exactMacros = v.lines.reduce((acc, l, i) => addMacros(acc, scaleMacros(lineMacros(l), factors[i]!)), { ...ZERO_MACROS });
   return {
     lines,
-    macros: scaleMacros(versionTotals(v), scaleFactor(v, blocks)),
+    macros: exactMacros,
+    solution,
     delta_kcal: lines.reduce((s, l) => s + l.delta_kcal, 0),
   };
 }
+
+/** Une recette de la journée : version, blocs et, en mode macros, la cible. */
+export type DayItem = { version: Lines; blocks: number; macros?: MacroTarget };
 
 /** Quantités pour 1 bloc. */
 export function perBlock(v: Lines): PortionLine[] {
@@ -151,11 +208,11 @@ export type AggregatedLine = {
 /** Ordre d'affichage des parts d'une ligne agrégée. Les cuillères sont en c. à café. */
 const AGGREGATE_ORDER: readonly Unit[] = ['u', 'cac', 'g', 'ml', 'pincee'];
 
-export function aggregate(items: { version: Lines; blocks: number }[]): AggregatedLine[] {
+export function aggregate(items: DayItem[]): AggregatedLine[] {
   type Acc = Omit<AggregatedLine, 'parts'> & { totals: Map<Unit, number> };
   const map = new Map<string, Acc>();
-  for (const { version, blocks } of items) {
-    for (const pl of portion(version, blocks).lines) {
+  for (const { version, blocks, macros } of items) {
+    for (const pl of portion(version, blocks, macros).lines) {
       let acc = map.get(pl.food_id);
       if (!acc) {
         acc = { food_id: pl.food_id, name: pl.name, snapshot: pl.snapshot, totals: new Map(), rounded_grams: 0, delta_kcal: 0 };
@@ -188,12 +245,12 @@ export type DaySummary = {
   done: boolean;
 };
 
-export function daySummary(items: { version: Lines; blocks: number }[], targetKcal: number): DaySummary {
+export function daySummary(items: DayItem[], targetKcal: number): DaySummary {
   let macros: Macros = { ...ZERO_MACROS };
   let delta = 0;
   let blocks = 0;
-  for (const { version, blocks: n } of items) {
-    const p = portion(version, n);
+  for (const { version, blocks: n, macros: target } of items) {
+    const p = portion(version, n, target);
     macros = addMacros(macros, p.macros);
     delta += p.delta_kcal;
     blocks += n;

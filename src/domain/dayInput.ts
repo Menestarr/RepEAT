@@ -3,18 +3,23 @@
  * On stocke toujours des blocs, multiples de 0,5 (50 kcal) ; ce module convertit
  * une saisie en kcal en blocs, avec les mêmes règles partout.
  */
-import { BLOCK_KCAL } from './calc';
+import { BLOCK_KCAL, versionTotals } from './calc';
 import { parseNumber } from './format';
 import { roundHalfUp } from './rounding';
 
 /** Pas de saisie : un demi-bloc. */
 export const HALF_BLOCK_KCAL = BLOCK_KCAL / 2;
-/** Valeur proposée à l'ajout d'une recette depuis la recherche. */
-export const DEFAULT_ADD_KCAL = BLOCK_KCAL;
-
 /** blocks = round(kcal / 50) / 2, demi vers le haut (230 → 2,5 ; 220 → 2). */
 export function kcalToBlocks(kcal: number): number {
   return roundHalfUp(kcal / HALF_BLOCK_KCAL) / 2;
+}
+
+/**
+ * Blocs proposés à l'ajout d'une recette dans la journée (SPEC v1.2 §5) : la recette
+ * entière, arrondie au demi-bloc (530 kcal → 5,5 blocs), au moins un demi-bloc.
+ */
+export function wholeRecipeBlocks(v: Parameters<typeof versionTotals>[0]): number {
+  return Math.max(0.5, kcalToBlocks(versionTotals(v).kcal));
 }
 
 export type KcalInput =

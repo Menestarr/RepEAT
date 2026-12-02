@@ -1,6 +1,6 @@
 <script lang="ts">
   import { repos } from '../../data';
-  import { normalize } from '../../ciqual/format';
+  import { filterByQuery } from '../../ciqual/search';
   import { versionTotals } from '../../domain/calc';
   import { formatAgoFr } from '../../domain/dates';
   import { draftLabel, untitledLabels } from '../../domain/drafts';
@@ -33,8 +33,7 @@
   const untitled = $derived(untitledLabels(drafts));
 
   const groups = $derived.by(() => {
-    const tokens = normalize(query).split(' ').filter(Boolean);
-    const visible = recipes.filter((r) => tokens.every((t) => normalize(r.name).includes(t)));
+    const visible = filterByQuery(recipes, (r) => r.name, query);
     return CATEGORIES.map((c) => ({ ...c, recipes: visible.filter((r) => r.category === c.id) })).filter((g) => g.recipes.length);
   });
 </script>

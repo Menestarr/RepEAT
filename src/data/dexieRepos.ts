@@ -1,9 +1,20 @@
 import { CIQUAL_VERSION, flagsToKeys, type CiqualFood } from '../ciqual/format';
 import { nowIso } from '../domain/dates';
 import { buildExport, type FullData } from '../domain/exportFormat';
+import { validateMacroTarget } from '../domain/macroTarget';
+import type { GenericFood } from '../generic/foods';
 import { planMerge, type LocalData } from '../domain/merge';
 import { isExpired } from '../domain/drafts';
-import { snapshotOf, type Food, type Recipe, type RecipeLine, type RecipeVersion, type Settings } from '../domain/types';
+import {
+  snapshotOf,
+  type DayEntry,
+  type Food,
+  type Recipe,
+  type RecipeLine,
+  type RecipeVersion,
+  type Settings,
+  type TemplateEntry,
+} from '../domain/types';
 import { indicativeFields, unitDefaultsFor } from '../domain/unitDefaults';
 import { DEFAULT_UNIT_STEP, hasUnitWeight } from '../domain/units';
 import { defaultDensity, validateBlocks, validateFood, validateKcalTarget, validateLines } from '../domain/validation';
@@ -14,7 +25,7 @@ import { DataError, type LineInput, type Repos } from './repos';
 const alive = <T extends { deleted_at?: string }>(x: T) => !x.deleted_at;
 
 /** Champs optionnels d'un aliment : une valeur `undefined` supprime la clé (JSON stable). */
-const OPTIONAL_FOOD_KEYS = ['density_g_ml', 'unit_weight_g', 'unit_label', 'unit_step', 'unit_indicative'] as const;
+const OPTIONAL_FOOD_KEYS = ['density_g_ml', 'unit_weight_g', 'unit_label', 'unit_step', 'unit_indicative', 'generic_code'] as const;
 
 /**
  * Normalise un aliment avant écriture : retire les clés optionnelles vides et
@@ -71,6 +82,14 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
     throw new DataError(Array.isArray(msg) ? msg.join(' ') : msg);
   }
 
+  /** Blocs et, si présente, cible de macros de chaque entrée de journée ou de modèle. */
+  function checkEntries(entries: readonly (DayEntry | TemplateEntry)[]): void {
+    for (const e of entries) {
+      fail(validateBlocks(e.blocks));
+      if (e.macros) fail(validateMacroTarget(e.macros));
+    }
+  }
+
   async function mustGet<T>(p: Promise<T | undefined>, what: string): Promise<T> {
     const x = await p;
     if (!x) throw new DataError(`${what} introuvable.`);
@@ -82,7 +101,10 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
     return inputs.map((l, i) => {
       const f = foods[i];
       if (!f || f.deleted_at) throw new DataError('Un aliment de la recette est introuvable.');
-      return { food_id: f.id, food_snapshot: snapshotOf(f), quantity: l.quantity, unit: l.unit };
+      const line: RecipeLine = { food_id: f.id, food_snapshot: snapshotOf(f), quantity: l.quantity, unit: l.unit };
+      // Rôle stocké seulement s'il est choisi : une ligne v1.1 garde le même JSON.
+      if (l.role !== undefined) line.role = l.role;
+      return line;
     });
   }
 
@@ -188,6 +210,43 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
           });
           const d = defaultDensity(c.name);
           if (d !== undefined) f.density_g_ml = d;
+          await db.foods.add(f);
+          return f;
+        });
+      },
+      fromGeneric(g: GenericFood) {
+        return write('aliment', ['foods'], async () => {
+          const existing = (await db.foods.toArray()).find((f) => alive(f) && f.source === 'generic' && f.generic_code === g.code);
+          if (existing) {
+            if (existing.archived) {
+              const u = { ...existing, archived: false, updated_at: nowIso() };
+              await db.foods.put(u);
+              return u;
+            }
+            return existing;
+          }
+          const now = nowIso();
+          const f: Food = normalizeFood({
+            ...indicativeFields(
+              g.unit_weight_g !== undefined
+                ? { unit_step: g.unit_step ?? DEFAULT_UNIT_STEP, unit_weight_g: g.unit_weight_g, unit_label: g.unit_label }
+                : null,
+            ),
+            id: newId(),
+            name: g.name,
+            source: 'generic',
+            generic_code: g.code,
+            kcal_100g: g.kcal,
+            prot_100g: g.prot,
+            carb_100g: g.carb,
+            fat_100g: g.fat,
+            missing_flags: [],
+            is_unit_item: false,
+            archived: false,
+            created_at: now,
+            updated_at: now,
+          });
+          if (g.density_g_ml !== undefined) f.density_g_ml = g.density_g_ml;
           await db.foods.add(f);
           return f;
         });
@@ -378,7 +437,7 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
         return list.sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1))[0];
       },
       async create(date, kcal_target, entries) {
-        for (const e of entries) fail(validateBlocks(e.blocks));
+        checkEntries(entries);
         return write('journée', ['days'], async () => {
           const existing = (await db.days.where('date').equals(date).toArray()).find(alive);
           if (existing) throw new DataError('Une journée existe déjà à cette date.');
@@ -389,7 +448,7 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
         });
       },
       async update(id, patch) {
-        for (const e of patch.entries ?? []) fail(validateBlocks(e.blocks));
+        checkEntries(patch.entries ?? []);
         return write('journée', ['days'], async () => {
           const cur = await mustGet(db.days.get(id), 'Journée');
           const next = { ...cur, ...patch, updated_at: nowIso() };
@@ -412,7 +471,7 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
       },
       async create(name, entries) {
         if (!name.trim()) throw new DataError('Le nom du modèle est requis.');
-        for (const e of entries) fail(validateBlocks(e.blocks));
+        checkEntries(entries);
         const now = nowIso();
         const t = { id: newId(), name: name.trim(), entries, created_at: now, updated_at: now };
         return write('modèle', ['templates'], async () => {

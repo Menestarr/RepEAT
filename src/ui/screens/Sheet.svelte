@@ -52,11 +52,11 @@
   const items = $derived(
     (day?.entries ?? []).flatMap((e) => {
       const v = versions.get(e.recipe_version_id);
-      return v ? [{ blocks: e.blocks, version: v, name: recipes.get(v.recipe_id)?.name ?? 'Recette supprimée' }] : [];
+      return v ? [{ blocks: e.blocks, macros: e.macros, version: v, name: recipes.get(v.recipe_id)?.name ?? 'Recette supprimée' }] : [];
     }),
   );
 
-  const agg = $derived(aggregate(items.map((i) => ({ version: i.version, blocks: i.blocks }))));
+  const agg = $derived(aggregate(items.map((i) => ({ version: i.version, blocks: i.blocks, macros: i.macros }))));
 </script>
 
 <header class="spread">
@@ -75,12 +75,15 @@
   <p>Rien au menu ce jour-là.</p>
 {:else}
   {#each items as i (i.version.id)}
-    {@const p = portion(i.version, i.blocks)}
+    {@const p = portion(i.version, i.blocks, i.macros)}
     <section class="card">
       <div class="spread">
         <h2>{i.name}</h2>
         <span class="badge num">{fmtBlocks(i.blocks)} bl · {fmtInt(i.blocks * 100)} kcal</span>
       </div>
+      {#if i.macros}
+        <p class="small muted num">Macros réglées : P {fmtInt(p.macros.prot)} g · G {fmtInt(p.macros.carb)} g · L {fmtInt(p.macros.fat)} g</p>
+      {/if}
       <PortionTable lines={p.lines} big />
       {#if Math.round(p.delta_kcal) !== 0}
         <p class="small muted">Écart d'arrondi : {fmtSigned(p.delta_kcal)} kcal</p>

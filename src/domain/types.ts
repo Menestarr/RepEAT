@@ -1,4 +1,18 @@
 export type MacroKey = 'kcal' | 'prot' | 'carb' | 'fat';
+
+/**
+ * Rôle d'un ingrédient dans le mode macros (SPEC v1.2 §7) : les ingrédients d'un
+ * même rôle varient ensemble. Absent d'une ligne : rôle automatique (macro dominante).
+ */
+export type MacroRole = 'prot' | 'carb' | 'fat';
+
+export const MACRO_ROLES: readonly MacroRole[] = ['prot', 'carb', 'fat'];
+
+/**
+ * Cibles d'une recette du jour en mode macros, en grammes. Les kcal restent
+ * celles de l'entrée (blocs) ; les glucides sont déduits.
+ */
+export type MacroTarget = { prot: number; fat: number };
 /**
  * Unités de saisie d'une ligne de recette (v1.1).
  * Conversions et libellés : voir units.ts. Les versions v1 n'utilisent que g et ml.
@@ -27,9 +41,12 @@ export type Timestamps = {
 export type Food = {
   id: string;
   name: string;
-  source: 'ciqual' | 'custom';
+  /** generic : table d'aliments génériques embarquée (src/generic/foods.ts), v1.2. */
+  source: 'ciqual' | 'custom' | 'generic';
   ciqual_code?: string;
   ciqual_version?: string;
+  /** Code de l'aliment générique d'origine (source = generic). */
+  generic_code?: string;
   kcal_100g: number | null;
   prot_100g: number | null;
   carb_100g: number | null;
@@ -78,6 +95,8 @@ export type RecipeLine = {
   food_snapshot: FoodSnapshot;
   quantity: number;
   unit: Unit;
+  /** Rôle choisi dans l'écran Recette ; absent = automatique (v1.2). */
+  role?: MacroRole;
 };
 
 /** Immuable : jamais modifié ni supprimé. */
@@ -95,7 +114,12 @@ export type Phase = {
   start_date: string;
 } & Timestamps;
 
-export type DayEntry = { recipe_version_id: string; blocks: number };
+export type DayEntry = {
+  recipe_version_id: string;
+  blocks: number;
+  /** Mode macros (v1.2) : cibles P et L ; absent = proportions de la recette. */
+  macros?: MacroTarget;
+};
 
 export type Day = {
   id: string;
@@ -105,7 +129,7 @@ export type Day = {
   entries: DayEntry[];
 } & Timestamps;
 
-export type TemplateEntry = { recipe_id: string; blocks: number };
+export type TemplateEntry = { recipe_id: string; blocks: number; macros?: MacroTarget };
 
 export type Template = {
   id: string;
@@ -144,6 +168,7 @@ export type DraftLine = {
   /** Quantité brute, telle que saisie (« 1,5 », « », « 2. »). */
   quantity: string;
   unit: Unit;
+  role?: MacroRole;
 };
 
 /**

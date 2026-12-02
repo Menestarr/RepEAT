@@ -1,7 +1,9 @@
 <script lang="ts">
   import { repos } from '../../data';
-  import { normalize, type CiqualFood } from '../../ciqual/format';
+  import type { CiqualFood } from '../../ciqual/format';
   import { searchCiqual } from '../../ciqual/load';
+  import { buildNamedIndex, queryTokens, search } from '../../ciqual/search';
+  import { searchGeneric, type GenericFood } from '../../generic/foods';
   import { fmtInt } from '../../domain/format';
   import type { Food } from '../../domain/types';
   import { attempt, errorText } from '../toast.svelte';
@@ -22,22 +24,32 @@
   let query = $state('');
   let local = $state<Food[]>([]);
   let ciqual = $state<CiqualFood[]>([]);
+  let generic = $state<GenericFood[]>([]);
   let ciqualError = $state('');
   let seq = 0;
 
   $effect(() => {
     const q = query;
     const n = ++seq;
-    if (normalize(q).length < 2) {
+    if (queryTokens(q).join('').length < 2) {
       local = [];
       ciqual = [];
+      generic = [];
       return;
     }
     const t = setTimeout(async () => {
-      const tokens = normalize(q).split(' ');
       const foods = await repos().foods.list();
-      const l = foods.filter((f) => !exclude.includes(f.id) && tokens.every((tk) => normalize(f.name).includes(tk))).slice(0, 15);
+      const l = search(
+        buildNamedIndex(
+          foods.filter((f) => !exclude.includes(f.id)),
+          (f) => f.name,
+        ),
+        q,
+        15,
+      );
       const codes = new Set(foods.map((f) => f.ciqual_code).filter(Boolean));
+      const genericCodes = new Set(foods.map((f) => f.generic_code).filter(Boolean));
+      const g = searchGeneric(q).filter((x) => !genericCodes.has(x.code));
       let c: CiqualFood[] = [];
       try {
         c = (await searchCiqual(q, 25)).filter((x) => !codes.has(x.code));
@@ -47,6 +59,7 @@
       }
       if (n !== seq) return;
       local = l;
+      generic = g;
       ciqual = c;
     }, 150);
     return () => clearTimeout(t);
@@ -61,12 +74,17 @@
     const f = await attempt(() => repos().foods.fromCiqual(c));
     if (f) pick(f);
   }
+
+  async function pickGeneric(g: GenericFood) {
+    const f = await attempt(() => repos().foods.fromGeneric(g));
+    if (f) pick(f);
+  }
 </script>
 
 <div class="picker">
   <label for="food-q">{label}</label>
   <input id="food-q" type="search" placeholder="Rechercher (mes aliments et Ciqual)" bind:value={query} autocomplete="off" autocorrect="off" spellcheck="false" />
-  {#if local.length > 0 || ciqual.length > 0 || ciqualError}
+  {#if local.length > 0 || generic.length > 0 || ciqual.length > 0 || ciqualError}
     <ul class="list results card">
       {#each local as f (f.id)}
         <li>
@@ -77,6 +95,14 @@
             {:else}
               <span class="small muted num">{fmtInt(f.kcal_100g)} kcal</span>
             {/if}
+          </button>
+        </li>
+      {/each}
+      {#each generic as g (g.code)}
+        <li>
+          <button type="button" class="ghost item" onclick={() => pickGeneric(g)}>
+            <span class="grow">{g.name} <span class="badge">Indicatif</span></span>
+            <span class="small muted num">{fmtInt(g.kcal)} kcal</span>
           </button>
         </li>
       {/each}

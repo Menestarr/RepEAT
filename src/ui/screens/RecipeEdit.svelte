@@ -13,15 +13,18 @@
   import { onDestroy } from 'svelte';
   import { repos } from '../../data';
   import { perBlock, versionTotals } from '../../domain/calc';
+  import { autoRole, ROLE_LABELS, ROLE_SHORT } from '../../domain/macroTarget';
   import { formatAgoFr, formatDateTimeFr, nowIso } from '../../domain/dates';
   import { DRAFT_SAVE_DELAY_MS, restoreDraftLines, type RestoredLine } from '../../domain/drafts';
   import { fmt1, fmtInt, parseNumber } from '../../domain/format';
   import {
     CATEGORIES,
+    MACRO_ROLES,
     snapshotOf,
     type Category,
     type DraftLine,
     type Food,
+    type MacroRole,
     type Recipe,
     type RecipeDraft,
     type RecipeLine,
@@ -84,7 +87,11 @@
   async function fillFromVersion() {
     name = recipe?.name ?? '';
     category = recipe?.category ?? 'plat';
-    const src = (current?.lines ?? []).map((l) => ({ food_id: l.food_id, quantity: String(l.quantity).replace('.', ','), unit: l.unit }));
+    const src = (current?.lines ?? []).map((l) => {
+      const d: DraftLine = { food_id: l.food_id, quantity: String(l.quantity).replace('.', ','), unit: l.unit };
+      if (l.role !== undefined) d.role = l.role;
+      return d;
+    });
     const r = await restoreLines(src);
     lines = toFormLines(r.lines);
     missingFoods = r.removed;
@@ -137,7 +144,13 @@
   // ----- Brouillon : enregistrement continu -----
 
   /** Contenu du formulaire tel que stocké dans le brouillon. */
-  const draftLines = $derived<DraftLine[]>(lines.map((l) => ({ food_id: l.food.id, quantity: l.quantity, unit: l.unit })));
+  const draftLines = $derived<DraftLine[]>(
+    lines.map((l) => {
+      const d: DraftLine = { food_id: l.food.id, quantity: l.quantity, unit: l.unit };
+      if (l.role !== undefined) d.role = l.role;
+      return d;
+    }),
+  );
 
   async function writeDraft() {
     const r = repos();
@@ -201,7 +214,11 @@
   // ----- Formulaire -----
 
   const preview = $derived<RecipeLine[]>(
-    lines.map((l) => ({ food_id: l.food.id, food_snapshot: snapshotOf(l.food), quantity: parseNumber(l.quantity) ?? NaN, unit: l.unit })),
+    lines.map((l) => {
+      const r: RecipeLine = { food_id: l.food.id, food_snapshot: snapshotOf(l.food), quantity: parseNumber(l.quantity) ?? NaN, unit: l.unit };
+      if (l.role !== undefined) r.role = l.role;
+      return r;
+    }),
   );
   const errors = $derived(validateLines(preview));
   const totals = $derived(versionTotals({ lines: preview.filter((l) => Number.isFinite(l.quantity)) }));
@@ -215,6 +232,12 @@
     lines = [...lines, { key: ++keySeq, food: f, quantity: '', unit: defaultUnit(f), unitReset: false }];
   }
 
+  /** Rôle du mode macros : '' = automatique (macro dominante de l'aliment). */
+  function setRole(l: FormLine, value: string) {
+    if (value === '') delete l.role;
+    else l.role = value as MacroRole;
+  }
+
   function removeLine(key: number) {
     lines = lines.filter((l) => l.key !== key);
   }
@@ -226,7 +249,7 @@
     saving = true;
     // Plus d'écriture de brouillon : il est supprimé dans la transaction d'enregistrement.
     await autosave.close();
-    const inputs = preview.map((l) => ({ food_id: l.food_id, quantity: l.quantity, unit: l.unit }));
+    const inputs = preview.map((l) => ({ food_id: l.food_id, quantity: l.quantity, unit: l.unit, role: l.role }));
     try {
       const res = await attempt(() =>
         repos().recipes.save({ recipeId: isNew ? undefined : id, name, category, lines: inputs, draftId }),
@@ -343,6 +366,15 @@
               </select>
               <button type="button" class="ghost" aria-label="Retirer {l.food.name}" onclick={() => removeLine(l.key)}>✕</button>
             </div>
+            <div class="row role">
+              <label class="small muted" for="r{l.key}">Rôle (mode macros)</label>
+              <select id="r{l.key}" class="small" value={l.role ?? ''} onchange={(e) => setRole(l, e.currentTarget.value)}>
+                <option value="">Auto ({ROLE_SHORT[autoRole(l.food)]})</option>
+                {#each MACRO_ROLES as r (r)}
+                  <option value={r}>{ROLE_LABELS[r]}</option>
+                {/each}
+              </select>
+            </div>
           </div>
         </div>
       {/each}
@@ -394,7 +426,10 @@
               </summary>
               <ul class="small">
                 {#each v.lines as l, j (j)}
-                  <li>{l.food_snapshot.name} : {fmt1(l.quantity)} {unitOptionLabel(l.unit, l.food_snapshot)}</li>
+                  <li>
+                    {l.food_snapshot.name} : {fmt1(l.quantity)} {unitOptionLabel(l.unit, l.food_snapshot)}
+                    {#if l.role}<span class="muted"> · {ROLE_SHORT[l.role]}</span>{/if}
+                  </li>
                 {/each}
               </ul>
             </details>
@@ -419,6 +454,14 @@
   }
   .unit {
     width: 7.5rem;
+  }
+  .role {
+    margin-top: 0.3rem;
+    align-items: center;
+  }
+  .role select {
+    width: auto;
+    min-height: 36px;
   }
   .link {
     border: 0;
