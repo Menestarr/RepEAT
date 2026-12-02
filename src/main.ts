@@ -1,4 +1,5 @@
 import { mount } from 'svelte';
+import './fonts.css';
 import './app.css';
 import App from './ui/App.svelte';
 import { errorText, notify } from './ui/toast.svelte';

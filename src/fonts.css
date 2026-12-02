@@ -1,0 +1,18 @@
+/*
+ * Polices auto-hébergées (PWA hors ligne) : sous-ensemble latin uniquement, qui couvre
+ * le français (é, œ, ½, −). Nunito pour le texte, Fraunces pour les titres et les grands chiffres.
+ */
+@font-face {
+  font-family: 'Nunito Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 1000;
+  src: url('../node_modules/@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2') format('woff2-variations');
+}
+@font-face {
+  font-family: 'Fraunces Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('../node_modules/@fontsource-variable/fraunces/files/fraunces-latin-wght-normal.woff2') format('woff2-variations');
+}

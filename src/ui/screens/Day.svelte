@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick } from 'svelte';
   import { repos } from '../../data';
-  import { adjustableRoles, daySummary, naturalTarget, portion, versionTotals } from '../../domain/calc';
+  import { adjustableRoles, daySummary, naturalTarget, portion } from '../../domain/calc';
   import { addDays, formatDateFr, isIsoDate, todayLocal } from '../../domain/dates';
   import { fillRemaining, wholeRecipeBlocks, type KcalInput } from '../../domain/dayInput';
-  import { fmtBlocks, fmtInt, fmtSigned } from '../../domain/format';
+  import { fmtBlocks, fmtInt } from '../../domain/format';
   import { filterByQuery } from '../../ciqual/search';
   import {
     CATEGORIES,
@@ -19,6 +18,10 @@
   import { activePhase } from '../../domain/versions';
   import { go, href, route } from '../router.svelte';
   import { data } from '../store.svelte';
+  import { CATEGORY_EMOJI } from '../categoryStyle';
+  import BottomSheet from '../components/BottomSheet.svelte';
+  import DayHero from '../components/DayHero.svelte';
+  import Icon from '../components/Icon.svelte';
   import KcalField from '../components/KcalField.svelte';
   import MacroFields from '../components/MacroFields.svelte';
   import { attempt, notify } from '../toast.svelte';
@@ -41,6 +44,10 @@
   let templateName = $state('');
   let showTemplateForm = $state(false);
   let busy = $state(false);
+  /** Feuille « Ajouter une recette ». */
+  let addOpen = $state(false);
+  /** Feuille de détail : recipe_version_id de l'entrée ouverte. */
+  let detailId = $state<string | null>(null);
 
   $effect(() => {
     void data.rev;
@@ -86,6 +93,8 @@
         : [];
     }),
   );
+
+  const detail = $derived(detailId ? items.find((i) => i.entry.recipe_version_id === detailId) : undefined);
 
   const summary = $derived(
     daySummary(
@@ -144,33 +153,11 @@
   }
 
   /**
-   * Garde la ligne de recherche touchée à la même place à l'écran (SPEC v1.2 §6) :
-   * l'ajout ou le retrait d'une recette dans « Au menu », au-dessus, décale la liste.
-   * On mesure la ligne avant l'écriture et on compense le défilement après la mise à
-   * jour du DOM, avant l'affichage. Pas de dépendance à `overflow-anchor`.
-   */
-  // L'ancrage natif de Chrome (overflow-anchor) s'ajoute à la compensation et la fausse
-  // selon le nœud qu'il choisit ; Safari iOS ne l'applique pas. Un seul mécanisme : le nôtre.
-  onMount(() => document.documentElement.style.setProperty('overflow-anchor', 'none'));
-  onDestroy(() => document.documentElement.style.removeProperty('overflow-anchor'));
-
-  async function keepInPlace(recipeId: string | undefined, fn: () => Promise<void>) {
-    const el = recipeId ? document.querySelector<HTMLElement>(`[data-add-recipe="${CSS.escape(recipeId)}"]`) : null;
-    const before = el?.getBoundingClientRect().top;
-    await fn();
-    await tick();
-    if (!el || before === undefined || !el.isConnected) return;
-    const shift = el.getBoundingClientRect().top - before;
-    if (Math.abs(shift) >= 1) window.scrollBy(0, shift);
-  }
-
-  /**
    * Fixe les blocs d'une recette dans la journée : `next` reçoit les blocs actuels
    * (0 si absente) et renvoie la nouvelle valeur ; ≤ 0 retire la recette.
    * Une recette absente est ajoutée dans sa version courante.
-   * `anchor` : action depuis la liste de recherche, à garder en place (keepInPlace).
    */
-  function updateBlocks(recipeId: string, next: (current: number) => number, anchor = false) {
+  function updateBlocks(recipeId: string, next: (current: number) => number) {
     const entries = [...(day?.entries ?? [])].map((e) => ({ ...e }));
     const idx = entries.findIndex((e) => dayVersions.get(e.recipe_version_id)?.recipe_id === recipeId);
     const n = Math.round(next(idx >= 0 ? entries[idx]!.blocks : 0) * 2) / 2;
@@ -183,29 +170,48 @@
       entries.push({ recipe_version_id: cur.id, blocks: n });
       dayVersions = new Map([...dayVersions, [cur.id, cur]]);
     }
-    void keepInPlace(anchor ? recipeId : undefined, () => saveEntries(entries));
+    void saveEntries(entries);
   }
 
   /**
    * Boutons − / + : pas d'un demi-bloc (50 kcal). Recette absente de la journée :
    * le premier + l'ajoute entière (SPEC v1.2 §5).
    */
-  function changeBlocks(recipeId: string, delta: number, anchor = false) {
-    updateBlocks(
-      recipeId,
-      (b) => {
-        const cur = currents.get(recipeId);
-        return b === 0 && delta > 0 && cur ? wholeRecipeBlocks(cur) : b + delta;
-      },
-      anchor,
-    );
+  function changeBlocks(recipeId: string, delta: number) {
+    updateBlocks(recipeId, (b) => {
+      const cur = currents.get(recipeId);
+      return b === 0 && delta > 0 && cur ? wholeRecipeBlocks(cur) : b + delta;
+    });
   }
 
   /** Saisie directe des kcal (KcalField) ; l'arrondi au demi-bloc est signalé. */
-  function commitKcal(recipeId: string, input: Exclude<KcalInput, { kind: 'invalid' }>, anchor = false) {
-    if (input.kind === 'remove') return updateBlocks(recipeId, () => 0, anchor);
+  function commitKcal(recipeId: string, input: Exclude<KcalInput, { kind: 'invalid' }>) {
+    if (input.kind === 'remove') return removeRecipe(recipeId);
     if (input.adjusted) notify(`Arrondi à ${fmtInt(input.blocks * 100)} kcal.`);
-    updateBlocks(recipeId, () => input.blocks, anchor);
+    updateBlocks(recipeId, () => input.blocks);
+  }
+
+  function removeRecipe(recipeId: string) {
+    detailId = null;
+    updateBlocks(recipeId, () => 0);
+  }
+
+  /**
+   * Feuille d'ajout : une recette absente est ajoutée entière (SPEC v1.2 §5) et la feuille
+   * reste ouverte pour en ajouter d'autres ; une recette déjà au menu ouvre son détail.
+   */
+  function pickRecipe(r: Recipe) {
+    const inMenu = items.find((i) => i.version.recipe_id === r.id);
+    if (inMenu) {
+      addOpen = false;
+      detailId = inMenu.entry.recipe_version_id;
+      return;
+    }
+    const cur = currents.get(r.id);
+    if (!cur) return;
+    const blocks = wholeRecipeBlocks(cur);
+    updateBlocks(r.id, () => blocks);
+    notify(`${r.name} ajouté : ${fmtInt(blocks * 100)} kcal.`);
   }
 
   /** Mode macros d'une entrée : cible P/L, ou undefined pour revenir aux proportions. */
@@ -307,281 +313,474 @@
     go(d === todayLocal() ? '/jour' : `/jour?date=${d}`);
   }
 
-  function recipeKcalPerBlockInfo(v: RecipeVersion): string {
-    return `${fmtBlocks(Math.round((versionTotals(v).kcal / 100) * 10) / 10)} blocs la recette`;
+  /** kcal de la recette entière, au demi-bloc (valeur ajoutée par la feuille d'ajout). */
+  function wholeKcal(v: RecipeVersion): number {
+    return wholeRecipeBlocks(v) * 100;
   }
 </script>
 
-<header class="spread datebar">
+<header class="datebar">
   <button class="round ghost" aria-label="Jour précédent" onclick={() => goDate(addDays(date, -1))}>‹</button>
   <div class="grow center">
-    <h1>{formatDateFr(date)}</h1>
-    {#if date !== todayLocal()}
-      <button class="ghost small" onclick={() => goDate(todayLocal())}>Revenir à aujourd'hui</button>
+    <h1>{date === todayLocal() ? "Aujourd'hui" : formatDateFr(date)}</h1>
+    {#if date === todayLocal()}
+      <p class="small muted sub">{formatDateFr(date)}</p>
+    {:else}
+      <button class="ghost small today" onclick={() => goDate(todayLocal())}>Revenir à aujourd'hui</button>
     {/if}
   </div>
   <button class="round ghost" aria-label="Jour suivant" onclick={() => goDate(addDays(date, 1))}>›</button>
 </header>
 
 {#if !loaded}
-  <p class="muted">Chargement…</p>
+  <p class="muted center">Chargement…</p>
 {:else if !phase && !day}
-  <div class="card">
-    <h2>Aucune phase définie</h2>
-    <p>Créez une phase (cible calorique datée) pour composer vos journées.</p>
+  <div class="card empty">
+    <div class="emoji" aria-hidden="true">🎯</div>
+    <h2>Fixe ton objectif</h2>
+    <p class="muted">Une phase, c'est une cible de kcal par jour à partir d'une date (sèche, maintien, prise de masse).</p>
     <a class="btn primary" href={href('/phases')}>Créer une phase</a>
   </div>
 {:else}
-  <section class="counter" class:done={summary.done} class:over={summary.remaining_kcal < 0} aria-live="polite">
-    <div>
-      <span class="label">Cible</span>
-      <strong class="num">{fmtBlocks(summary.target_blocks)}</strong>
-      <span class="kcal num">{fmtInt(summary.target_kcal)} kcal</span>
-    </div>
-    <div>
-      <span class="label">Total</span>
-      <strong class="num">{fmtBlocks(summary.total_blocks)}</strong>
-      <span class="kcal num">{fmtInt(summary.total_kcal)} kcal</span>
-    </div>
-    <div class="rest">
-      <span class="label">Reste</span>
-      <strong class="num">{fmtBlocks(summary.remaining_blocks)}</strong>
-      <span class="kcal num">{fmtInt(summary.remaining_kcal)} kcal</span>
-    </div>
-  </section>
-  {#if Math.round(summary.delta_kcal) !== 0}
-    <!-- Informatif : le reste en blocs n'en tient pas compte (SPEC v1.1 §5.3). -->
-    <p class="small muted center rounding num">Arrondis : {fmtSigned(summary.delta_kcal)} kcal</p>
-  {/if}
-  <p class="small muted center macros num">
-    P {fmtInt(summary.macros.prot)} g · G {fmtInt(summary.macros.carb)} g · L {fmtInt(summary.macros.fat)} g
-
-    {#if phase}<br />{phase.name}{/if}
-  </p>
+  <DayHero {summary} phaseName={phase?.name} />
 
   {#if !day}
-    <div class="card">
-      <h2>Démarrer la journée</h2>
-      <div class="row wrap">
-        <button onclick={() => saveEntries([])}>Vide</button>
-        <button disabled={!yesterday || yesterday.entries.length === 0} onclick={startFromYesterday}>Comme la veille</button>
+    <section class="card start">
+      <h2>Nouvelle journée</h2>
+      <div class="choices">
+        <button onclick={() => saveEntries([])}><span aria-hidden="true">✨</span> Partir de zéro</button>
+        <button disabled={!yesterday || yesterday.entries.length === 0} onclick={startFromYesterday}>
+          <span aria-hidden="true">🔁</span> Comme hier
+        </button>
       </div>
       {#if templates.length > 0}
-        <div class="row" style="margin-top: 0.75rem">
+        <div class="row tpl">
           <label class="sr-only" for="tpl">Modèle</label>
           <select id="tpl" bind:value={templateId}>
-            <option value="">Choisir un modèle…</option>
+            <option value="">Partir d'un modèle…</option>
             {#each templates as t (t.id)}
               <option value={t.id}>{t.name}</option>
             {/each}
           </select>
-          <button disabled={!templateId} onclick={startFromTemplate}>Appliquer</button>
+          <button disabled={!templateId} onclick={startFromTemplate}>OK</button>
         </div>
       {/if}
-      <p class="small muted" style="margin-top: 0.75rem">Ou ajoutez directement une recette ci-dessous.</p>
-    </div>
+    </section>
   {/if}
 
-  {#if items.length > 0}
-    <section class="card">
-      <div class="spread">
-        <h2>Au menu</h2>
-        <span class="badge" class:ok={readOnly}>{readOnly ? 'Validée' : 'Brouillon'}</span>
-      </div>
-      <ul class="list">
+  {#if day || phase}
+    <div class="menu-head">
+      <h2>Au menu</h2>
+      {#if readOnly}<span class="badge ok">Journée validée</span>{/if}
+    </div>
+
+    {#if items.length === 0}
+      <p class="muted empty-menu">Rien pour l'instant. Ajoute ta première recette.</p>
+    {:else}
+      <ul class="menu">
         {#each items as i (i.entry.recipe_version_id)}
-          {@const rid = i.version.recipe_id}
           {@const name = i.recipe?.name ?? 'Recette supprimée'}
-          {@const fill = fillRemaining(i.entry.blocks, summary.remaining_kcal)}
+          {@const m = i.portion.macros}
           <li>
-            <div class="grow">
-              <div>{name}</div>
-              {#if !readOnly && fill !== null}
-                <button class="small fill" disabled={busy} onclick={() => fillWithRemaining(rid)} aria-label="Compléter {name} avec le reste ({fmtInt(fill * 100)} kcal)">= reste</button>
-              {/if}
-              {#if !readOnly && outdated(i.version)}
-                <button class="small update" onclick={() => updateVersion(i.entry)}>Nouvelle version : mettre à jour</button>
-              {/if}
-              <MacroFields
-                {name}
-                target={i.entry.macros}
-                natural={naturalTarget(i.version, i.entry.blocks)}
-                achieved={i.portion.macros}
-                exact={i.portion.solution?.exact ?? true}
-                adjustable={i.adjustable}
-                {readOnly}
-                disabled={busy}
-                oncommit={(t) => setMacros(i.entry, t)}
-              />
-            </div>
-            {#if readOnly}
-              <div class="ro num">
-                <strong>{fmtInt(i.entry.blocks * 100)} kcal</strong>
-                <span class="small muted">{fmtBlocks(i.entry.blocks)} blocs</span>
-              </div>
-            {:else}
-              <button class="round" aria-label="Retirer un demi-bloc" disabled={busy} onclick={() => changeBlocks(rid, -0.5)}>−</button>
-              <KcalField blocks={i.entry.blocks} label="kcal de {name}" disabled={busy} oncommit={(r) => commitKcal(rid, r)} />
-              <button class="round" aria-label="Ajouter un demi-bloc" disabled={busy} onclick={() => changeBlocks(rid, 0.5)}>+</button>
-            {/if}
+            <button class="entry" onclick={() => (detailId = i.entry.recipe_version_id)} aria-label="{name}, {fmtInt(i.entry.blocks * 100)} kcal : détails">
+              <span class="emoji" aria-hidden="true">{i.recipe ? CATEGORY_EMOJI[i.recipe.category] : '🍴'}</span>
+              <span class="grow text">
+                <span class="name">{name}</span>
+                <span class="meta num">
+                  <i style="background: var(--c-prot)"></i>{fmtInt(m.prot)}
+                  <i style="background: var(--c-carb)"></i>{fmtInt(m.carb)}
+                  <i style="background: var(--c-fat)"></i>{fmtInt(m.fat)} g
+                  {#if i.entry.macros}<span class="tag">macros réglées</span>{/if}
+                  {#if !readOnly && outdated(i.version)}<span class="tag warn">nouvelle version</span>{/if}
+                </span>
+              </span>
+              <span class="kcal num"><strong>{fmtInt(i.entry.blocks * 100)}</strong><span class="small muted">kcal</span></span>
+              <Icon name="chevron" size={18} />
+            </button>
           </li>
         {/each}
       </ul>
-      <div class="row wrap actions">
-        <a class="btn primary" href={href(`/feuille/${date}`)}>Feuille du jour</a>
-        {#if readOnly}
-          <button onclick={() => setStatus('draft')}>Rouvrir</button>
-        {:else}
-          <button onclick={() => setStatus('validated')}>Valider</button>
-        {/if}
-        <button onclick={() => (showTemplateForm = !showTemplateForm)}>Enregistrer comme modèle</button>
-      </div>
-      {#if showTemplateForm}
-        <form class="row" onsubmit={saveTemplate} style="margin-top: 0.75rem">
-          <label class="sr-only" for="tplname">Nom du modèle</label>
-          <input id="tplname" placeholder="Nom du modèle" bind:value={templateName} required autocomplete="off" />
-          <button class="primary" type="submit">OK</button>
-        </form>
-      {/if}
-    </section>
-  {:else if day}
-    <div class="row wrap" style="margin-bottom: 1rem">
-      <span class="muted grow">Journée vide.</span>
-      <button class="ghost small" onclick={resetDay}>Recommencer (vide, veille, modèle)</button>
-    </div>
-  {/if}
+    {/if}
 
-  {#if !readOnly}
-    <section>
-      <div class="field">
-        <label for="q">Ajouter une recette</label>
-        <input id="q" type="search" placeholder="Rechercher par nom" bind:value={query} autocomplete="off" autocorrect="off" spellcheck="false" />
+    {#if !readOnly}
+      <button class="primary add" onclick={() => (addOpen = true)} disabled={!phase && !day}>
+        <Icon name="plus" size={22} /> Ajouter une recette
+      </button>
+    {/if}
+
+    {#if items.length > 0}
+      <div class="actions">
+        <a class="btn" href={href(`/feuille/${date}`)}>🍳 Feuille du jour</a>
+        {#if readOnly}
+          <button onclick={() => setStatus('draft')}>Rouvrir la journée</button>
+        {:else}
+          <button onclick={() => setStatus('validated')}>✓ Valider la journée</button>
+        {/if}
       </div>
-      {#if groups.length === 0}
-        <p class="muted">
-          {recipes.length === 0 ? 'Aucune recette.' : 'Aucune recette ne correspond.'}
-          <a href={href('/recette/new')}>Créer une recette</a>
-        </p>
-      {/if}
-      {#each groups as g (g.id)}
-        <h3 class="cat">{g.label}</h3>
-        <ul class="list card tight">
-          {#each g.recipes as r (r.id)}
-            {@const n = blocksByRecipe[r.id] ?? 0}
-            {@const cur = currents.get(r.id)}
-            {@const canAdd = !!phase || !!day}
-            <li data-add-recipe={r.id}>
-              <div class="grow">
-                <div>{r.name}</div>
-                {#if cur}<div class="small muted">{recipeKcalPerBlockInfo(cur)}</div>{/if}
-              </div>
-              <button class="round" aria-label="Retirer un demi-bloc de {r.name}" disabled={n === 0 || busy} onclick={() => changeBlocks(r.id, -0.5, true)}>−</button>
-              <KcalField
-                blocks={n}
-                suggested={cur ? wholeRecipeBlocks(cur) * 100 : undefined}
-                label="kcal de {r.name}"
-                disabled={busy || !canAdd}
-                oncommit={(x) => commitKcal(r.id, x, true)}
-              />
-              <button
-                class="round"
-                aria-label={n === 0 ? `Ajouter ${r.name} (recette entière)` : `Ajouter un demi-bloc de ${r.name}`}
-                disabled={busy || !canAdd}
-                onclick={() => changeBlocks(r.id, 0.5, true)}>+</button
-              >
-            </li>
-          {/each}
-        </ul>
-      {/each}
-    </section>
+      <div class="more">
+        {#if showTemplateForm}
+          <form class="row" onsubmit={saveTemplate}>
+            <label class="sr-only" for="tplname">Nom du modèle</label>
+            <input id="tplname" placeholder="Nom du modèle" bind:value={templateName} required autocomplete="off" />
+            <button class="primary" type="submit">OK</button>
+          </form>
+        {:else}
+          <button class="ghost small" onclick={() => (showTemplateForm = true)}>Enregistrer comme modèle</button>
+        {/if}
+        <button class="ghost small" onclick={resetDay}>Recommencer la journée</button>
+      </div>
+    {:else if day}
+      <div class="more">
+        <button class="ghost small" onclick={resetDay}>Recommencer (zéro, veille, modèle)</button>
+      </div>
+    {/if}
   {/if}
 {/if}
 
+<BottomSheet open={addOpen} title="Ajouter une recette" onclose={() => (addOpen = false)}>
+  <div class="field search">
+    <label class="sr-only" for="q">Rechercher une recette</label>
+    <input id="q" type="search" placeholder="🔍 Rechercher" bind:value={query} autocomplete="off" autocorrect="off" spellcheck="false" />
+  </div>
+  {#if groups.length === 0}
+    <p class="muted">
+      {recipes.length === 0 ? 'Aucune recette pour l’instant.' : 'Aucune recette ne correspond.'}
+      <a href={href('/recette/new')}>Créer une recette</a>
+    </p>
+  {/if}
+  {#each groups as g (g.id)}
+    <h3 class="cat">{CATEGORY_EMOJI[g.id]} {g.label}</h3>
+    <ul class="picks">
+      {#each g.recipes as r (r.id)}
+        {@const cur = currents.get(r.id)}
+        {@const inMenu = blocksByRecipe[r.id] ?? 0}
+        <li>
+          <button class="pick" class:in={inMenu > 0} disabled={busy} onclick={() => pickRecipe(r)}>
+            <span class="grow name">{r.name}</span>
+            {#if inMenu > 0}
+              <span class="badge ok num">✓ {fmtInt(inMenu * 100)} kcal</span>
+            {:else if cur}
+              <span class="small muted num">{fmtInt(wholeKcal(cur))} kcal</span>
+              <span class="plus" aria-hidden="true"><Icon name="plus" size={18} /></span>
+            {/if}
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {/each}
+</BottomSheet>
+
+<BottomSheet open={!!detail} title={detail?.recipe?.name ?? 'Recette'} onclose={() => (detailId = null)}>
+  {#if detail}
+    {@const rid = detail.version.recipe_id}
+    {@const name = detail.recipe?.name ?? 'Recette supprimée'}
+    {@const fill = fillRemaining(detail.entry.blocks, summary.remaining_kcal)}
+    {#if readOnly}
+      <p class="ro num"><strong>{fmtInt(detail.entry.blocks * 100)} kcal</strong> · {fmtBlocks(detail.entry.blocks)} blocs</p>
+    {:else}
+      <div class="stepper">
+        <button class="round step" aria-label="Retirer 50 kcal" disabled={busy} onclick={() => changeBlocks(rid, -0.5)}>−</button>
+        <KcalField big blocks={detail.entry.blocks} label="kcal de {name}" disabled={busy} oncommit={(r) => commitKcal(rid, r)} />
+        <button class="round step" aria-label="Ajouter 50 kcal" disabled={busy} onclick={() => changeBlocks(rid, 0.5)}>+</button>
+      </div>
+      {#if fill !== null}
+        <button class="fill" disabled={busy} onclick={() => fillWithRemaining(rid)}>
+          Compléter avec le reste → {fmtInt(fill * 100)} kcal
+        </button>
+      {/if}
+    {/if}
+
+    <h3 class="sub-title">Macros</h3>
+    <MacroFields
+      {name}
+      target={detail.entry.macros}
+      natural={naturalTarget(detail.version, detail.entry.blocks)}
+      achieved={detail.portion.macros}
+      exact={detail.portion.solution?.exact ?? true}
+      adjustable={detail.adjustable}
+      {readOnly}
+      disabled={busy}
+      oncommit={(t) => setMacros(detail.entry, t)}
+    />
+
+    {#if !readOnly}
+      {#if outdated(detail.version)}
+        <button class="update" onclick={() => updateVersion(detail.entry)}>La recette a changé : utiliser la nouvelle version</button>
+      {/if}
+      <div class="detail-actions">
+        {#if detail.recipe}<a class="btn ghost" href={href(`/recette/${rid}`)}>Voir la recette</a>{/if}
+        <button class="ghost danger-text" disabled={busy} onclick={() => removeRecipe(rid)}>Retirer du menu</button>
+      </div>
+    {/if}
+  {/if}
+</BottomSheet>
+
 <style>
+  .datebar {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-bottom: 0.75rem;
+  }
   .datebar h1 {
-    font-size: 1.05rem;
-    text-align: center;
     margin: 0;
     text-transform: capitalize;
+    font-size: 1.7rem;
+  }
+  .datebar .round {
+    font-size: 1.6rem;
+    color: var(--muted);
+  }
+  .sub {
+    margin: 0;
+    text-transform: capitalize;
+  }
+  .today {
+    min-height: 32px;
+    color: var(--accent);
   }
   .center {
     text-align: center;
   }
-  .counter {
-    position: sticky;
-    top: env(safe-area-inset-top, 0px);
-    z-index: 5;
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 0.5rem;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 0.6rem;
-    margin: 0.75rem 0 0.35rem;
+  .empty {
     text-align: center;
+    padding: 2rem 1.25rem;
   }
-  .counter > div {
+  .empty .emoji {
+    font-size: 2.5rem;
+  }
+  .start h2 {
+    font-family: var(--font-display);
+  }
+  .choices {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem;
+  }
+  .choices button {
+    min-height: 56px;
+    background: var(--surface-2);
+    border-color: transparent;
+  }
+  .tpl {
+    margin-top: 0.6rem;
+  }
+  .menu-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 1.4rem 0.25rem 0.6rem;
+  }
+  .menu-head h2 {
+    font-family: var(--font-display);
+    font-size: 1.3rem;
+    margin: 0;
+  }
+  .empty-menu {
+    margin: 0 0.25rem 0.75rem;
+  }
+  .menu {
+    list-style: none;
+    margin: 0 0 0.75rem;
+    padding: 0;
+    display: grid;
+    gap: 0.6rem;
+  }
+  .entry {
+    width: 100%;
+    min-height: 68px;
+    padding: 0.6rem 0.75rem 0.6rem 0.6rem;
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    justify-content: flex-start;
+    text-align: left;
+    gap: 0.7rem;
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .entry .emoji {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    background: var(--surface-2);
+    display: grid;
+    place-items: center;
+    font-size: 1.4rem;
+  }
+  .text {
     display: flex;
     flex-direction: column;
+    gap: 0.15rem;
   }
-  .counter .label {
-    font-size: 0.75rem;
-    color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+  .name {
+    color: var(--text);
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .counter strong {
-    font-size: 1.6rem;
-    line-height: 1.1;
-  }
-  .counter .kcal {
+  .meta {
     font-size: 0.8rem;
-    color: var(--muted);
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.3rem;
   }
-  .counter.done {
-    background: var(--ok-soft);
-    border-color: var(--ok);
+  .meta i {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    margin-left: 0.15rem;
   }
-  .counter.done .rest strong {
-    color: var(--ok);
+  .tag {
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0 0.4rem;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
   }
-  .counter.over .rest strong {
-    color: var(--danger);
+  .tag.warn {
+    background: var(--warn-soft);
+    color: var(--warn);
   }
-  .macros {
-    margin-bottom: 1rem;
-  }
-  .rounding {
-    margin: 0 0 0.35rem;
-  }
-  .ro {
+  .kcal {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
+    line-height: 1.1;
   }
-  .fill {
-    margin-top: 0.25rem;
-    min-height: 36px;
+  .kcal strong {
+    color: var(--text);
+    font-family: var(--font-display);
+    font-size: 1.25rem;
+  }
+  .add {
+    width: 100%;
+    min-height: 54px;
+    border-radius: var(--radius);
+    font-size: 1.05rem;
+    box-shadow: var(--shadow);
+  }
+  .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem;
+    margin-top: 0.75rem;
+  }
+  .more {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.25rem 0.75rem;
+    margin-top: 0.75rem;
+  }
+  .more button {
+    color: var(--muted);
+  }
+  .more form {
+    width: 100%;
+  }
+  /* Feuille d'ajout */
+  .search {
+    position: sticky;
+    top: 0;
+    background: var(--bg);
+    padding-top: 0.25rem;
+    z-index: 1;
   }
   .cat {
     margin: 1rem 0 0.4rem;
+    font-size: 0.8rem;
     color: var(--muted);
-    font-size: 0.85rem;
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.05em;
   }
-  .tight {
-    padding: 0 0.75rem;
+  .picks {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    background: var(--surface);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    overflow: hidden;
   }
-  .actions {
-    margin-top: 0.75rem;
+  .picks li + li {
+    border-top: 1px solid var(--border);
+  }
+  .pick {
+    width: 100%;
+    min-height: 54px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    justify-content: flex-start;
+    text-align: left;
+    gap: 0.6rem;
+    font-weight: 600;
+  }
+  .pick.in {
+    background: var(--ok-soft);
+  }
+  .plus {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+  /* Feuille de détail */
+  .stepper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    margin: 0.5rem 0 0.75rem;
+  }
+  .step {
+    width: 52px;
+    height: 52px;
+    border-radius: 999px;
+    font-size: 1.6rem;
+    background: var(--surface-2);
+    border-color: transparent;
+  }
+  .fill {
+    width: 100%;
+    background: var(--accent-soft);
+    border-color: transparent;
+    color: var(--accent);
+  }
+  .ro {
+    font-size: 1.1rem;
+  }
+  .sub-title {
+    margin: 1.25rem 0 0.5rem;
+    font-size: 0.8rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
   }
   .update {
-    margin-top: 0.25rem;
-    min-height: 36px;
+    width: 100%;
+    margin-top: 1rem;
     border-color: var(--warn);
     color: var(--warn);
     background: var(--warn-soft);
+  }
+  .detail-actions {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 1.25rem;
+  }
+  .danger-text {
+    color: var(--danger);
   }
 </style>

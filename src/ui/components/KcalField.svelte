@@ -14,6 +14,7 @@
     suggested,
     label,
     disabled = false,
+    big = false,
     oncommit,
   }: {
     /** Blocs actuels ; 0 si la recette n'est pas encore dans la journée. */
@@ -23,6 +24,8 @@
     /** Nom accessible du champ. */
     label: string;
     disabled?: boolean;
+    /** Grand format (feuille de détail). */
+    big?: boolean;
     oncommit: (input: Exclude<KcalInput, { kind: 'invalid' }>) => void;
   } = $props();
 
@@ -71,7 +74,7 @@
   }
 </script>
 
-<div class="kcal" class:suggested={blocks === 0}>
+<div class="kcal" class:suggested={blocks === 0} class:big>
   <span class="value">
     <input
       type="text"
@@ -108,6 +111,12 @@
     font-variant-numeric: tabular-nums;
     padding-left: 0.25rem;
     padding-right: 0.25rem;
+  }
+  .big input {
+    width: 6.5rem;
+    min-height: 56px;
+    font-family: var(--font-display);
+    font-size: 1.8rem;
   }
   .suggested input {
     font-weight: 400;
