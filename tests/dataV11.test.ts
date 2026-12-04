@@ -54,7 +54,7 @@ describe('migration Dexie version(2)', () => {
 
     const migrated = new RepeatDB(legacyName);
     await migrated.open();
-    expect(migrated.verno).toBe(2);
+    expect(migrated.verno).toBe(3);
     expect(await migrated.foods.get('f1')).toMatchObject({ unit_weight_g: 50, is_unit_item: true });
     expect(await migrated.recipeVersions.count()).toBe(1);
     expect(await migrated.recipeDrafts.count()).toBe(0);

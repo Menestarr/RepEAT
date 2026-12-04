@@ -3,6 +3,16 @@ import type { Day, Food, Phase, Recipe, RecipeDraft, RecipeVersion, Template } f
 
 export type SettingRow = { key: string; value: unknown };
 
+/** Tables synchronisées avec le compte (SPEC v1.5 §3). Brouillons et réglages restent locaux. */
+export const SYNCED_TABLES = ['foods', 'recipes', 'recipeVersions', 'phases', 'days', 'templates'] as const;
+export type SyncedTable = (typeof SYNCED_TABLES)[number];
+
+/** Élément modifié localement, pas encore envoyé au serveur. Clé : `${table}:${id}`. */
+export type OutboxRow = { key: string; table: SyncedTable; id: string };
+
+/** État de la synchronisation, local à l'appareil (jamais exporté). */
+export type SyncStateRow = { key: string; value: unknown };
+
 export const DB_NAME = 'repeat';
 
 export class RepeatDB extends Dexie {
@@ -15,6 +25,10 @@ export class RepeatDB extends Dexie {
   settings!: EntityTable<SettingRow, 'key'>;
   /** v1.1 : brouillons de l'écran Recette, locaux à l'appareil (jamais exportés). */
   recipeDrafts!: EntityTable<RecipeDraft, 'id'>;
+  /** v1.5 : modifications locales à envoyer au compte. */
+  outbox!: EntityTable<OutboxRow, 'key'>;
+  /** v1.5 : utilisateur lié, curseur de synchronisation. */
+  syncState!: EntityTable<SyncStateRow, 'key'>;
 
   constructor(name: string = DB_NAME) {
     super(name);
@@ -32,6 +46,13 @@ export class RepeatDB extends Dexie {
     // Les champs d'unité des aliments sont optionnels : pas d'upgrade() nécessaire.
     this.version(2).stores({
       recipeDrafts: 'id, recipe_id, updated_at',
+    });
+    // v1.5 : index du code-barres (aliments Open Food Facts), file d'envoi et état de la synchronisation.
+    // Index et tables ajoutés, aucune donnée à transformer.
+    this.version(3).stores({
+      foods: 'id, name, ciqual_code, barcode',
+      outbox: 'key, table',
+      syncState: 'key',
     });
   }
 }

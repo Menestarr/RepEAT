@@ -34,3 +34,7 @@ Suite de [SPEC-v1.3.md](SPEC-v1.3.md). Retours d'usage sur l'interface v1.3. Exp
 - Fenêtre unique `ConfirmDialog` (feuille du bas, montée dans App) appelée par `confirmAction()` ; remplace `window.confirm`. Message d'avertissement ⚠️ sur fond orangé, boutons « Annuler » et action en rouge. ✕, Échap et appui sur le fond valent Annuler.
 - Actions confirmées : Recommencer la journée (bouton en rouge avec ⚠️), Retirer du menu (bouton, « − » jusqu'à 0, saisie de 0 kcal), retirer un ingrédient d'une recette, abandonner un brouillon de recette, supprimer un modèle, supprimer une phase (remplace la confirmation en ligne Confirmer / Non).
 - Recettes et aliments ne se suppriment pas : seul l'archivage existe, réversible, sans confirmation.
+
+## Suite
+
+v1.5 : [SPEC-v1.5.md](SPEC-v1.5.md).

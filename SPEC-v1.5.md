@@ -1,0 +1,169 @@
+# SPEC v1.5 : suggestions, cible de protéines, comptes, code-barres
+
+Suite de [SPEC-v1.4.md](SPEC-v1.4.md). Export : schéma 4 (champs optionnels, §5). Dexie : version 3.
+
+Modifie [SPEC.md](SPEC.md) §2 (« sans serveur ni compte ») et §12 (« aucune requête réseau ») : un compte et le réseau deviennent **facultatifs**. Sans compte, l'app fonctionne exactement comme en v1.4, hors ligne. La recherche Ciqual, les génériques et la saisie manuelle restent hors ligne.
+
+## 1. Cible de protéines de la phase
+
+- `Phase.prot_target_g?: number` (grammes, entier ≥ 0, multiple de 5). Absent : pas de cible.
+- Écran Phases : champ « Protéines (g/jour) » facultatif à la création et à la modification. Effacer le champ retire la cible.
+- `DayHero` : avec une cible, la ligne des protéines affiche « P x / cible g » et le reste (« encore y g »), en vert à ±5 g, sinon neutre. Sans cible, inchangé.
+- La cible est lue sur la phase active à la date de la journée (même règle que les kcal). Pas d'instantané dans `Day` : une journée validée affiche la cible de la phase courante à sa date, information indicative uniquement.
+
+## 2. Suggestions pour combler le reste
+
+### 2.1 Où
+
+- Feuille « Ajouter une recette », section « Pour compléter » en tête (avant « Modèles »), masquée pendant une recherche, en lecture seule (journée validée) et quand le reste ≤ 0 kcal.
+- 3 suggestions au plus. Chacune : pictogramme de catégorie, nom, kcal proposées, protéines apportées (g), bouton « + » qui ajoute l'entrée (même chemin que l'ajout existant, fusion comprise si la recette est déjà au menu).
+
+### 2.2 Calcul (`src/domain/suggest.ts`, pur, testé)
+
+Entrées : version courante de chaque recette non archivée, kcal restantes `R` (cible − total), protéines restantes `Rp` (cible − total, `null` sans cible), recettes déjà au menu.
+
+Pour chaque recette, candidats `b` en demi-blocs de 0,5 à `floor(R / 50) / 2` (jamais de dépassement des kcal). Protéines d'un candidat : `p(b) = b × 100 × P_kcal_ratio / 4` où `P_kcal_ratio` = part des kcal de la version venant des protéines (macros réelles, 4/4/9 sur les kcal totales de la version).
+
+Score à minimiser, en kcal d'écart :
+
+```
+reste_kcal(b)  = R − 100 b
+manque_P(b)    = max(0, Rp − p(b))          si Rp ≠ null, sinon 0
+excès_P(b)     = max(0, p(b) − Rp)          si Rp ≠ null, sinon 0
+score(b)       = reste_kcal(b) + 4 × manque_P(b) + 2 × excès_P(b)
+```
+
+- Par recette, le meilleur `b` (score minimal ; à égalité, le plus petit `b`).
+- Tri : score croissant, puis recette déjà au menu avant les autres (compléter une portion plutôt que multiplier les plats), puis nom.
+- Exclus : recettes sans version, `kcal_total ≤ 0`, archivées, celles dont aucun candidat n'existe (`R < 50`).
+- Les recettes en mode macros (entrée avec `macros`) sont suggérées aux proportions de la recette (pas de cible de macros sur la suggestion).
+- Les poids 4 et 2 sont des constantes nommées, documentées dans le code. Ils favorisent les protéines manquantes sans proposer un plat très protéiné qui fait déborder la cible de protéines au détriment des kcal.
+
+## 3. Comptes et synchronisation
+
+### 3.1 Choix
+
+- **Supabase** : Postgres, Auth, Row Level Security, Edge Functions. Région UE (Francfort ou Paris).
+- Dexie reste la source de vérité locale ; la synchronisation se branche derrière les repositories (SPEC §4). Aucun second stockage local.
+- Front inchangé sur GitHub Pages. Configuration à la construction : `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (clé publique, protégée par RLS). Absentes : les fonctions en ligne sont masquées, l'app se comporte comme en v1.4.
+- Budget : offre gratuite au départ (projet suspendu après une semaine sans activité). Offre Pro (25 $/mois, sauvegardes quotidiennes, pas de suspension) dès que l'app sert à d'autres personnes.
+
+### 3.2 Connexion
+
+- **Code à usage unique par e-mail** (6 chiffres), pas de lien magique : sur iOS, un lien s'ouvre dans Safari, dont le stockage est séparé de l'app installée (SPEC §8.8), la session n'arriverait jamais dans l'app.
+- Pas de mot de passe stocké. Comptes créés à la première connexion.
+- Écran Réglages, section « Compte » : e-mail, état (« Synchronisé il y a x min », « En attente : n modifications », « Hors ligne », erreur lisible), « Synchroniser maintenant », « Se déconnecter », « Supprimer mon compte ».
+
+### 3.3 Données côté serveur
+
+Une table générique, une ligne par entité :
+
+```
+entities(user_id uuid, kind text, id uuid, data jsonb, updated_at timestamptz, deleted boolean, seq bigint)
+clé primaire (user_id, kind, id)
+```
+
+- `kind` ∈ `foods, recipes, recipeVersions, phases, days, templates`. Brouillons et réglages ne quittent jamais l'appareil.
+- `data` : l'entité telle qu'exportée (même JSON que l'export complet).
+- `seq` : séquence globale, réattribuée à chaque écriture. Sert de curseur de récupération.
+- RLS activé, une seule politique par opération : `user_id = auth.uid()`. Aucun accès anonyme. Aucune politique `delete` : la suppression passe par les tombstones, ou par la suppression du compte (cascade).
+- Contraintes : `jsonb_typeof(data) = 'object'`, `data->>'id' = id::text`, taille de `data` < 64 Kio, `kind` dans la liste.
+
+### 3.4 Envoi (`push`)
+
+- Fonction RPC `push_entities(changes jsonb)`, `security invoker` (RLS s'applique), dans une transaction, verrou consultatif par utilisateur (`pg_advisory_xact_lock`) : les envois d'un même utilisateur sont sérialisés, donc les `seq` visibles d'un utilisateur sont croissants à la lecture (pas de ligne sautée par le curseur).
+- Par entité : insertion, ou mise à jour seulement si `updated_at` entrant > stocké (dernière écriture gagnante). `recipeVersions` : insertion seule, jamais de mise à jour (immuables).
+- Refus explicite de tout `updated_at` à plus de 10 min dans le futur (horloge de l'appareil fausse, sinon cette écriture gagnerait indéfiniment). Message : « L'horloge de l'appareil est en avance, corrigez l'heure puis réessayez. »
+- Lots de 500 entités au plus.
+
+### 3.5 Récupération (`pull`)
+
+- `select … where seq > curseur order by seq limit 1000`, en boucle.
+- Chaque ligne est validée côté client avec les validateurs de l'import (`exportFormat.ts`) avant écriture. Ligne invalide : ignorée, signalée, le curseur avance (une ligne corrompue ne bloque pas la synchronisation).
+- Application : entité absente localement, ou non modifiée localement (absente de la file d'envoi), ou `updated_at` serveur ≥ local : la version serveur remplace la locale. Sinon la locale est gardée (elle partira au prochain envoi). À égalité, le serveur gagne : tous les appareils convergent.
+- Après application, résolution des journées en double sur une même date (même règle que l'import, SPEC §8.7). Les tombstones produits partent au prochain envoi.
+- Les écritures issues de la récupération ne passent pas par la file d'envoi.
+
+### 3.6 File d'envoi locale
+
+- Table Dexie `outbox` (clé `${table}:${id}`), remplie **dans la même transaction** que l'écriture de l'entité : aucune modification ne peut être perdue entre l'écriture et l'envoi. Couvre toutes les écritures des repositories, import de fichier compris.
+- Retirée après un envoi confirmé, seulement si l'entité n'a pas changé entre-temps (comparaison de `updated_at`).
+- `syncState` : `user_id` lié, curseur, date du dernier succès, dernière erreur.
+
+### 3.7 Déclencheurs
+
+- Au démarrage, au retour au premier plan (`visibilitychange`), au retour du réseau (`online`), 2 s après la dernière écriture (anti-rebond), sur demande. Une seule synchronisation à la fois. Erreur réseau : nouvel essai avec attente exponentielle (2 s à 5 min), sans message tant que l'erreur n'est pas persistante.
+- Pas de temps réel (websocket) : inutile pour cet usage, et une connexion permanente de moins.
+
+### 3.8 Première connexion, changement de compte, déconnexion
+
+- Première connexion sur un appareil avec des données : toutes les entités locales entrent dans la file d'envoi, puis envoi et récupération. Les données locales et celles du compte fusionnent (mêmes règles).
+- `syncState.user_id` différent du compte qui se connecte, avec des données locales : refus, avec deux choix explicites : « Effacer les données de cet appareil et continuer » (confirmation) ou « Annuler ». Jamais de mélange silencieux entre deux comptes.
+- Déconnexion : si la file d'envoi n'est pas vide, avertissement (« n modifications non envoyées seront perdues »). Puis choix : garder les données sur l'appareil (non liées) ou les effacer (appareil partagé). Par défaut : effacer.
+- Suppression du compte : confirmation en saisissant « SUPPRIMER », fonction RPC `delete_account()` (`security definer`, supprime `auth.users` de l'appelant, cascade sur ses données), puis déconnexion. Les données locales restent, non liées (l'utilisateur peut encore exporter).
+
+### 3.9 Sécurité
+
+- RLS sur toutes les tables exposées, testé (un utilisateur ne lit ni n'écrit les lignes d'un autre, l'anonyme rien).
+- Seule la clé publique est dans le front. La clé `service_role` n'est utilisée que dans l'Edge Function, jamais versionnée, jamais dans le front.
+- Content Security Policy en balise `<meta>` (GitHub Pages ne permet pas les en-têtes) : `default-src 'self'`, `connect-src 'self'` + l'URL Supabase, `img-src 'self' data: blob:`, `media-src blob:`, `script-src 'self' 'wasm-unsafe-eval'`, `style-src 'self' 'unsafe-inline'` (styles Svelte), `object-src 'none'`, `base-uri 'self'`, `form-action 'none'`. Générée à la construction.
+- Session Supabase dans `localStorage` (défaut de supabase-js). Risque : XSS. Atténuation : CSP ci-dessus, aucun `{@html}`, aucun contenu tiers interprété comme HTML (les noms Open Food Facts sont du texte).
+- Données de santé (RGPD art. 9) : hébergement UE, minimisation (e-mail et données de l'app uniquement), suppression du compte en libre-service, export complet déjà disponible. Mention dans Réglages : ce qui est stocké, où, et comment le supprimer.
+- Aucune donnée personnelle dans les journaux de l'Edge Function (ni e-mail ni jeton ; seulement le code-barres et le statut).
+
+## 4. Code-barres (Open Food Facts)
+
+### 4.1 Proxy serveur
+
+Edge Function Supabase `off-product` :
+
+- Authentification obligatoire (JWT vérifié) : l'ajout par code-barres demande un compte.
+- Entrée : `barcode`, 8 à 14 chiffres. Sinon 400.
+- Limite : 30 recherches par utilisateur et par heure (table `api_usage`), sinon 429 avec message lisible.
+- Cache : table `off_products(barcode, payload, fetched_at)`, 30 jours. Les produits introuvables sont aussi mis en cache (24 h) pour ne pas solliciter OFF en boucle.
+- Appel OFF : `GET https://world.openfoodfacts.org/api/v2/product/{code}.json?fields=…`, avec un User-Agent `RepEAT/<version> (<contact>)` (exigence d'OFF, impossible à fixer depuis un navigateur), délai maximal 8 s.
+- Réponse normalisée : `{ barcode, name, brand, kcal_100g, prot_100g, carb_100g, fat_100g, per: '100g' | '100ml', quantity? }`, valeurs `null` si absentes. Énergie : `energy-kcal_100g`, sinon `energy_100g` (kJ) ÷ 4,184.
+- `off_products` et `api_usage` : RLS activé sans aucune politique (accès réservé à la fonction, via `service_role`).
+
+### 4.2 Scan
+
+- Bibliothèque `barcode-detector` (polyfill de l'API BarcodeDetector, moteur `zxing-wasm`) : l'API native n'est pas activée dans Safari iOS. API native utilisée si présente.
+- Le fichier WASM est **auto-hébergé** et précaché (pas de CDN : SPEC §12, CSP). Le module de scan est chargé à la demande (import dynamique), il ne pèse pas sur le démarrage.
+- Formats : EAN-13, EAN-8, UPC-A, UPC-E.
+- Caméra arrière (`facingMode: environment`), arrêtée dès la détection, à la fermeture de la feuille et au passage en arrière-plan.
+- Saisie manuelle du code en repli (caméra refusée ou indisponible, ordinateur).
+
+### 4.3 Ajout de l'aliment
+
+- Points d'entrée : écran Aliments (bouton « Scanner ») et sélecteur d'aliment de l'écran Recette (`FoodPicker`), visibles seulement avec un compte connecté.
+- Code déjà présent dans `foods` (index `barcode`, non supprimé) : l'aliment existant est utilisé, sans appel réseau ; désarchivé si besoin (comme `fromCiqual`).
+- Sinon, appel au proxy, puis écran de vérification prérempli (nom « Produit — Marque », valeurs pour 100 g) avant enregistrement : l'utilisateur corrige ou complète. Valeurs absentes : `missing_flags`, même signalement que Ciqual.
+- Valeurs pour 100 ml (`per: '100ml'`) : enregistrées pour 100 g avec `density_g_ml` = 1 et un avertissement « valeurs pour 100 ml, densité supposée 1 » ; l'utilisateur peut corriger la densité.
+- Enregistré avec `source: 'off'`, `barcode`. Valeurs figées ensuite, comme Ciqual.
+- Produit introuvable : proposer la création manuelle avec le code-barres prérempli.
+- Attribution dans Réglages : « Données produits : Open Food Facts, sous licence ODbL ».
+
+## 5. Données et export
+
+- Schéma d'export 4 : `Food.source = 'off'`, `Food.barcode` (8 à 14 chiffres), `Phase.prot_target_g` (≥ 0). Migration 3 → 4 sans transformation ; un fichier v4 est refusé par une app v1.4.
+- Dexie version 3 : index `barcode` sur `foods`, tables `outbox` et `syncState`. Aucune donnée transformée.
+- `outbox`, `syncState`, la session et les brouillons ne sont jamais exportés.
+
+## 6. Tests
+
+- `tests/v15.test.ts` : migration Dexie 2 → 3, schéma d'export 4.
+- Suggestions : reste exact, protéines manquantes et excédentaires, aucun dépassement des kcal, égalités, recettes au menu, sans cible de protéines, reste < 50.
+- Synchronisation, côté client (fake-indexeddb, serveur simulé derrière une interface) : file d'envoi atomique avec l'écriture, convergence de deux appareils, gagnant à égalité, tombstones, versions immuables, doublons de dates, changement de compte refusé, ligne invalide ignorée.
+- Côté serveur (`supabase/tests/`, Postgres local) : RLS (isolation entre utilisateurs, anonyme refusé), dernière écriture gagnante, versions immuables, refus des dates futures, curseur, suppression du compte en cascade.
+- Proxy OFF : normalisation (kcal, kJ, valeurs manquantes, 100 ml) testée sur des réponses enregistrées.
+
+## 7. Mise en service
+
+Voir `supabase/README.md` : création du projet (région UE), application des migrations, déploiement de la fonction, modèle d'e-mail avec `{{ .Token }}`, variables GitHub Actions.
+
+## 8. Hors v1.5
+
+- Catalogue partagé entre comptes (foyer) : nécessite un espace commun et des droits par membre. Le partage par fichier reste disponible.
+- Recherche texte dans Open Food Facts (limite de débit plus basse, disponibilité variable de l'API de recherche).
+- USDA FoodData Central (clé d'API, donc proxy à ajouter).
+- Synchronisation en temps réel.

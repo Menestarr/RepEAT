@@ -11,8 +11,10 @@ import { UNITS } from './units';
  * - 3 : v1.2, aliments génériques (source « generic », generic_code), rôle des lignes
  *   de recette (role) et cibles de macros des entrées de journée et de modèle (macros).
  *   Champs optionnels uniquement ; un fichier v3 est refusé par une app v1.1.
+ * - 4 : v1.5, aliments Open Food Facts (source « off », barcode) et cible de protéines
+ *   des phases (prot_target_g). Champs optionnels ; un fichier v4 est refusé par une app v1.4.
  */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export type CatalogData = {
   foods: Food[];
@@ -62,6 +64,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   1: (file) => file,
   // 2 → 3 : idem.
   2: (file) => file,
+  // 3 → 4 : idem.
+  3: (file) => file,
 };
 
 export function migrateExport(
@@ -166,7 +170,10 @@ function checkCatalog(d: Obj) {
   const root = new Checker('data');
   each(root.arr(d, 'foods'), 'foods', (c, o) => {
     c.str(o, 'name');
-    c.oneOf(o, 'source', ['ciqual', 'custom', 'generic']);
+    c.oneOf(o, 'source', ['ciqual', 'custom', 'generic', 'off']);
+    if (o.barcode !== undefined && (typeof o.barcode !== 'string' || !/^\d{8,14}$/.test(o.barcode))) {
+      throw c.err('« barcode » doit contenir 8 à 14 chiffres.');
+    }
     c.str(o, 'ciqual_code', true);
     c.str(o, 'ciqual_version', true);
     c.str(o, 'generic_code', true);
@@ -218,6 +225,8 @@ function checkPersonal(d: Obj) {
     c.str(o, 'name');
     c.num(o, 'kcal_target');
     c.date(o, 'start_date');
+    c.num(o, 'prot_target_g', { optional: true });
+    if (typeof o.prot_target_g === 'number' && o.prot_target_g < 0) throw c.err('« prot_target_g » doit être positif ou nul.');
     c.timestamps(o);
   });
   each(root.arr(d, 'days'), 'days', (c, o) => {
