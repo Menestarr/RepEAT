@@ -46,7 +46,10 @@ export type Food = {
    * off : produit Open Food Facts trouvé par code-barres (v1.5), valeurs figées à l'ajout.
    */
   source: 'ciqual' | 'custom' | 'generic' | 'off';
-  /** Code-barres EAN/UPC (chiffres uniquement), v1.5. Renseigné pour source = off. */
+  /**
+   * Code-barres EAN/UPC (chiffres, forme canonique de domain/barcode.ts), v1.5. Renseigné pour
+   * source = off, et pour un aliment personnalisé créé après un scan sans résultat.
+   */
   barcode?: string;
   ciqual_code?: string;
   ciqual_version?: string;

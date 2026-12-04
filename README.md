@@ -39,6 +39,7 @@ src/domain/    calculs, validation, fusion d'import, format d'export (TS pur, te
 src/data/      Dexie et repositories : seul accès aux données depuis l'UI
 src/ciqual/    format, normalisation, chargement du JSON, moteur de recherche commun
 src/generic/   aliments génériques embarqués (hors Ciqual)
+src/off/       code-barres : scan (chargé à la demande, WASM auto-hébergé), appel du proxy Open Food Facts
 src/platform/  standalone iOS, stockage persistant, wake lock, partage de fichiers
 src/ui/        écrans Svelte 5, routeur par hash
 scripts/       prétraitement Ciqual

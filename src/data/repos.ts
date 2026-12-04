@@ -4,6 +4,7 @@
  */
 import type { CiqualFood } from '../ciqual/format';
 import type { GenericFood } from '../generic/foods';
+import type { OffProduct } from '../../supabase/functions/off-product/normalize';
 import type { ExportFile, ExportType } from '../domain/exportFormat';
 import type { MergePlan } from '../domain/merge';
 import type { FoodDraft } from '../domain/validation';
@@ -36,6 +37,14 @@ export interface FoodRepo {
   fromCiqual(c: CiqualFood): Promise<Food>;
   /** Idem pour un aliment générique embarqué (SPEC v1.2 §2), repéré par generic_code. */
   fromGeneric(g: GenericFood): Promise<Food>;
+  /** Aliment non supprimé portant ce code-barres (forme canonique), sans appel réseau (SPEC v1.5 §4.3). */
+  getByBarcode(barcode: string): Promise<Food | undefined>;
+  /**
+   * Crée l'aliment d'un produit Open Food Facts avec les valeurs vérifiées par l'utilisateur
+   * (`edits`) ; les valeurs absentes d'OFF sont signalées (missing_flags). Code déjà présent :
+   * l'aliment existant est renvoyé, désarchivé si besoin.
+   */
+  fromOff(product: OffProduct, edits: FoodDraft): Promise<Food>;
   update(id: string, patch: Partial<FoodDraft> & { archived?: boolean }): Promise<Food>;
   /** Recettes dont la version courante utilise cet aliment avec un instantané différent de ses valeurs actuelles. */
   outdatedRecipes(foodId: string): Promise<Recipe[]>;

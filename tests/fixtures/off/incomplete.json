@@ -1,0 +1,18 @@
+{
+  "code": "3560070123452",
+  "product": {
+    "brands": " Marque Repère ,  Leclerc",
+    "code": "3560070123452",
+    "nutriments": {
+      "carbohydrates_100g": "62.5",
+      "energy-kcal_100g": 352,
+      "fat_100g": "",
+      "nova-group_100g": 4
+    },
+    "nutrition_data_per": "serving",
+    "product_name": "Biscuits  petit   déjeuner",
+    "quantity": "  "
+  },
+  "status": 1,
+  "status_verbose": "product found"
+}

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type IconName = 'jour' | 'catalogue' | 'aliments' | 'reglages' | 'plus' | 'close' | 'chevron';
+  export type IconName = 'jour' | 'catalogue' | 'aliments' | 'reglages' | 'plus' | 'close' | 'chevron' | 'scan';
 </script>
 
 <script lang="ts">
@@ -42,5 +42,9 @@
     <path d="M6 6l12 12M18 6L6 18" />
   {:else if name === 'chevron'}
     <path d="M9 6l6 6-6 6" />
+  {:else if name === 'scan'}
+    <!-- Code-barres dans un cadre de visée -->
+    <path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3" />
+    <path d="M7 8v8M10 8v8M13 8v8M17 8v8" />
   {/if}
 </svg>

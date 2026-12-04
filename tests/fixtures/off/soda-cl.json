@@ -1,0 +1,18 @@
+{
+  "code": "5449000000996",
+  "product": {
+    "brands": "Coca-Cola",
+    "code": "5449000000996",
+    "nutriments": {
+      "carbohydrates_100g": 10.6,
+      "energy-kcal_100g": 42,
+      "fat_100g": 0,
+      "proteins_100g": 0
+    },
+    "nutrition_data_per": "100g",
+    "product_name": "Coca-Cola",
+    "quantity": "33 cl"
+  },
+  "status": 1,
+  "status_verbose": "product found"
+}
