@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { useRegisterSW } from 'virtual:pwa-register/svelte';
+  import { startCloud } from '../cloud/account';
   import { repos } from '../data';
   import { daysSince } from '../domain/dates';
   import { mustInstallFirst, requestPersistentStorage } from '../platform';
@@ -31,6 +32,8 @@
 
   onMount(async () => {
     if (blocked) return;
+    // Compte facultatif (SPEC v1.5 §3) : session existante, synchronisation au démarrage.
+    startCloud();
     // Brouillons de recette de plus de 30 jours (SPEC v1.1 §6.4) ; un échec n'est pas bloquant.
     void repos().drafts.purge().catch(() => undefined);
     const s = await repos().settings.get();

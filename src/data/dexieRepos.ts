@@ -21,6 +21,8 @@ import { defaultDensity, validateBlocks, validateFood, validateKcalTarget, valid
 import { byRecentUse } from '../domain/templates';
 import { currentVersion, sameLines, sortVersions } from '../domain/versions';
 import type { RepeatDB } from './db';
+import { withOutbox } from './outbox';
+import { createSyncRepo } from './syncRepo';
 import { DataError, type LineInput, type Repos } from './repos';
 
 const alive = <T extends { deleted_at?: string }>(x: T) => !x.deleted_at;
@@ -60,7 +62,8 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
   async function write<T>(label: string, tables: string[], fn: () => Promise<T>): Promise<T> {
     let result: T;
     try {
-      result = await db.transaction('rw', tables, fn);
+      // File d'envoi dans la même transaction que toute écriture synchronisée (outbox.ts).
+      result = await db.transaction('rw', withOutbox(tables), fn);
     } catch (e) {
       if (e instanceof DataError) throw e;
       throw new DataError(`Échec de l'enregistrement (${label}) : ${errorMessage(e)}.`);
@@ -527,6 +530,8 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
         });
       },
     },
+
+    sync: createSyncRepo(db, notify),
 
     backup: {
       async isEmpty() {

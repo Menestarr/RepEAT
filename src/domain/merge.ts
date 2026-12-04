@@ -79,7 +79,7 @@ function mergeLww<T extends { id: string } & Timestamps>(local: T[], incoming: T
  * Une seule journée non supprimée par date : en cas de doublon (deux appareils ont créé la même date),
  * la plus récente (updated_at, puis id) est conservée, les autres reçoivent un tombstone.
  */
-function resolveDayDates(local: Day[], puts: Day[], now: string): { extra: Day[]; conflicts: number } {
+export function resolveDayDates(local: Day[], puts: Day[], now: string): { extra: Day[]; conflicts: number } {
   const final = new Map(local.map((d) => [d.id, d]));
   for (const d of puts) final.set(d.id, d);
   const byDate = new Map<string, Day[]>();

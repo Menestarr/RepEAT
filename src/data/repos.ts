@@ -4,9 +4,10 @@
  */
 import type { CiqualFood } from '../ciqual/format';
 import type { GenericFood } from '../generic/foods';
-import type { ExportFile, ExportType } from '../domain/exportFormat';
+import type { EntityTables, ExportFile, ExportType } from '../domain/exportFormat';
 import type { MergePlan } from '../domain/merge';
 import type { FoodDraft } from '../domain/validation';
+import type { SyncedTable } from './db';
 import type {
   Category,
   Day,
@@ -128,6 +129,58 @@ export interface BackupRepo {
   apply(file: ExportFile): Promise<MergePlan>;
 }
 
+/** Entité locale prête à l'envoi. `stamp` : son contenu au moment de la lecture (acquittement). */
+export type SyncChange = { table: SyncedTable; id: string; data: EntityTables[SyncedTable][number]; stamp: string };
+
+/** Ligne reçue du compte, non validée. */
+export type PulledRow = { kind: string; id: string; data: unknown; seq: number };
+
+export type PullResult = {
+  /** Entités écrites localement. */
+  applied: number;
+  /** Lignes ignorées car invalides (message lisible par ligne). */
+  invalid: string[];
+  dayDateConflicts: number;
+};
+
+export type SyncStatus = {
+  /** Compte auquel les données de l'appareil sont rattachées. */
+  userId: string | null;
+  cursor: number;
+  lastSuccessAt: string | null;
+  lastError: string | null;
+  /** Modifications locales pas encore envoyées. */
+  pending: number;
+  /** Entités jamais envoyables (identifiant non standard, taille), gardées sur l'appareil. */
+  rejected: number;
+};
+
+/**
+ * Côté local de la synchronisation (SPEC v1.5 §3.5 à §3.8). La file d'envoi est alimentée
+ * automatiquement par toute écriture des autres repositories (src/data/outbox.ts).
+ */
+export interface SyncRepo {
+  status(): Promise<SyncStatus>;
+  /**
+   * Rattache l'appareil au compte. Première liaison avec des données : tout entre dans la file d'envoi.
+   * `mismatch` : les données appartiennent à un autre compte, rien n'est modifié.
+   */
+  link(userId: string): Promise<'linked' | 'mismatch'>;
+  /** Prochain lot de la file d'envoi. Les entités impossibles à envoyer en sortent et sont comptées. */
+  nextBatch(limit: number): Promise<SyncChange[]>;
+  /** Envoi confirmé : retire de la file les entités inchangées depuis la lecture. */
+  ack(changes: SyncChange[]): Promise<void>;
+  /** Applique un lot reçu et avance le curseur, en une transaction. Lève AccountMismatchError si l'appareil a changé de compte. */
+  applyPulled(userId: string, rows: PulledRow[]): Promise<PullResult>;
+  recordResult(result: { ok: true; at: string } | { ok: false; error: string }): Promise<void>;
+  /** Efface les données de l'appareil (entités, brouillons, file, état). Les réglages restent. */
+  eraseAll(): Promise<void>;
+  /** Détache l'appareil du compte (compte supprimé) : données gardées, file et curseur vidés. */
+  forget(): Promise<void>;
+}
+
+export class AccountMismatchError extends Error {}
+
 export type Repos = {
   foods: FoodRepo;
   recipes: RecipeRepo;
@@ -137,6 +190,7 @@ export type Repos = {
   templates: TemplateRepo;
   settings: SettingsRepo;
   backup: BackupRepo;
+  sync: SyncRepo;
   /** Notifié après chaque écriture réussie. Renvoie la fonction de désabonnement. */
   onChange(cb: () => void): () => void;
 };

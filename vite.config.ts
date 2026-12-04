@@ -1,19 +1,30 @@
 import { readFileSync } from 'node:fs';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { VitePWA } from 'vite-plugin-pwa';
+import { contentSecurityPolicy, readCloudConfig } from './src/cloud/configParse';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 
 // GitHub Pages sert le dépôt sous /RepEAT/.
 const base = process.env.BASE_PATH ?? '/RepEAT/';
 
-export default defineConfig({
+/** CSP en <meta> à la construction seulement (le serveur de dev a besoin de ws: et de scripts injectés). */
+function csp(policy: string): Plugin {
+  return {
+    name: 'repeat-csp',
+    apply: 'build',
+    transformIndexHtml: () => [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: policy }, injectTo: 'head-prepend' }],
+  };
+}
+
+export default defineConfig(({ mode }) => ({
   base,
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
   plugins: [
+    csp(contentSecurityPolicy(readCloudConfig(loadEnv(mode, process.cwd(), 'VITE_')))),
     svelte(),
     VitePWA({
       registerType: 'prompt',
@@ -42,4 +53,4 @@ export default defineConfig({
       },
     }),
   ],
-});
+}));
