@@ -180,3 +180,7 @@ Voir `supabase/README.md` : création du projet (région UE), application des mi
 - Recherche texte dans Open Food Facts (limite de débit plus basse, disponibilité variable de l'API de recherche).
 - USDA FoodData Central (clé d'API, donc proxy à ajouter).
 - Synchronisation en temps réel.
+
+## 9. v1.5.1
+
+- Feuilles du bas : à l'ouverture, `showModal()` donnait le focus à la croix (premier élément focusable) et Safari iOS l'entourait de l'anneau de focus (`--accent`, caramel en mode sombre). Le focus initial va au titre de la feuille (`tabindex="-1"`, sans contour), sauf si le contenu a déjà pris le focus. L'anneau reste affiché à la navigation au clavier.

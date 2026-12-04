@@ -19,11 +19,18 @@
   } = $props();
 
   let dialog = $state<HTMLDialogElement | null>(null);
+  let heading = $state<HTMLHeadingElement | null>(null);
+  let closeButton = $state<HTMLButtonElement | null>(null);
 
   $effect(() => {
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    else if (!open && dialog.open) dialog.close();
+    if (open && !dialog.open) {
+      dialog.showModal();
+      // showModal() donne le focus au premier élément focusable, la croix : Safari iOS
+      // affiche alors son anneau de focus. Le titre le reçoit à la place (annoncé par les
+      // lecteurs d'écran), sauf si le contenu a déjà pris le focus (champ autofocus).
+      if (document.activeElement === closeButton || document.activeElement === dialog) heading?.focus();
+    } else if (!open && dialog.open) dialog.close();
   });
 
   /** Appui sur le fond (hors du contenu) : la cible est le <dialog> lui-même. */
@@ -37,8 +44,8 @@
     <div class="sheet">
       <div class="grip" aria-hidden="true"></div>
       <header>
-        <h2>{title}</h2>
-        <button class="ghost close" aria-label="Fermer" onclick={onclose}><Icon name="close" size={22} /></button>
+        <h2 bind:this={heading} tabindex="-1">{title}</h2>
+        <button bind:this={closeButton} class="ghost close" aria-label="Fermer" onclick={onclose}><Icon name="close" size={22} /></button>
       </header>
       <div class="content">
         {@render children()}
@@ -95,6 +102,9 @@
     font-family: var(--font-display);
     font-size: 1.3rem;
     margin: 0;
+  }
+  h2:focus {
+    outline: none;
   }
   .close {
     border-radius: 999px;
