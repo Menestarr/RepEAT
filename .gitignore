@@ -6,3 +6,4 @@ data-src/
 *.local
 .DS_Store
 .rtk/
+.claude/worktrees/
