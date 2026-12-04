@@ -394,7 +394,12 @@
           </div>
         </div>
       {/each}
-      <FoodPicker onpick={addFood} exclude={lines.map((l) => l.food.id)} oncreate={() => leaveWithReturn('/aliment/new')} />
+      <FoodPicker
+        onpick={addFood}
+        exclude={lines.map((l) => l.food.id)}
+        oncreate={(code) => leaveWithReturn(code ? `/aliment/new?codebarre=${code}` : '/aliment/new')}
+        scan
+      />
     </div>
 
     <div class="card">

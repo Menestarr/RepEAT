@@ -22,6 +22,13 @@ export function validateKcalTarget(n: number): string | null {
   return null;
 }
 
+/** Cible de protéines d'une phase (SPEC v1.5 §1) : grammes, multiple de 5, 0 compris. */
+export function validateProtTarget(n: number): string | null {
+  if (!Number.isFinite(n) || n < 0) return 'La cible de protéines doit être positive ou nulle.';
+  if (!isMultipleOf(n, 5)) return 'La cible de protéines doit être un multiple de 5 g.';
+  return null;
+}
+
 export function validateQuantity(n: number): string | null {
   if (!Number.isFinite(n) || n <= 0) return 'La quantité doit être strictement positive.';
   return null;
@@ -78,6 +85,8 @@ export type FoodDraft = {
   unit_label?: string;
   unit_step?: UnitStep;
   unit_indicative?: boolean;
+  /** Code-barres (forme canonique), v1.5 : aliment créé après un scan sans résultat. */
+  barcode?: string;
 };
 
 function nonNegativeOrNull(v: number | null, label: string, errors: string[]) {
@@ -95,6 +104,7 @@ export function validateFood(d: FoodDraft): string[] {
   if (d.density_g_ml !== undefined && !(d.density_g_ml > 0)) errors.push('La densité doit être strictement positive.');
   if (d.unit_weight_g !== undefined && !(d.unit_weight_g > 0)) errors.push("Le poids d'une unité doit être strictement positif.");
   if (d.unit_step !== undefined && d.unit_step !== 0.5 && d.unit_step !== 1) errors.push("Le pas d'une unité vaut 0,5 ou 1.");
+  if (d.barcode !== undefined && !/^\d{8,14}$/.test(d.barcode)) errors.push('Le code-barres doit contenir 8 à 14 chiffres.');
   return errors;
 }
 

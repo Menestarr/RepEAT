@@ -15,6 +15,7 @@
     type RecipeVersion,
     type Template,
   } from '../../domain/types';
+  import { suggest, type Suggestion } from '../../domain/suggest';
   import { activePhase } from '../../domain/versions';
   import { currentPath, go, href, replace, route } from '../router.svelte';
   import { templateKcal } from '../../domain/templates';
@@ -133,6 +134,18 @@
     return m;
   });
 
+  /** « Pour compléter » (SPEC v1.5 §2) : masqué pendant une recherche et en lecture seule. */
+  const suggestions = $derived.by(() => {
+    if (readOnly || query.trim()) return [];
+    const protTarget = phase?.prot_target_g;
+    return suggest({
+      recipes: recipes.map((recipe) => ({ recipe, version: currents.get(recipe.id) })),
+      remainingKcal: summary.remaining_kcal,
+      remainingProt: protTarget === undefined ? null : protTarget - summary.macros.prot,
+      inMenu: new Set(Object.keys(blocksByRecipe)),
+    });
+  });
+
   const groups = $derived.by(() => {
     const visible = filterByQuery(
       recipes.filter((r) => !r.archived && currents.has(r.id)),
@@ -249,6 +262,20 @@
     notify(`${r.name} ajouté : ${fmtInt(blocks * 100)} kcal.`);
   }
 
+  /**
+   * « + » d'une suggestion : ajoutée à la journée, ou fusionnée avec l'entrée de la recette
+   * déjà au menu. Entrée en mode macros : la cible gagne les P et L de la portion ajoutée,
+   * aux proportions de la recette (la cible réglée est gardée).
+   */
+  async function addSuggestion(s: Suggestion) {
+    const inMenu = items.find((i) => i.version.recipe_id === s.recipe_id);
+    const macros = inMenu?.entry.macros ? naturalTarget(inMenu.version, s.blocks) : undefined;
+    dayVersions = new Map([...dayVersions, ...[...currents.values()].map((v) => [v.id, v] as [string, RecipeVersion])]);
+    const added = entriesFromRecipes([withMacros({ recipe_id: s.recipe_id, blocks: s.blocks }, macros)]);
+    if (added.length === 0) return;
+    if (await saveEntries(mergeIntoDay(added))) notify(`${s.name} ajouté : ${fmtInt(s.blocks * 100)} kcal.`);
+  }
+
   /** Mode macros d'une entrée : cible P/L, ou undefined pour revenir aux proportions. */
   function setMacros(entry: DayEntry, target: MacroTarget | undefined) {
     const entries = (day?.entries ?? []).map((e) => {
@@ -320,6 +347,21 @@
   }
 
   /**
+   * Entrées de la journée avec `added` : une recette déjà au menu reçoit les blocs dans son
+   * entrée existante (sa version est conservée), comme avec « + ».
+   */
+  function mergeIntoDay(added: DayEntry[]): DayEntry[] {
+    const entries = (day?.entries ?? []).map((e) => ({ ...e }));
+    for (const a of added) {
+      const rid = dayVersions.get(a.recipe_version_id)?.recipe_id;
+      const existing = entries.find((e) => dayVersions.get(e.recipe_version_id)?.recipe_id === rid);
+      if (existing) mergeInto(existing, a);
+      else entries.push(a);
+    }
+    return entries;
+  }
+
+  /**
    * Applique un modèle (SPEC v1.4 §4) : journée vide, on part du modèle ; journée commencée,
    * ses recettes s'ajoutent. Recette déjà au menu : kcal additionnées dans l'entrée existante
    * (sa version est conservée), comme avec « + ».
@@ -329,16 +371,9 @@
     templatesOpen = false;
     dayVersions = new Map([...dayVersions, ...[...currents.values()].map((v) => [v.id, v] as [string, RecipeVersion])]);
     const wasEmpty = !day || day.entries.length === 0;
-    const entries = (day?.entries ?? []).map((e) => ({ ...e }));
     const added = entriesFromRecipes(t.entries);
-    for (const a of added) {
-      const rid = dayVersions.get(a.recipe_version_id)?.recipe_id;
-      const existing = entries.find((e) => dayVersions.get(e.recipe_version_id)?.recipe_id === rid);
-      if (existing) mergeInto(existing, a);
-      else entries.push(a);
-    }
     const skipped = new Set(t.entries.map((e) => e.recipe_id)).size - added.length;
-    if (!(await saveEntries(entries))) return;
+    if (!(await saveEntries(mergeIntoDay(added)))) return;
     void attempt(() => repos().templates.markUsed(t.id));
     const s = skipped > 1 ? 's' : '';
     notify(
@@ -405,7 +440,7 @@
     <a class="btn primary" href={href('/phases')}>Créer une phase</a>
   </div>
 {:else}
-  <DayHero {summary} phaseName={phase?.name} />
+  <DayHero {summary} phaseName={phase?.name} protTarget={phase?.prot_target_g} />
 
   {#if !day}
     <section class="card start">
@@ -496,6 +531,28 @@
     <label class="sr-only" for="q">Rechercher une recette</label>
     <input id="q" type="search" placeholder="🔍 Rechercher" bind:value={query} autocomplete="off" autocorrect="off" spellcheck="false" />
   </div>
+  {#if suggestions.length > 0}
+    <h3 class="cat">🎯 Pour compléter</h3>
+    <ul class="picks">
+      {#each suggestions as s (s.recipe_id)}
+        {@const r = recipeById.get(s.recipe_id)}
+        <li>
+          <button class="pick" disabled={busy} onclick={() => addSuggestion(s)} aria-label="Ajouter {fmtInt(s.blocks * 100)} kcal de {s.name}, {fmtInt(s.prot)} g de protéines">
+            <span class="emoji" aria-hidden="true">{r ? CATEGORY_EMOJI[r.category] : '🍴'}</span>
+            <span class="grow tpl-text">
+              <span class="name">{s.name}</span>
+              <span class="small muted num">
+                {fmtInt(s.prot)} g de protéines
+                {#if s.in_menu}<span class="tag">au menu</span>{/if}
+              </span>
+            </span>
+            <span class="small muted num">{fmtInt(s.blocks * 100)} kcal</span>
+            <span class="plus" aria-hidden="true"><Icon name="plus" size={18} /></span>
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
   {#if templates.length > 0 && !query.trim()}
     <h3 class="cat">📋 Modèles</h3>
     <ul class="picks">
@@ -672,6 +729,16 @@
   }
   .more-tpl {
     color: var(--accent);
+  }
+  .pick .emoji {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    background: var(--surface-2);
+    display: grid;
+    place-items: center;
+    font-size: 1.15rem;
   }
   .sheet-intro {
     margin: 0 0 0.5rem;

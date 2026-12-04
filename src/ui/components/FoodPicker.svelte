@@ -6,20 +6,31 @@
   import { searchGeneric, type GenericFood } from '../../generic/foods';
   import { fmtInt } from '../../domain/format';
   import type { Food } from '../../domain/types';
-  import { attempt, errorText } from '../toast.svelte';
+  import { isSignedIn } from '../../cloud/session.svelte';
+  import { attempt, errorText, notify } from '../toast.svelte';
+  import Icon from './Icon.svelte';
+  import ScanSheet from './ScanSheet.svelte';
 
   let {
     onpick,
     label = 'Ajouter un aliment',
     exclude = [],
     oncreate,
+    scan = false,
   }: {
     onpick: (food: Food) => void;
     label?: string;
     exclude?: string[];
-    /** Si fourni, affiche « Créer un aliment personnalisé » (l'appelant gère la navigation et le retour). */
-    oncreate?: () => void;
+    /**
+     * Si fourni, affiche « Créer un aliment personnalisé » (l'appelant gère la navigation et le retour).
+     * `barcode` : création après un scan sans résultat (SPEC v1.5 §4.3).
+     */
+    oncreate?: (barcode?: string) => void;
+    /** Bouton « Scanner » (avec un compte connecté). */
+    scan?: boolean;
   } = $props();
+
+  let scanning = $state(false);
 
   let query = $state('');
   let local = $state<Food[]>([]);
@@ -83,7 +94,12 @@
 
 <div class="picker">
   <label for="food-q">{label}</label>
-  <input id="food-q" type="search" placeholder="Rechercher (mes aliments et Ciqual)" bind:value={query} autocomplete="off" autocorrect="off" spellcheck="false" />
+  <div class="row">
+    <input id="food-q" class="grow" type="search" placeholder={scan && isSignedIn() ? 'Mes aliments et Ciqual' : 'Rechercher (mes aliments et Ciqual)'} bind:value={query} autocomplete="off" autocorrect="off" spellcheck="false" />
+    {#if scan && isSignedIn()}
+      <button type="button" onclick={() => (scanning = true)}><Icon name="scan" size={20} /> Scanner</button>
+    {/if}
+  </div>
   {#if local.length > 0 || generic.length > 0 || ciqual.length > 0 || ciqualError}
     <ul class="list results card">
       {#each local as f (f.id)}
@@ -122,9 +138,25 @@
     </ul>
   {/if}
   {#if oncreate}
-    <button type="button" class="ghost small create" onclick={oncreate}>+ Créer un aliment personnalisé</button>
+    <button type="button" class="ghost small create" onclick={() => oncreate()}>+ Créer un aliment personnalisé</button>
   {/if}
 </div>
+
+{#if scan}
+  <ScanSheet
+    open={scanning}
+    onclose={() => (scanning = false)}
+    onfood={(f) => {
+      scanning = false;
+      if (exclude.includes(f.id)) notify(`« ${f.name} » est déjà dans la liste.`);
+      else pick(f);
+    }}
+    oncreate={(code) => {
+      scanning = false;
+      oncreate?.(code);
+    }}
+  />
+{/if}
 
 <style>
   .results {
@@ -135,6 +167,10 @@
   }
   .create {
     margin-top: 0.4rem;
+  }
+  .grow {
+    flex: 1;
+    min-width: 0;
   }
   .item {
     width: 100%;

@@ -3,12 +3,15 @@ import { nowIso } from '../domain/dates';
 import { buildExport, type FullData } from '../domain/exportFormat';
 import { validateMacroTarget } from '../domain/macroTarget';
 import type { GenericFood } from '../generic/foods';
+import type { OffProduct } from '../../supabase/functions/off-product/normalize';
 import { planMerge, type LocalData } from '../domain/merge';
 import { isExpired } from '../domain/drafts';
 import {
   snapshotOf,
   type DayEntry,
   type Food,
+  type MacroKey,
+  type Phase,
   type Recipe,
   type RecipeLine,
   type RecipeVersion,
@@ -17,10 +20,12 @@ import {
 } from '../domain/types';
 import { indicativeFields, unitDefaultsFor } from '../domain/unitDefaults';
 import { DEFAULT_UNIT_STEP, hasUnitWeight } from '../domain/units';
-import { defaultDensity, validateBlocks, validateFood, validateKcalTarget, validateLines } from '../domain/validation';
+import { defaultDensity, validateBlocks, validateFood, validateKcalTarget, validateLines, validateProtTarget } from '../domain/validation';
 import { byRecentUse } from '../domain/templates';
 import { currentVersion, sameLines, sortVersions } from '../domain/versions';
 import type { RepeatDB } from './db';
+import { withOutbox } from './outbox';
+import { createSyncRepo } from './syncRepo';
 import { DataError, type LineInput, type Repos } from './repos';
 
 const alive = <T extends { deleted_at?: string }>(x: T) => !x.deleted_at;
@@ -43,6 +48,19 @@ function normalizeFood(f: Food): Food {
   return out;
 }
 
+const OFF_MACROS = [
+  ['kcal', 'kcal_100g'],
+  ['prot', 'prot_100g'],
+  ['carb', 'carb_100g'],
+  ['fat', 'fat_100g'],
+] as const satisfies readonly (readonly [MacroKey, keyof OffProduct])[];
+
+/** Aliment non supprimé d'un code-barres ; un aliment actif passe avant un archivé. */
+function byBarcode(foods: Food[]): Food | undefined {
+  const alive = foods.filter((f) => !f.deleted_at);
+  return alive.find((f) => !f.archived) ?? alive[0];
+}
+
 function errorMessage(e: unknown): string {
   if (e instanceof DataError) return e.message;
   const name = e instanceof Error ? e.name : '';
@@ -60,7 +78,8 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
   async function write<T>(label: string, tables: string[], fn: () => Promise<T>): Promise<T> {
     let result: T;
     try {
-      result = await db.transaction('rw', tables, fn);
+      // File d'envoi dans la même transaction que toute écriture synchronisée (outbox.ts).
+      result = await db.transaction('rw', withOutbox(tables), fn);
     } catch (e) {
       if (e instanceof DataError) throw e;
       throw new DataError(`Échec de l'enregistrement (${label}) : ${errorMessage(e)}.`);
@@ -268,6 +287,36 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
           return f;
         });
       },
+      async getByBarcode(barcode) {
+        return byBarcode(await db.foods.where('barcode').equals(barcode).toArray());
+      },
+      async fromOff(product, edits) {
+        fail(validateFood(edits));
+        return write('aliment', ['foods'], async () => {
+          const existing = byBarcode(await db.foods.where('barcode').equals(product.barcode).toArray());
+          if (existing) {
+            if (!existing.archived) return existing;
+            const u = { ...existing, archived: false, updated_at: nowIso() };
+            await db.foods.put(u);
+            return u;
+          }
+          const now = nowIso();
+          const f: Food = normalizeFood({
+            ...edits,
+            id: newId(),
+            name: edits.name.trim(),
+            source: 'off',
+            barcode: product.barcode,
+            missing_flags: OFF_MACROS.filter(([, k]) => product[k] === null).map(([m]) => m),
+            is_unit_item: false,
+            archived: false,
+            created_at: now,
+            updated_at: now,
+          });
+          await db.foods.add(f);
+          return f;
+        });
+      },
       update(id, patch) {
         return write('aliment', ['foods'], async () => {
           const cur = await mustGet(db.foods.get(id), 'Aliment');
@@ -419,9 +468,11 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
       },
       async create(p) {
         fail(validateKcalTarget(p.kcal_target));
+        if (p.prot_target_g !== undefined) fail(validateProtTarget(p.prot_target_g));
         if (!p.name.trim()) throw new DataError('Le nom de la phase est requis.');
         const now = nowIso();
-        const phase = { id: newId(), name: p.name.trim(), kcal_target: p.kcal_target, start_date: p.start_date, created_at: now, updated_at: now };
+        const phase: Phase = { id: newId(), name: p.name.trim(), kcal_target: p.kcal_target, start_date: p.start_date, created_at: now, updated_at: now };
+        if (p.prot_target_g !== undefined) phase.prot_target_g = p.prot_target_g;
         return write('phase', ['phases'], async () => {
           await db.phases.add(phase);
           return phase;
@@ -429,9 +480,12 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
       },
       async update(id, patch) {
         if (patch.kcal_target !== undefined) fail(validateKcalTarget(patch.kcal_target));
+        if (patch.prot_target_g !== undefined) fail(validateProtTarget(patch.prot_target_g));
         return write('phase', ['phases'], async () => {
           const cur = await mustGet(db.phases.get(id), 'Phase');
-          const next = { ...cur, ...patch, updated_at: nowIso() };
+          const next: Phase = { ...cur, ...patch, updated_at: nowIso() };
+          // Cible effacée : clé retirée, même JSON qu'une phase qui n'en a jamais eu.
+          if (next.prot_target_g === undefined) delete next.prot_target_g;
           await db.phases.put(next);
           return next;
         });
@@ -527,6 +581,8 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
         });
       },
     },
+
+    sync: createSyncRepo(db, notify),
 
     backup: {
       async isEmpty() {

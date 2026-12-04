@@ -11,8 +11,10 @@ import { UNITS } from './units';
  * - 3 : v1.2, aliments génériques (source « generic », generic_code), rôle des lignes
  *   de recette (role) et cibles de macros des entrées de journée et de modèle (macros).
  *   Champs optionnels uniquement ; un fichier v3 est refusé par une app v1.1.
+ * - 4 : v1.5, aliments Open Food Facts (source « off », barcode) et cible de protéines
+ *   des phases (prot_target_g). Champs optionnels ; un fichier v4 est refusé par une app v1.4.
  */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export type CatalogData = {
   foods: Food[];
@@ -62,6 +64,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   1: (file) => file,
   // 2 → 3 : idem.
   2: (file) => file,
+  // 3 → 4 : idem.
+  3: (file) => file,
 };
 
 export function migrateExport(
@@ -162,44 +166,46 @@ function checkSnapshot(c: Checker, s: unknown): Obj {
   return s;
 }
 
-function checkCatalog(d: Obj) {
-  const root = new Checker('data');
-  each(root.arr(d, 'foods'), 'foods', (c, o) => {
-    c.str(o, 'name');
-    c.oneOf(o, 'source', ['ciqual', 'custom', 'generic']);
-    c.str(o, 'ciqual_code', true);
-    c.str(o, 'ciqual_version', true);
-    c.str(o, 'generic_code', true);
-    for (const k of ['kcal_100g', 'prot_100g', 'carb_100g', 'fat_100g']) c.num(o, k, { nullable: true });
-    const flags = c.arr(o, 'missing_flags');
-    if (!flags.every((f) => MACRO_KEYS.includes(f as (typeof MACRO_KEYS)[number]))) throw c.err('missing_flags invalide.');
-    checkUnitFields(c, o);
-    c.bool(o, 'unit_indicative', true);
-    c.bool(o, 'archived');
-    c.timestamps(o);
-  });
-  each(root.arr(d, 'recipes'), 'recipes', (c, o) => {
-    c.str(o, 'name');
-    c.oneOf(o, 'category', CATEGORIES.map((x) => x.id));
-    c.bool(o, 'archived');
-    c.timestamps(o);
-  });
-  each(root.arr(d, 'recipeVersions'), 'recipeVersions', (c, o) => {
-    c.str(o, 'recipe_id');
-    c.str(o, 'created_at');
-    for (const l of c.arr(o, 'lines')) {
-      if (!isObj(l)) throw c.err('ligne invalide.');
-      c.str(l, 'food_id');
-      c.num(l, 'quantity');
-      c.oneOf(l, 'unit', UNITS);
-      if (l.role !== undefined) c.oneOf(l, 'role', MACRO_ROLES);
-      const s = checkSnapshot(c, l.food_snapshot);
-      // Même règle que validateLineUnit : `u` sans poids unitaire est inutilisable.
-      if (l.unit === 'u' && !(typeof s.unit_weight_g === 'number' && s.unit_weight_g > 0)) {
-        throw c.err('ligne en unités sans poids unitaire.');
-      }
+function checkFood(c: Checker, o: Obj) {
+  c.str(o, 'name');
+  c.oneOf(o, 'source', ['ciqual', 'custom', 'generic', 'off']);
+  if (o.barcode !== undefined && (typeof o.barcode !== 'string' || !/^\d{8,14}$/.test(o.barcode))) {
+    throw c.err('« barcode » doit contenir 8 à 14 chiffres.');
+  }
+  c.str(o, 'ciqual_code', true);
+  c.str(o, 'ciqual_version', true);
+  c.str(o, 'generic_code', true);
+  for (const k of ['kcal_100g', 'prot_100g', 'carb_100g', 'fat_100g']) c.num(o, k, { nullable: true });
+  const flags = c.arr(o, 'missing_flags');
+  if (!flags.every((f) => MACRO_KEYS.includes(f as (typeof MACRO_KEYS)[number]))) throw c.err('missing_flags invalide.');
+  checkUnitFields(c, o);
+  c.bool(o, 'unit_indicative', true);
+  c.bool(o, 'archived');
+  c.timestamps(o);
+}
+
+function checkRecipe(c: Checker, o: Obj) {
+  c.str(o, 'name');
+  c.oneOf(o, 'category', CATEGORIES.map((x) => x.id));
+  c.bool(o, 'archived');
+  c.timestamps(o);
+}
+
+function checkRecipeVersion(c: Checker, o: Obj) {
+  c.str(o, 'recipe_id');
+  c.str(o, 'created_at');
+  for (const l of c.arr(o, 'lines')) {
+    if (!isObj(l)) throw c.err('ligne invalide.');
+    c.str(l, 'food_id');
+    c.num(l, 'quantity');
+    c.oneOf(l, 'unit', UNITS);
+    if (l.role !== undefined) c.oneOf(l, 'role', MACRO_ROLES);
+    const s = checkSnapshot(c, l.food_snapshot);
+    // Même règle que validateLineUnit : `u` sans poids unitaire est inutilisable.
+    if (l.unit === 'u' && !(typeof s.unit_weight_g === 'number' && s.unit_weight_g > 0)) {
+      throw c.err('ligne en unités sans poids unitaire.');
     }
-  });
+  }
 }
 
 /** Cible de macros optionnelle d'une entrée (v1.2) : grammes ≥ 0. */
@@ -212,38 +218,76 @@ function checkMacros(c: Checker, e: Obj) {
   }
 }
 
+function checkPhase(c: Checker, o: Obj) {
+  c.str(o, 'name');
+  c.num(o, 'kcal_target');
+  c.date(o, 'start_date');
+  c.num(o, 'prot_target_g', { optional: true });
+  if (typeof o.prot_target_g === 'number' && o.prot_target_g < 0) throw c.err('« prot_target_g » doit être positif ou nul.');
+  c.timestamps(o);
+}
+
+function checkDay(c: Checker, o: Obj) {
+  c.date(o, 'date');
+  c.oneOf(o, 'status', ['draft', 'validated']);
+  c.num(o, 'kcal_target_snapshot');
+  for (const e of c.arr(o, 'entries')) {
+    if (!isObj(e)) throw c.err('entrée invalide.');
+    c.str(e, 'recipe_version_id');
+    c.num(e, 'blocks');
+    checkMacros(c, e);
+  }
+  c.timestamps(o);
+}
+
+function checkTemplate(c: Checker, o: Obj) {
+  c.str(o, 'name');
+  for (const e of c.arr(o, 'entries')) {
+    if (!isObj(e)) throw c.err('entrée invalide.');
+    c.str(e, 'recipe_id');
+    c.num(e, 'blocks');
+    checkMacros(c, e);
+  }
+  c.str(o, 'last_used_at', true);
+  c.timestamps(o);
+}
+
+/** Tables d'entités d'un export complet (hors réglages). */
+export type EntityTables = Omit<FullData, 'settings'>;
+export type EntityTableName = keyof EntityTables;
+
+const ENTITY_CHECKS: Record<EntityTableName, (c: Checker, o: Obj) => void> = {
+  foods: checkFood,
+  recipes: checkRecipe,
+  recipeVersions: checkRecipeVersion,
+  phases: checkPhase,
+  days: checkDay,
+  templates: checkTemplate,
+};
+
+function checkCatalog(d: Obj) {
+  const root = new Checker('data');
+  for (const t of ['foods', 'recipes', 'recipeVersions'] as const) each(root.arr(d, t), t, ENTITY_CHECKS[t]);
+}
+
 function checkPersonal(d: Obj) {
   const root = new Checker('data');
-  each(root.arr(d, 'phases'), 'phases', (c, o) => {
-    c.str(o, 'name');
-    c.num(o, 'kcal_target');
-    c.date(o, 'start_date');
-    c.timestamps(o);
-  });
-  each(root.arr(d, 'days'), 'days', (c, o) => {
-    c.date(o, 'date');
-    c.oneOf(o, 'status', ['draft', 'validated']);
-    c.num(o, 'kcal_target_snapshot');
-    for (const e of c.arr(o, 'entries')) {
-      if (!isObj(e)) throw c.err('entrée invalide.');
-      c.str(e, 'recipe_version_id');
-      c.num(e, 'blocks');
-      checkMacros(c, e);
-    }
-    c.timestamps(o);
-  });
-  each(root.arr(d, 'templates'), 'templates', (c, o) => {
-    c.str(o, 'name');
-    for (const e of c.arr(o, 'entries')) {
-      if (!isObj(e)) throw c.err('entrée invalide.');
-      c.str(e, 'recipe_id');
-      c.num(e, 'blocks');
-      checkMacros(c, e);
-    }
-    c.str(o, 'last_used_at', true);
-    c.timestamps(o);
-  });
+  for (const t of ['phases', 'days', 'templates'] as const) each(root.arr(d, t), t, ENTITY_CHECKS[t]);
   if (d.settings !== undefined && !isObj(d.settings)) throw root.err('« settings » invalide.');
+}
+
+/**
+ * Valide une entité isolée avec les règles de l'import (récupération depuis le compte, SPEC v1.5 §3.5).
+ * Renvoie le message d'erreur, ou null si l'entité est valide.
+ */
+export function entityError(table: EntityTableName, x: unknown): string | null {
+  try {
+    each([x], table, ENTITY_CHECKS[table]);
+    return null;
+  } catch (e) {
+    if (e instanceof ImportError) return e.message;
+    throw e;
+  }
 }
 
 /** Lit, migre et valide un fichier d'export. Lève ImportError avec un message lisible. */

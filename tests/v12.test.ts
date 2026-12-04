@@ -261,13 +261,13 @@ describe('données v1.2', () => {
   });
 
   it('export au schéma 3 : génériques, rôles, cibles relus ; valeurs invalides refusées', async () => {
-    expect(SCHEMA_VERSION).toBe(3);
+    expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(3);
     const skyr = await repos.foods.fromGeneric(genericByCode('skyr-nature')!);
     const { recipe, version: v } = await repos.recipes.create({ name: 'Bol', category: 'gouter' }, [{ food_id: skyr.id, quantity: 1, unit: 'u', role: 'prot' }]);
     await repos.days.create('2026-12-01', 2000, [{ recipe_version_id: v.id, blocks: 1, macros: { prot: 10, fat: 0 } }]);
     await repos.templates.create('Semaine', [{ recipe_id: recipe.id, blocks: 1, macros: { prot: 10, fat: 0 } }]);
     const file = await repos.backup.exportData('full');
-    expect(file.schema_version).toBe(3);
+    expect(file.schema_version).toBe(SCHEMA_VERSION);
     const back = parseExport(JSON.stringify(file));
     expect(back.data.foods[0]).toMatchObject({ source: 'generic', generic_code: 'skyr-nature' });
     expect(back.data.recipeVersions[0]!.lines[0]!.role).toBe('prot');
@@ -284,7 +284,7 @@ describe('données v1.2', () => {
   it('fichier v2 importé (migration 2 → 3 sans transformation)', async () => {
     await repos.foods.create({ name: 'Riz', kcal_100g: 350, prot_100g: 7, carb_100g: 78, fat_100g: 1 });
     const file = { ...(await repos.backup.exportData('catalog')), schema_version: 2 };
-    expect(parseExport(JSON.stringify(file)).schema_version).toBe(3);
+    expect(parseExport(JSON.stringify(file)).schema_version).toBe(SCHEMA_VERSION);
   });
 });
 

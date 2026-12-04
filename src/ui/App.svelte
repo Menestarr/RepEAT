@@ -1,6 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { useRegisterSW } from 'virtual:pwa-register/svelte';
+  import { startCloud } from '../cloud/account';
+  import { cloudEnabled } from '../cloud/config';
+  import { isSignedIn, syncView } from '../cloud/session.svelte';
   import { repos } from '../data';
   import { daysSince } from '../domain/dates';
   import { mustInstallFirst, requestPersistentStorage } from '../platform';
@@ -31,6 +34,8 @@
 
   onMount(async () => {
     if (blocked) return;
+    // Compte facultatif (SPEC v1.5 §3) : session existante, synchronisation au démarrage.
+    startCloud();
     // Brouillons de recette de plus de 30 jours (SPEC v1.1 §6.4) ; un échec n'est pas bloquant.
     void repos().drafts.purge().catch(() => undefined);
     const s = await repos().settings.get();
@@ -51,7 +56,9 @@
       .then((s) => (lastExport = s.last_full_export_at));
   });
 
-  const needsBackup = $derived(!empty && (lastExport === undefined || daysSince(lastExport) > 7));
+  // Compte synchronisé depuis moins de 7 jours : il tient lieu de sauvegarde, pas de rappel d'export.
+  const syncedRecently = $derived(isSignedIn() && syncView.lastSuccessAt !== null && daysSince(syncView.lastSuccessAt) <= 7);
+  const needsBackup = $derived(!empty && !syncedRecently && (lastExport === undefined || daysSince(lastExport) > 7));
 
   const section = $derived(route.parts[0] ?? 'jour');
 
@@ -94,10 +101,13 @@
       </div>
     {/if}
 
-    {#if empty && !restoreDismissed}
+    {#if empty && !restoreDismissed && !isSignedIn()}
       <div class="card restore">
         <h2>Bienvenue</h2>
         <p>La base est vide. Restaurez une sauvegarde (export complet) ou un catalogue partagé, ou commencez de zéro.</p>
+        {#if cloudEnabled}
+          <p>Vous avez un compte ? <a href={href('/reglages')}>Connectez-vous dans Réglages</a> pour retrouver vos données.</p>
+        {/if}
         <ImportPanel />
         <button class="ghost" onclick={() => (restoreDismissed = true)}>Commencer sans importer</button>
       </div>

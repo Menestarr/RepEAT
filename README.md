@@ -1,7 +1,7 @@
 # RepEAT
 Planifie tes repas par blocs de 100 kcal et obtiens les grammes à peser. PWA hors ligne, sans compte, pensée pour la prise de masse et la sèche.
 
-Spécification : [SPEC.md](SPEC.md), [SPEC-v1.1.md](SPEC-v1.1.md), [SPEC-v1.2.md](SPEC-v1.2.md), [SPEC-v1.3.md](SPEC-v1.3.md), [SPEC-v1.4.md](SPEC-v1.4.md).
+Spécification : [SPEC.md](SPEC.md), [SPEC-v1.1.md](SPEC-v1.1.md), [SPEC-v1.2.md](SPEC-v1.2.md), [SPEC-v1.3.md](SPEC-v1.3.md), [SPEC-v1.4.md](SPEC-v1.4.md), [SPEC-v1.5.md](SPEC-v1.5.md).
 
 ## Développement
 
@@ -13,6 +13,7 @@ npm run dev          # http://localhost:5173/RepEAT/
 npm run check        # svelte-check + tsc (scripts, tests)
 npm run lint
 npm test
+npm run test:db      # tests SQL de supabase/ (Postgres 16 local, ignorés s'il est absent)
 npm run build        # dist/, service worker compris
 npm run preview      # sert dist/ sur http://localhost:4173/RepEAT/
 ```
@@ -36,13 +37,16 @@ Données : Anses. 2025. Table de composition nutritionnelle des aliments Ciqual.
 
 ```
 src/domain/    calculs, validation, fusion d'import, format d'export (TS pur, testé)
-src/data/      Dexie et repositories : seul accès aux données depuis l'UI
+src/data/      Dexie et repositories : seul accès aux données depuis l'UI ; file d'envoi de la synchronisation
+src/cloud/     compte facultatif (Supabase) : connexion par code, moteur de synchronisation
 src/ciqual/    format, normalisation, chargement du JSON, moteur de recherche commun
 src/generic/   aliments génériques embarqués (hors Ciqual)
+src/off/       code-barres : scan (chargé à la demande, WASM auto-hébergé), appel du proxy Open Food Facts
 src/platform/  standalone iOS, stockage persistant, wake lock, partage de fichiers
 src/ui/        écrans Svelte 5, routeur par hash
 scripts/       prétraitement Ciqual
 tests/         Vitest (+ fake-indexeddb)
+supabase/      migrations SQL, Edge Function, tests SQL ; mise en service : supabase/README.md
 ```
 
 ## Déploiement

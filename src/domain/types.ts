@@ -41,8 +41,16 @@ export type Timestamps = {
 export type Food = {
   id: string;
   name: string;
-  /** generic : table d'aliments génériques embarquée (src/generic/foods.ts), v1.2. */
-  source: 'ciqual' | 'custom' | 'generic';
+  /**
+   * generic : table d'aliments génériques embarquée (src/generic/foods.ts), v1.2.
+   * off : produit Open Food Facts trouvé par code-barres (v1.5), valeurs figées à l'ajout.
+   */
+  source: 'ciqual' | 'custom' | 'generic' | 'off';
+  /**
+   * Code-barres EAN/UPC (chiffres, forme canonique de domain/barcode.ts), v1.5. Renseigné pour
+   * source = off, et pour un aliment personnalisé créé après un scan sans résultat.
+   */
+  barcode?: string;
   ciqual_code?: string;
   ciqual_version?: string;
   /** Code de l'aliment générique d'origine (source = generic). */
@@ -112,6 +120,8 @@ export type Phase = {
   name: string;
   kcal_target: number;
   start_date: string;
+  /** Cible de protéines de la journée en grammes (v1.5). Absent : pas de cible. */
+  prot_target_g?: number;
 } & Timestamps;
 
 export type DayEntry = {

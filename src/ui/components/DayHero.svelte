@@ -2,12 +2,16 @@
   /**
    * En-tête de la journée (SPEC v1.3 §2) : un chiffre héros (kcal restantes) dans un
    * anneau de progression, puis la répartition P/G/L. Les blocs restent visibles, en petit.
+   * Avec une cible de protéines (SPEC v1.5 §1), la ligne des protéines indique le reste.
    */
   import type { DaySummary } from '../../domain/calc';
   import { fmtBlocks, fmtInt, fmtSigned } from '../../domain/format';
   import { KCAL_PER_G } from '../../domain/macroTarget';
 
-  let { summary, phaseName }: { summary: DaySummary; phaseName?: string } = $props();
+  let { summary, phaseName, protTarget }: { summary: DaySummary; phaseName?: string; protTarget?: number } = $props();
+
+  /** Cible de protéines tenue à ± PROT_OK_G près : affichée en vert. */
+  const PROT_OK_G = 5;
 
   const R = 52;
   const C = 2 * Math.PI * R;
@@ -62,7 +66,15 @@
       {/if}
     </div>
     <ul class="legend num">
-      <li><i style="background: var(--c-prot)"></i><b>{fmtInt(summary.macros.prot)} g</b> protéines</li>
+      {#if protTarget !== undefined}
+        {@const protLeft = Math.round(protTarget - summary.macros.prot)}
+        <li class:ok={Math.abs(protLeft) <= PROT_OK_G}>
+          <i style="background: var(--c-prot)"></i><b>P {fmtInt(summary.macros.prot)} / {fmtInt(protTarget)} g</b>
+          {protLeft > 0 ? `encore ${fmtInt(protLeft)} g` : protLeft < 0 ? `+${fmtInt(-protLeft)} g` : 'pile'}
+        </li>
+      {:else}
+        <li><i style="background: var(--c-prot)"></i><b>{fmtInt(summary.macros.prot)} g</b> protéines</li>
+      {/if}
       <li><i style="background: var(--c-carb)"></i><b>{fmtInt(summary.macros.carb)} g</b> glucides</li>
       <li><i style="background: var(--c-fat)"></i><b>{fmtInt(summary.macros.fat)} g</b> lipides</li>
     </ul>
@@ -169,6 +181,10 @@
   }
   .legend b {
     color: var(--text);
+  }
+  .legend .ok,
+  .legend .ok b {
+    color: var(--ok);
   }
   .legend i {
     display: inline-block;
