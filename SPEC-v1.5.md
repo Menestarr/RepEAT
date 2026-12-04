@@ -8,7 +8,7 @@ Modifie [SPEC.md](SPEC.md) §2 (« sans serveur ni compte ») et §12 (« aucune
 
 - `Phase.prot_target_g?: number` (grammes, entier ≥ 0, multiple de 5). Absent : pas de cible.
 - Écran Phases : champ « Protéines (g/jour) » facultatif à la création et à la modification. Effacer le champ retire la cible.
-- `DayHero` : avec une cible, la ligne des protéines affiche « P x / cible g » et le reste (« encore y g »), en vert à ±5 g, sinon neutre. Sans cible, inchangé.
+- `DayHero` : avec une cible, la ligne des protéines affiche « P x / cible g » et le reste (« encore y g », « +y g » au-delà de la cible, « pile » à 0), en vert à ±5 g, sinon neutre. Sans cible, inchangé.
 - La cible est lue sur la phase active à la date de la journée (même règle que les kcal). Pas d'instantané dans `Day` : une journée validée affiche la cible de la phase courante à sa date, information indicative uniquement.
 
 ## 2. Suggestions pour combler le reste
@@ -16,13 +16,14 @@ Modifie [SPEC.md](SPEC.md) §2 (« sans serveur ni compte ») et §12 (« aucune
 ### 2.1 Où
 
 - Feuille « Ajouter une recette », section « Pour compléter » en tête (avant « Modèles »), masquée pendant une recherche, en lecture seule (journée validée) et quand le reste ≤ 0 kcal.
-- 3 suggestions au plus. Chacune : pictogramme de catégorie, nom, kcal proposées, protéines apportées (g), bouton « + » qui ajoute l'entrée (même chemin que l'ajout existant, fusion comprise si la recette est déjà au menu).
+- 3 suggestions au plus. Chacune : pictogramme de catégorie, nom, kcal proposées, protéines apportées (g), bouton « + » qui ajoute l'entrée (même chemin que l'ajout existant, fusion comprise si la recette est déjà au menu : blocs additionnés dans l'entrée existante, qui garde sa version).
+- Fusion avec une entrée en mode macros : sa cible P/L est gardée et augmentée des P et L de la portion ajoutée, aux proportions de la recette (`naturalTarget`). La règle de fusion de SPEC v1.2 §7.2 (cibles retirées si une seule entrée en a) effacerait sans prévenir les macros réglées, et les protéines ajoutées ne seraient pas celles affichées.
 
 ### 2.2 Calcul (`src/domain/suggest.ts`, pur, testé)
 
 Entrées : version courante de chaque recette non archivée, kcal restantes `R` (cible − total), protéines restantes `Rp` (cible − total, `null` sans cible), recettes déjà au menu.
 
-Pour chaque recette, candidats `b` en demi-blocs de 0,5 à `floor(R / 50) / 2` (jamais de dépassement des kcal). Protéines d'un candidat : `p(b) = b × 100 × P_kcal_ratio / 4` où `P_kcal_ratio` = part des kcal de la version venant des protéines (macros réelles, 4/4/9 sur les kcal totales de la version).
+Pour chaque recette, candidats `b` en demi-blocs de 0,5 à `min(floor(R / 50) / 2, recette entière)` (jamais de dépassement des kcal ; recette entière : blocs ajoutés par défaut, SPEC v1.2 §5). Protéines d'un candidat : `p(b) = b × 100 × P_kcal_ratio / 4` où `P_kcal_ratio` = part des kcal de la version venant des protéines (macros réelles, 4/4/9 sur les kcal totales de la version).
 
 Score à minimiser, en kcal d'écart :
 
@@ -37,7 +38,8 @@ score(b)       = reste_kcal(b) + 4 × manque_P(b) + 2 × excès_P(b)
 - Tri : score croissant, puis recette déjà au menu avant les autres (compléter une portion plutôt que multiplier les plats), puis nom.
 - Exclus : recettes sans version, `kcal_total ≤ 0`, archivées, celles dont aucun candidat n'existe (`R < 50`).
 - Les recettes en mode macros (entrée avec `macros`) sont suggérées aux proportions de la recette (pas de cible de macros sur la suggestion).
-- Les poids 4 et 2 sont des constantes nommées, documentées dans le code. Ils favorisent les protéines manquantes sans proposer un plat très protéiné qui fait déborder la cible de protéines au détriment des kcal.
+- Les poids 4 et 2 sont des constantes nommées, documentées dans le code. Un gramme de protéines manquant compte comme les 4 kcal qu'il aurait apportées ; un gramme en trop compte moitié moins : un plat très protéiné qui fait déborder la cible passe derrière un plat qui la tient.
+- Plafond à la recette entière : un aliment réel apporte au plus 0,25 g de protéines par kcal, donc le score décroît toujours avec `b` (−1 kcal par kcal ajoutée, au plus +0,5 de pénalité d'excès). Sans plafond, chaque suggestion comblerait tout le reste d'un seul plat (1 350 kcal de skyr en début de journée). Avec le plafond, en fin de journée la portion comble le reste ; plus tôt, c'est la recette entière, et les recettes se départagent par l'écart restant.
 
 ## 3. Comptes et synchronisation
 
