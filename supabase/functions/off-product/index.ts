@@ -7,7 +7,7 @@
  * séparées par des virgules).
  * Journaux : code-barres et statut seulement, jamais d'identifiant ni de jeton.
  */
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
 import { isBarcodeParam, normalizeOff, OFF_FIELDS, type OffErrorBody, type OffLookup } from './normalize.ts';
 
 const APP_VERSION = '1.5';
