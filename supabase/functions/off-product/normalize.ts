@@ -1,0 +1,109 @@
+/**
+ * Normalisation d'une réponse Open Food Facts (API v2, produit par code-barres).
+ * Module pur, sans API Deno : partagé par l'Edge Function, les tests (Vitest) et le
+ * client (types de la réponse). SPEC v1.5 §4.1.
+ */
+
+/** Champs demandés à OFF (paramètre `fields`) : réponse courte, rien d'inutile en cache. */
+export const OFF_FIELDS = [
+  'code',
+  'product_name',
+  'product_name_fr',
+  'brands',
+  'quantity',
+  'product_quantity_unit',
+  'nutrition_data_per',
+  'nutriments',
+] as const;
+
+/** Unité des valeurs `_100g` : 100 ml pour les liquides (selon OFF). */
+export type OffPer = '100g' | '100ml';
+
+export type OffProduct = {
+  barcode: string;
+  name: string | null;
+  brand: string | null;
+  kcal_100g: number | null;
+  prot_100g: number | null;
+  carb_100g: number | null;
+  fat_100g: number | null;
+  per: OffPer;
+  /** Contenance affichée sur l'emballage (« 400 g », « 1 L »), telle que saisie dans OFF. */
+  quantity?: string;
+};
+
+/** Réponse de l'Edge Function `off-product` (HTTP 200). */
+export type OffLookup = { found: true; product: OffProduct } | { found: false; barcode: string };
+
+/** Erreur de l'Edge Function (HTTP 4xx/5xx) : code stable et message lisible en français. */
+export type OffErrorBody = { error: string; message: string };
+
+const KJ_PER_KCAL = 4.184;
+
+export function isBarcodeParam(v: unknown): v is string {
+  return typeof v === 'string' && /^\d{8,14}$/.test(v);
+}
+
+function record(v: unknown): Record<string, unknown> | null {
+  return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+}
+
+function text(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const t = v.replace(/\s+/g, ' ').trim();
+  return t === '' ? null : t;
+}
+
+/** Nombre positif ou nul ; OFF renvoie parfois des nombres sous forme de texte. */
+function amount(v: unknown): number | null {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+  return typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+const round1 = (n: number | null) => (n === null ? null : Math.round(n * 10) / 10);
+
+/** Liquide : unité normalisée par OFF, sinon contenance en ml, cl, dl ou l. */
+function perOf(p: Record<string, unknown>): OffPer {
+  const unit = text(p.product_quantity_unit)?.toLowerCase();
+  if (unit) return unit === 'ml' ? '100ml' : '100g';
+  const q = text(p.quantity);
+  return q && /\d\s*(ml|cl|dl|l|litres?)\b/i.test(q) ? '100ml' : '100g';
+}
+
+/** Première marque de la liste (« Ferrero, Nutella » → « Ferrero »). */
+function firstBrand(v: unknown): string | null {
+  return text(text(v)?.split(',')[0]);
+}
+
+/**
+ * Réponse brute d'OFF → résultat normalisé. Produit absent (`status` ≠ 1, pas de
+ * `product`) : introuvable. Énergie : kcal, sinon kJ ÷ 4,184.
+ */
+export function normalizeOff(barcode: string, raw: unknown): OffLookup {
+  const r = record(raw);
+  const p = record(r?.product);
+  if (!r || r.status !== 1 || !p) return { found: false, barcode };
+  const n = record(p.nutriments) ?? {};
+  const kj = amount(n['energy_100g']);
+  const product: OffProduct = {
+    barcode,
+    name: text(p.product_name_fr) ?? text(p.product_name),
+    brand: firstBrand(p.brands),
+    kcal_100g: round1(amount(n['energy-kcal_100g']) ?? (kj === null ? null : kj / KJ_PER_KCAL)),
+    prot_100g: round1(amount(n['proteins_100g'])),
+    carb_100g: round1(amount(n['carbohydrates_100g'])),
+    fat_100g: round1(amount(n['fat_100g'])),
+    per: perOf(p),
+  };
+  const quantity = text(p.quantity);
+  if (quantity) product.quantity = quantity;
+  return { found: true, product };
+}
+
+/** Nom proposé pour l'aliment : « Produit (Marque) », sans répéter une marque déjà dans le nom. */
+export function offFoodName(p: Pick<OffProduct, 'name' | 'brand'>): string {
+  const { name, brand } = p;
+  if (!name) return brand ?? '';
+  if (!brand || name.toLocaleLowerCase('fr').includes(brand.toLocaleLowerCase('fr'))) return name;
+  return `${name} (${brand})`;
+}

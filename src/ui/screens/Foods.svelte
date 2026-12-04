@@ -3,13 +3,17 @@
   import { filterByQuery } from '../../ciqual/search';
   import { fmtInt } from '../../domain/format';
   import type { Food } from '../../domain/types';
+  import { isSignedIn } from '../../cloud/session.svelte';
   import FoodPicker from '../components/FoodPicker.svelte';
+  import Icon from '../components/Icon.svelte';
+  import ScanSheet from '../components/ScanSheet.svelte';
   import { go, href } from '../router.svelte';
   import { data } from '../store.svelte';
 
   let foods = $state<Food[]>([]);
   let query = $state('');
   let showArchived = $state(false);
+  let scanning = $state(false);
 
   $effect(() => {
     void data.rev;
@@ -23,8 +27,26 @@
 
 <div class="spread">
   <h1>Aliments</h1>
-  <a class="btn primary" href={href('/aliment/new')}>Personnalisé</a>
+  <span class="row">
+    {#if isSignedIn()}
+      <button type="button" onclick={() => (scanning = true)}><Icon name="scan" size={20} /> Scanner</button>
+    {/if}
+    <a class="btn primary" href={href('/aliment/new')}>Personnalisé</a>
+  </span>
 </div>
+
+<ScanSheet
+  open={scanning}
+  onclose={() => (scanning = false)}
+  onfood={(f) => {
+    scanning = false;
+    go(`/aliment/${f.id}`);
+  }}
+  oncreate={(code) => {
+    scanning = false;
+    go(`/aliment/new?codebarre=${code}`);
+  }}
+/>
 
 <div class="card">
   <FoodPicker label="Ajouter depuis Ciqual" onpick={(f) => go(`/aliment/${f.id}`)} />

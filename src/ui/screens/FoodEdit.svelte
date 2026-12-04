@@ -5,7 +5,10 @@
   import { ciqualByCode } from '../../ciqual/load';
   import { unitWeightHint } from '../../domain/amountFormat';
   import { fmtInt, parseNumber } from '../../domain/format';
+  import { canonicalBarcode } from '../../domain/barcode';
   import type { Food, MacroKey, Recipe } from '../../domain/types';
+  import { OFF_ATTRIBUTION } from '../../off/attribution';
+  import NutrientFields, { type NutrientTexts } from '../components/NutrientFields.svelte';
   import { unitDefaultsFor, type UnitDefaults } from '../../domain/unitDefaults';
   import { DEFAULT_UNIT_LABEL, tablespoonGrams } from '../../domain/units';
   import { defaultDensity, validateFood, type FoodDraft } from '../../domain/validation';
@@ -22,6 +25,8 @@
    * Un paramètre invalide est ignoré : on revient alors à la liste des aliments.
    */
   const back = $derived(safeReturnPath(route.query.get('retour')));
+  /** Code-barres d'un scan sans résultat (SPEC v1.5 §4.3), pour un nouvel aliment. */
+  const barcode = $derived(canonicalBarcode(route.query.get('codebarre') ?? ''));
 
   let food = $state<Food | undefined>(undefined);
   let loaded = $state(false);
@@ -33,7 +38,14 @@
    * Champs texte du formulaire (saisie brute, virgule acceptée).
    * unitHalf : arrondi à la ½ unité (unit_step 0,5) ; sinon à l'unité (défaut).
    */
-  let f = $state({ name: '', kcal: '', prot: '', carb: '', fat: '', density: '', unitWeight: '', unitLabel: '', unitHalf: false });
+  let f = $state({
+    name: '',
+    n: { kcal: '', prot: '', carb: '', fat: '' } as NutrientTexts,
+    density: '',
+    unitWeight: '',
+    unitLabel: '',
+    unitHalf: false,
+  });
 
   /**
    * Champs d'unité au moment où ils étaient « indicatifs » (pré-remplis), ou null.
@@ -57,10 +69,7 @@
       if (x) {
         f = {
           name: x.name,
-          kcal: str(x.kcal_100g),
-          prot: str(x.prot_100g),
-          carb: str(x.carb_100g),
-          fat: str(x.fat_100g),
+          n: { kcal: str(x.kcal_100g), prot: str(x.prot_100g), carb: str(x.carb_100g), fat: str(x.fat_100g) },
           density: str(x.density_g_ml),
           unitWeight: str(x.unit_weight_g),
           unitLabel: x.unit_label ?? '',
@@ -110,19 +119,21 @@
   const draft = $derived.by(
     (): FoodDraft => ({
       name: f.name,
-      kcal_100g: parseNumber(f.kcal),
-      prot_100g: parseNumber(f.prot),
-      carb_100g: parseNumber(f.carb),
-      fat_100g: parseNumber(f.fat),
+      kcal_100g: parseNumber(f.n.kcal),
+      prot_100g: parseNumber(f.n.prot),
+      carb_100g: parseNumber(f.n.carb),
+      fat_100g: parseNumber(f.n.fat),
       density_g_ml: parseNumber(f.density) ?? undefined,
       unit_weight_g: parseNumber(f.unitWeight) ?? undefined,
       unit_label: f.unitLabel.trim() || undefined,
       unit_step: f.unitHalf ? 0.5 : undefined,
       unit_indicative: indicative || undefined,
+      // Création après un scan sans résultat : le code est enregistré avec l'aliment.
+      ...(isNew && barcode ? { barcode } : {}),
     }),
   );
   const badNumbers = $derived(
-    (['kcal', 'prot', 'carb', 'fat', 'density', 'unitWeight'] as const).filter((k) => f[k].trim() !== '' && parseNumber(f[k]) === null),
+    [...Object.values(f.n), f.density, f.unitWeight].filter((v) => v.trim() !== '' && parseNumber(v) === null),
   );
   const errors = $derived([...validateFood(draft), ...badNumbers.map(() => 'Une valeur numérique est invalide.').slice(0, 1)]);
   const dirty = $derived(loaded && JSON.stringify(f) !== initial);
@@ -210,6 +221,10 @@
   <h1 style="margin-top: 0.5rem">{isNew ? 'Aliment personnalisé' : f.name}</h1>
   {#if food?.source === 'ciqual'}
     <p class="small muted">Ciqual {food.ciqual_version}, code {food.ciqual_code}. Valeurs copiées et figées à l'ajout. Source : {CIQUAL_ATTRIBUTION}.</p>
+  {:else if food?.source === 'off'}
+    <p class="small muted">Produit Open Food Facts, code-barres {food.barcode}. Valeurs copiées et figées à l'ajout. {OFF_ATTRIBUTION}.</p>
+  {:else if food?.barcode || (isNew && barcode)}
+    <p class="small muted">Code-barres {food?.barcode ?? barcode}.</p>
   {:else if food?.source === 'generic'}
     <p class="small muted">Aliment générique : valeurs indicatives d'une étiquette type, copiées à l'ajout. Elles varient selon les marques : vérifiez-les sur votre produit.</p>
   {/if}
@@ -235,25 +250,14 @@
       <input id="fname" bind:value={f.name} onblur={onNameBlur} required autocomplete="off" />
     </div>
     <p class="small muted">Valeurs pour 100 g, aliment cru.</p>
-    <div class="grid2">
-      <div class="field">
-        <label for="fkcal">kcal {#if flagged('kcal')}<span class="badge warn">absent de la source</span>{/if}</label>
-        <input id="fkcal" inputmode="decimal" bind:value={f.kcal} class:missing={f.kcal.trim() === ''} />
-      </div>
-      <div class="field">
-        <label for="fprot">Protéines (g) {#if flagged('prot')}<span class="badge warn">source</span>{/if}</label>
-        <input id="fprot" inputmode="decimal" bind:value={f.prot} />
-      </div>
-      <div class="field">
-        <label for="fcarb">Glucides (g) {#if flagged('carb')}<span class="badge warn">source</span>{/if}</label>
-        <input id="fcarb" inputmode="decimal" bind:value={f.carb} />
-      </div>
-      <div class="field">
-        <label for="ffat">Lipides (g) {#if flagged('fat')}<span class="badge warn">source</span>{/if}</label>
-        <input id="ffat" inputmode="decimal" bind:value={f.fat} />
-      </div>
-    </div>
-    <p class="small muted">« source » : valeur manquante, « traces » ou « &lt; x » dans Ciqual, à compléter si besoin.</p>
+    <NutrientFields bind:values={f.n} {flagged} />
+    {#if food?.source === 'off'}
+      {#if food.missing_flags.length > 0}
+        <p class="small muted">« source » : valeur absente d'Open Food Facts, à compléter si besoin.</p>
+      {/if}
+    {:else}
+      <p class="small muted">« source » : valeur manquante, « traces » ou « &lt; x » dans Ciqual, à compléter si besoin.</p>
+    {/if}
     <div class="field">
       <label for="fdens">Densité (g/ml, vide = 1)</label>
       <input id="fdens" inputmode="decimal" bind:value={f.density} placeholder="1" />
@@ -293,10 +297,6 @@
 {/if}
 
 <style>
-  .missing {
-    border-color: var(--danger);
-    background: var(--danger-soft);
-  }
   .warnbox {
     border-color: var(--warn);
   }

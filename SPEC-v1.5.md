@@ -120,29 +120,32 @@ clé primaire (user_id, kind, id)
 Edge Function Supabase `off-product` :
 
 - Authentification obligatoire (JWT vérifié) : l'ajout par code-barres demande un compte.
-- Entrée : `barcode`, 8 à 14 chiffres. Sinon 400.
-- Limite : 30 recherches par utilisateur et par heure (table `api_usage`), sinon 429 avec message lisible.
-- Cache : table `off_products(barcode, payload, fetched_at)`, 30 jours. Les produits introuvables sont aussi mis en cache (24 h) pour ne pas solliciter OFF en boucle.
+- Entrée : `POST`, corps JSON `{ "barcode": "…" }`, 8 à 14 chiffres, sinon 400. Origine du navigateur limitée à `ALLOWED_ORIGINS` (CORS).
+- Limite : 30 recherches par utilisateur et par heure (table `api_usage`), cache compris, sinon 429 avec message lisible.
+- Cache : table `off_products(barcode, payload, fetched_at)`, 30 jours. `payload` : réponse OFF brute (filtrée par `fields`), normalisée à la lecture. Les produits introuvables sont aussi mis en cache (24 h) pour ne pas solliciter OFF en boucle. OFF indisponible : un cache expiré est servi plutôt qu'une erreur.
 - Appel OFF : `GET https://world.openfoodfacts.org/api/v2/product/{code}.json?fields=…`, avec un User-Agent `RepEAT/<version> (<contact>)` (exigence d'OFF, impossible à fixer depuis un navigateur), délai maximal 8 s.
-- Réponse normalisée : `{ barcode, name, brand, kcal_100g, prot_100g, carb_100g, fat_100g, per: '100g' | '100ml', quantity? }`, valeurs `null` si absentes. Énergie : `energy-kcal_100g`, sinon `energy_100g` (kJ) ÷ 4,184.
+- Réponse : `{ found: true, product }` ou `{ found: false, barcode }` (HTTP 200), avec `product` normalisé : `{ barcode, name, brand, kcal_100g, prot_100g, carb_100g, fat_100g, per: '100g' | '100ml', quantity? }`, valeurs `null` si absentes. Énergie : `energy-kcal_100g`, sinon `energy_100g` (kJ) ÷ 4,184. Nom : `product_name_fr`, sinon `product_name`. Marque : première de `brands`.
+- `per` : les valeurs `_100g` d'OFF sont pour 100 ml pour les liquides, et `nutrition_data_per` ne vaut que `100g` ou `serving` (il ne dit pas si c'est un liquide). Liquide : `product_quantity_unit` = `ml`, ou à défaut une contenance (`quantity`) en ml, cl, dl ou l.
+- Erreurs : `{ error, message }` (400, 401, 429, 502, 504 si OFF ne répond pas en 8 s).
 - `off_products` et `api_usage` : RLS activé sans aucune politique (accès réservé à la fonction, via `service_role`).
 
 ### 4.2 Scan
 
 - Bibliothèque `barcode-detector` (polyfill de l'API BarcodeDetector, moteur `zxing-wasm`) : l'API native n'est pas activée dans Safari iOS. API native utilisée si présente.
 - Le fichier WASM est **auto-hébergé** et précaché (pas de CDN : SPEC §12, CSP). Le module de scan est chargé à la demande (import dynamique), il ne pèse pas sur le démarrage.
-- Formats : EAN-13, EAN-8, UPC-A, UPC-E.
+- Formats : EAN-13, EAN-8, UPC-A, UPC-E. Code canonique (`src/domain/barcode.ts`), comme OFF : UPC-A complété à 13 chiffres (préfixe 0), UPC-E développé en UPC-A puis complété, EAN-8 tel quel. Un même produit a ainsi un seul code local, quel que soit le lecteur.
 - Caméra arrière (`facingMode: environment`), arrêtée dès la détection, à la fermeture de la feuille et au passage en arrière-plan.
-- Saisie manuelle du code en repli (caméra refusée ou indisponible, ordinateur).
+- Saisie manuelle du code en repli (caméra refusée ou indisponible, ordinateur), avec vérification de la clé de contrôle avant tout appel réseau.
 
 ### 4.3 Ajout de l'aliment
 
 - Points d'entrée : écran Aliments (bouton « Scanner ») et sélecteur d'aliment de l'écran Recette (`FoodPicker`), visibles seulement avec un compte connecté.
 - Code déjà présent dans `foods` (index `barcode`, non supprimé) : l'aliment existant est utilisé, sans appel réseau ; désarchivé si besoin (comme `fromCiqual`).
-- Sinon, appel au proxy, puis écran de vérification prérempli (nom « Produit — Marque », valeurs pour 100 g) avant enregistrement : l'utilisateur corrige ou complète. Valeurs absentes : `missing_flags`, même signalement que Ciqual.
-- Valeurs pour 100 ml (`per: '100ml'`) : enregistrées pour 100 g avec `density_g_ml` = 1 et un avertissement « valeurs pour 100 ml, densité supposée 1 » ; l'utilisateur peut corriger la densité.
+- Sinon, appel au proxy, puis écran de vérification prérempli (nom « Produit (Marque) », marque omise si déjà dans le nom, valeurs pour 100 g) avant enregistrement : l'utilisateur corrige ou complète. Valeurs absentes : `missing_flags`, même signalement que Ciqual.
+- Valeurs pour 100 ml (`per: '100ml'`) : vérifiées pour 100 ml, comme sur l'emballage, avec `density_g_ml` préremplie à 1 et un avertissement « valeurs pour 100 ml, densité supposée 1 » ; l'utilisateur peut corriger la densité. À l'enregistrement, valeurs converties pour 100 g (÷ densité, arrondi au dixième) : sans cette conversion, corriger la densité fausserait les grammes.
 - Enregistré avec `source: 'off'`, `barcode`. Valeurs figées ensuite, comme Ciqual.
-- Produit introuvable : proposer la création manuelle avec le code-barres prérempli.
+- Produit introuvable : proposer la création manuelle avec le code-barres prérempli. L'aliment est personnalisé (`source: 'custom'`) et garde son `barcode` : un nouveau scan le retrouve sans appel réseau.
+- Erreurs lisibles : hors ligne (aucun appel), session expirée (401), limite atteinte (429), OFF ne répond pas (délai), serveur injoignable.
 - Attribution dans Réglages : « Données produits : Open Food Facts, sous licence ODbL ».
 
 ## 5. Données et export

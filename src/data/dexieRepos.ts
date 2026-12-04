@@ -3,12 +3,14 @@ import { nowIso } from '../domain/dates';
 import { buildExport, type FullData } from '../domain/exportFormat';
 import { validateMacroTarget } from '../domain/macroTarget';
 import type { GenericFood } from '../generic/foods';
+import type { OffProduct } from '../../supabase/functions/off-product/normalize';
 import { planMerge, type LocalData } from '../domain/merge';
 import { isExpired } from '../domain/drafts';
 import {
   snapshotOf,
   type DayEntry,
   type Food,
+  type MacroKey,
   type Phase,
   type Recipe,
   type RecipeLine,
@@ -42,6 +44,19 @@ function normalizeFood(f: Food): Food {
   // Pas par défaut (1) non stocké : une seule représentation, donc un instantané stable.
   if (out.unit_step === DEFAULT_UNIT_STEP) delete out.unit_step;
   return out;
+}
+
+const OFF_MACROS = [
+  ['kcal', 'kcal_100g'],
+  ['prot', 'prot_100g'],
+  ['carb', 'carb_100g'],
+  ['fat', 'fat_100g'],
+] as const satisfies readonly (readonly [MacroKey, keyof OffProduct])[];
+
+/** Aliment non supprimé d'un code-barres ; un aliment actif passe avant un archivé. */
+function byBarcode(foods: Food[]): Food | undefined {
+  const alive = foods.filter((f) => !f.deleted_at);
+  return alive.find((f) => !f.archived) ?? alive[0];
 }
 
 function errorMessage(e: unknown): string {
@@ -265,6 +280,36 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
             updated_at: now,
           });
           if (g.density_g_ml !== undefined) f.density_g_ml = g.density_g_ml;
+          await db.foods.add(f);
+          return f;
+        });
+      },
+      async getByBarcode(barcode) {
+        return byBarcode(await db.foods.where('barcode').equals(barcode).toArray());
+      },
+      async fromOff(product, edits) {
+        fail(validateFood(edits));
+        return write('aliment', ['foods'], async () => {
+          const existing = byBarcode(await db.foods.where('barcode').equals(product.barcode).toArray());
+          if (existing) {
+            if (!existing.archived) return existing;
+            const u = { ...existing, archived: false, updated_at: nowIso() };
+            await db.foods.put(u);
+            return u;
+          }
+          const now = nowIso();
+          const f: Food = normalizeFood({
+            ...edits,
+            id: newId(),
+            name: edits.name.trim(),
+            source: 'off',
+            barcode: product.barcode,
+            missing_flags: OFF_MACROS.filter(([, k]) => product[k] === null).map(([m]) => m),
+            is_unit_item: false,
+            archived: false,
+            created_at: now,
+            updated_at: now,
+          });
           await db.foods.add(f);
           return f;
         });
