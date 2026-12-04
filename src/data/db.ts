@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type { Day, Food, Phase, Recipe, RecipeDraft, RecipeVersion, Template } from '../domain/types';
+import { outboxMiddleware } from './outbox';
 
 export type SettingRow = { key: string; value: unknown };
 
@@ -54,5 +55,6 @@ export class RepeatDB extends Dexie {
       outbox: 'key, table',
       syncState: 'key',
     });
+    this.use(outboxMiddleware);
   }
 }

@@ -1,12 +1,15 @@
 <script lang="ts">
+  import { cloudEnabled } from '../../cloud/config';
   import { repos } from '../../data';
   import { CIQUAL_ATTRIBUTION, CIQUAL_DOI, CIQUAL_LICENSE } from '../../ciqual/format';
+  import { OFF_ATTRIBUTION } from '../../off/attribution';
   import { formatDateTimeFr, nowIso } from '../../domain/dates';
   import { exportFileName, type ExportType } from '../../domain/exportFormat';
   import { fmtBlocks } from '../../domain/format';
   import type { Settings, Template } from '../../domain/types';
   import { confirmAction } from '../confirm.svelte';
   import { isStandalone, isStoragePersisted, requestPersistentStorage, shareOrDownload } from '../../platform';
+  import AccountPanel from '../components/AccountPanel.svelte';
   import ImportPanel from '../components/ImportPanel.svelte';
   import { href } from '../router.svelte';
   import { data } from '../store.svelte';
@@ -62,6 +65,10 @@
 </script>
 
 <h1>Réglages</h1>
+
+{#if cloudEnabled}
+  <AccountPanel />
+{/if}
 
 <section class="card">
   <h2>Cible</h2>
@@ -121,11 +128,17 @@
 
 <section class="card">
   <h2>À propos</h2>
-  <p>RepEAT {__APP_VERSION__}. Fonctionne hors ligne, sans compte ni serveur.</p>
+  <p>RepEAT {__APP_VERSION__}. Fonctionne hors ligne{cloudEnabled ? ', compte facultatif' : ', sans compte ni serveur'}.</p>
   <p class="small">
     Données nutritionnelles : {CIQUAL_ATTRIBUTION}. <a href={CIQUAL_DOI} target="_blank" rel="noopener">{CIQUAL_DOI}</a>.
     {CIQUAL_LICENSE}.
   </p>
+  {#if cloudEnabled}
+    <p class="small">
+      {OFF_ATTRIBUTION}.
+      <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">openfoodfacts.org</a>
+    </p>
+  {/if}
 </section>
 
 <style>

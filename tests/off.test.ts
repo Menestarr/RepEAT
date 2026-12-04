@@ -198,7 +198,10 @@ describe('aliments Open Food Facts (repository)', () => {
     await repos.foods.update(custom.id, { archived: true });
     expect((await repos.foods.getByBarcode('3428271940011'))?.archived).toBe(true);
 
-    await db.foods.put({ ...(await db.foods.get(custom.id))!, deleted_at: '2026-12-01T00:00:00.000Z' });
+    // Hors repository : la file d'envoi doit être dans la transaction (garde-fou de outbox.ts).
+    await db.transaction('rw', ['foods', 'outbox'], async () => {
+      await db.foods.put({ ...(await db.foods.get(custom.id))!, deleted_at: '2026-12-01T00:00:00.000Z' });
+    });
     expect(await repos.foods.getByBarcode('3428271940011')).toBeUndefined();
   });
 

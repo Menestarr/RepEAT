@@ -23,14 +23,41 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+        env:
+          # Variables du dépôt (Settings → Secrets and variables → Actions → Variables).
+          # Absentes : app sans compte en ligne, comme en v1.4.
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           path: dist
 
+  # Tests SQL de supabase/ (RLS, envoi, curseur, suppression du compte) sur Postgres 16.
+  db:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash supabase/tests/run.sh
+        env:
+          PG_TEST_URL: postgresql://postgres:postgres@localhost:5432/postgres
+          PG_TEST_REQUIRED: '1'
+
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: build
+    needs: [build, db]
     runs-on: ubuntu-latest
     permissions:
       pages: write

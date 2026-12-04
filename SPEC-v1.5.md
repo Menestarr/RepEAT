@@ -52,9 +52,12 @@ score(b)       = reste_kcal(b) + 4 × manque_P(b) + 2 × excès_P(b)
 
 ### 3.2 Connexion
 
-- **Code à usage unique par e-mail** (6 chiffres), pas de lien magique : sur iOS, un lien s'ouvre dans Safari, dont le stockage est séparé de l'app installée (SPEC §8.8), la session n'arriverait jamais dans l'app.
+- **Code à usage unique par e-mail** (6 chiffres, longueur réglée dans le projet Supabase, dont le défaut peut être différent ; l'app accepte 6 à 10 chiffres), pas de lien magique : sur iOS, un lien s'ouvre dans Safari, dont le stockage est séparé de l'app installée (SPEC §8.8), la session n'arriverait jamais dans l'app.
 - Pas de mot de passe stocké. Comptes créés à la première connexion.
 - Écran Réglages, section « Compte » : e-mail, état (« Synchronisé il y a x min », « En attente : n modifications », « Hors ligne », erreur lisible), « Synchroniser maintenant », « Se déconnecter », « Supprimer mon compte ».
+
+- Base vide (SPEC §8.7) : avec le compte disponible, la carte « Bienvenue » propose aussi de se connecter ; elle est masquée une fois connecté (la récupération remplit la base).
+- Rappel d'export complet (SPEC §8.7) : masqué tant que le compte a été synchronisé avec succès il y a moins de 7 jours.
 
 ### 3.3 Données côté serveur
 
@@ -68,6 +71,8 @@ clé primaire (user_id, kind, id)
 - `kind` ∈ `foods, recipes, recipeVersions, phases, days, templates`. Brouillons et réglages ne quittent jamais l'appareil.
 - `data` : l'entité telle qu'exportée (même JSON que l'export complet).
 - `seq` : séquence globale, réattribuée à chaque écriture. Sert de curseur de récupération.
+- `updated_at` et `deleted` sont dérivés de `data` par le serveur (`data.updated_at`, `created_at` pour les versions ; présence de `deleted_at`), jamais fournis séparément par le client : ils ne peuvent pas contredire l'entité.
+- `id` est un UUID en minuscules (`data->>'id' = id::text`). Une entité locale à l'identifiant non standard (fichier d'import écrit à la main) n'est pas envoyée : elle reste sur l'appareil et Réglages la signale.
 - RLS activé, une seule politique par opération : `user_id = auth.uid()`. Aucun accès anonyme. Aucune politique `delete` : la suppression passe par les tombstones, ou par la suppression du compte (cascade).
 - Contraintes : `jsonb_typeof(data) = 'object'`, `data->>'id' = id::text`, taille de `data` < 64 Kio, `kind` dans la liste.
 
@@ -75,6 +80,7 @@ clé primaire (user_id, kind, id)
 
 - Fonction RPC `push_entities(changes jsonb)`, `security invoker` (RLS s'applique), dans une transaction, verrou consultatif par utilisateur (`pg_advisory_xact_lock`) : les envois d'un même utilisateur sont sérialisés, donc les `seq` visibles d'un utilisateur sont croissants à la lecture (pas de ligne sautée par le curseur).
 - Par entité : insertion, ou mise à jour seulement si `updated_at` entrant > stocké (dernière écriture gagnante). `recipeVersions` : insertion seule, jamais de mise à jour (immuables).
+- Les politiques `insert` et `update` permettent aussi d'écrire la table sans passer par la fonction : verrou, dernière écriture gagnante, immuabilité des versions, refus des dates futures et réattribution de `seq` sont donc appliqués par un déclencheur sur la table, pas seulement dans la fonction.
 - Refus explicite de tout `updated_at` à plus de 10 min dans le futur (horloge de l'appareil fausse, sinon cette écriture gagnerait indéfiniment). Message : « L'horloge de l'appareil est en avance, corrigez l'heure puis réessayez. »
 - Lots de 500 entités au plus.
 
@@ -89,7 +95,9 @@ clé primaire (user_id, kind, id)
 ### 3.6 File d'envoi locale
 
 - Table Dexie `outbox` (clé `${table}:${id}`), remplie **dans la même transaction** que l'écriture de l'entité : aucune modification ne peut être perdue entre l'écriture et l'envoi. Couvre toutes les écritures des repositories, import de fichier compris.
-- Retirée après un envoi confirmé, seulement si l'entité n'a pas changé entre-temps (comparaison de `updated_at`).
+- Retirée après un envoi confirmé, seulement si l'entité n'a pas changé entre-temps (comparaison du contenu canonique : `updated_at` ne suffit pas, un import peut remplacer une entité par une autre de même `updated_at`, et les versions n'en ont pas).
+- Une écriture d'une table synchronisée hors de cette file est refusée (hors écritures de la synchronisation elle-même), ainsi que toute suppression définitive : elle ne se propagerait pas.
+- Une entité remplacée par la version du serveur à la récupération sort de la file.
 - `syncState` : `user_id` lié, curseur, date du dernier succès, dernière erreur.
 
 ### 3.7 Déclencheurs
@@ -101,14 +109,14 @@ clé primaire (user_id, kind, id)
 
 - Première connexion sur un appareil avec des données : toutes les entités locales entrent dans la file d'envoi, puis envoi et récupération. Les données locales et celles du compte fusionnent (mêmes règles).
 - `syncState.user_id` différent du compte qui se connecte, avec des données locales : refus, avec deux choix explicites : « Effacer les données de cet appareil et continuer » (confirmation) ou « Annuler ». Jamais de mélange silencieux entre deux comptes.
-- Déconnexion : si la file d'envoi n'est pas vide, avertissement (« n modifications non envoyées seront perdues »). Puis choix : garder les données sur l'appareil (non liées) ou les effacer (appareil partagé). Par défaut : effacer.
+- Déconnexion : choix entre effacer les données de l'appareil (appareil partagé) et les garder. Par défaut : effacer. Si la file d'envoi n'est pas vide, avertissement avec l'effacement (« n modifications non envoyées seront perdues »). Gardées, les données restent rattachées au compte (`syncState.user_id` conservé, file comprise) : se reconnecter au même compte reprend la synchronisation ; un autre compte déclenche le refus ci-dessus. Les détacher complètement permettrait de les verser silencieusement dans le compte suivant.
 - Suppression du compte : confirmation en saisissant « SUPPRIMER », fonction RPC `delete_account()` (`security definer`, supprime `auth.users` de l'appelant, cascade sur ses données), puis déconnexion. Les données locales restent, non liées (l'utilisateur peut encore exporter).
 
 ### 3.9 Sécurité
 
 - RLS sur toutes les tables exposées, testé (un utilisateur ne lit ni n'écrit les lignes d'un autre, l'anonyme rien).
 - Seule la clé publique est dans le front. La clé `service_role` n'est utilisée que dans l'Edge Function, jamais versionnée, jamais dans le front.
-- Content Security Policy en balise `<meta>` (GitHub Pages ne permet pas les en-têtes) : `default-src 'self'`, `connect-src 'self'` + l'URL Supabase, `img-src 'self' data: blob:`, `media-src blob:`, `script-src 'self' 'wasm-unsafe-eval'`, `style-src 'self' 'unsafe-inline'` (styles Svelte), `object-src 'none'`, `base-uri 'self'`, `form-action 'none'`. Générée à la construction.
+- Content Security Policy en balise `<meta>` (GitHub Pages ne permet pas les en-têtes) : `default-src 'self'`, `connect-src 'self'` + l'URL Supabase, `img-src 'self' data: blob:`, `media-src blob:`, `script-src 'self' 'wasm-unsafe-eval'`, `worker-src 'self' blob:`, `style-src 'self' 'unsafe-inline'` (styles Svelte), `object-src 'none'`, `base-uri 'self'`, `form-action 'none'`. Générée à la construction.
 - Session Supabase dans `localStorage` (défaut de supabase-js). Risque : XSS. Atténuation : CSP ci-dessus, aucun `{@html}`, aucun contenu tiers interprété comme HTML (les noms Open Food Facts sont du texte).
 - Données de santé (RGPD art. 9) : hébergement UE, minimisation (e-mail et données de l'app uniquement), suppression du compte en libre-service, export complet déjà disponible. Mention dans Réglages : ce qui est stocké, où, et comment le supprimer.
 - Aucune donnée personnelle dans les journaux de l'Edge Function (ni e-mail ni jeton ; seulement le code-barres et le statut).
@@ -132,7 +140,7 @@ Edge Function Supabase `off-product` :
 ### 4.2 Scan
 
 - Bibliothèque `barcode-detector` (polyfill de l'API BarcodeDetector, moteur `zxing-wasm`) : l'API native n'est pas activée dans Safari iOS. API native utilisée si présente.
-- Le fichier WASM est **auto-hébergé** et précaché (pas de CDN : SPEC §12, CSP). Le module de scan est chargé à la demande (import dynamique), il ne pèse pas sur le démarrage.
+- Le fichier WASM est **auto-hébergé** (pas de CDN : SPEC §12, CSP), mis en cache à la première ouverture du scanner (`CacheFirst`, nom haché), pas précaché : ~950 Ko qui ne servent qu'aux utilisateurs connectés. Conséquence : hors ligne, le scan d'un produit déjà enregistré n'est possible que si le scanner a été ouvert une fois en ligne depuis la dernière mise à jour de l'app. Le module de scan est chargé à la demande (import dynamique), il ne pèse pas sur le démarrage.
 - Formats : EAN-13, EAN-8, UPC-A, UPC-E. Code canonique (`src/domain/barcode.ts`), comme OFF : UPC-A complété à 13 chiffres (préfixe 0), UPC-E développé en UPC-A puis complété, EAN-8 tel quel. Un même produit a ainsi un seul code local, quel que soit le lecteur.
 - Caméra arrière (`facingMode: environment`), arrêtée dès la détection, à la fermeture de la feuille et au passage en arrière-plan.
 - Saisie manuelle du code en repli (caméra refusée ou indisponible, ordinateur), avec vérification de la clé de contrôle avant tout appel réseau.
