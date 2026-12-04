@@ -3,7 +3,7 @@
   import { formatDateFr, todayLocal } from '../../domain/dates';
   import { fmtBlocks, fmtInt, parseNumber } from '../../domain/format';
   import type { Phase } from '../../domain/types';
-  import { validateKcalTarget } from '../../domain/validation';
+  import { validateKcalTarget, validateProtTarget } from '../../domain/validation';
   import { activePhase } from '../../domain/versions';
   import { href } from '../router.svelte';
   import { data } from '../store.svelte';
@@ -12,7 +12,7 @@
 
   let phases = $state<Phase[]>([]);
   let editingId = $state<string | null>(null);
-  let form = $state({ name: '', target: '', start: todayLocal() });
+  let form = $state({ name: '', target: '', prot: '', start: todayLocal() });
   let tried = $state(false);
 
   $effect(() => {
@@ -24,23 +24,26 @@
 
   const active = $derived(activePhase(phases, todayLocal()));
   const target = $derived(parseNumber(form.target));
+  /** Champ vide : pas de cible de protéines. */
+  const prot = $derived(parseNumber(form.prot));
   const errors = $derived(
     [
       !form.name.trim() ? 'Le nom est requis.' : null,
       target === null ? 'La cible est requise.' : validateKcalTarget(target),
+      prot !== null ? validateProtTarget(prot) : form.prot.trim() ? 'La cible de protéines doit être un nombre.' : null,
       !form.start ? 'La date de début est requise.' : null,
     ].filter((e): e is string => !!e),
   );
 
   function edit(p: Phase) {
     editingId = p.id;
-    form = { name: p.name, target: String(p.kcal_target), start: p.start_date };
+    form = { name: p.name, target: String(p.kcal_target), prot: p.prot_target_g === undefined ? '' : String(p.prot_target_g), start: p.start_date };
     tried = false;
   }
 
   function reset() {
     editingId = null;
-    form = { name: '', target: '', start: todayLocal() };
+    form = { name: '', target: '', prot: '', start: todayLocal() };
     tried = false;
   }
 
@@ -48,7 +51,8 @@
     e.preventDefault();
     tried = true;
     if (errors.length || target === null) return;
-    const payload = { name: form.name, kcal_target: target, start_date: form.start };
+    // prot_target_g à undefined : retire la cible à la modification.
+    const payload = { name: form.name, kcal_target: target, start_date: form.start, prot_target_g: prot ?? undefined };
     const id = editingId;
     const ok = id
       ? await attempt(() => repos().phases.update(id, payload), 'Phase modifiée.')
@@ -95,6 +99,11 @@
   {#if target !== null && !validateKcalTarget(target)}
     <p class="small muted">Soit {fmtBlocks(target / 100)} blocs par jour.</p>
   {/if}
+  <div class="field">
+    <label for="pprot">Protéines (g/jour)</label>
+    <input id="pprot" inputmode="numeric" bind:value={form.prot} placeholder="Facultatif" aria-describedby="pprot-hint" />
+    <p id="pprot-hint" class="small muted hint">Multiple de 5 g. Vide : pas de cible de protéines.</p>
+  </div>
   {#if tried && errors.length}
     <ul class="errors">
       {#each errors as e (e)}<li>{e}</li>{/each}
@@ -115,7 +124,11 @@
             {p.name}
             {#if active?.id === p.id}<span class="badge ok">Active</span>{/if}
           </div>
-          <div class="small muted num">{fmtInt(p.kcal_target)} kcal · depuis le {formatDateFr(p.start_date)}</div>
+          <div class="small muted num">
+            {fmtInt(p.kcal_target)} kcal
+            {#if p.prot_target_g !== undefined}· {fmtInt(p.prot_target_g)} g de protéines{/if}
+            · depuis le {formatDateFr(p.start_date)}
+          </div>
         </div>
         <button class="ghost" onclick={() => edit(p)}>Modifier</button>
         <button class="ghost" aria-label="Supprimer {p.name}" onclick={() => remove(p)}>✕</button>
@@ -125,6 +138,9 @@
 {/if}
 
 <style>
+  .hint {
+    margin: 0.3rem 0 0;
+  }
   ul.card {
     padding: 0 1rem;
   }

@@ -22,6 +22,13 @@ export function validateKcalTarget(n: number): string | null {
   return null;
 }
 
+/** Cible de protéines d'une phase (SPEC v1.5 §1) : grammes, multiple de 5, 0 compris. */
+export function validateProtTarget(n: number): string | null {
+  if (!Number.isFinite(n) || n < 0) return 'La cible de protéines doit être positive ou nulle.';
+  if (!isMultipleOf(n, 5)) return 'La cible de protéines doit être un multiple de 5 g.';
+  return null;
+}
+
 export function validateQuantity(n: number): string | null {
   if (!Number.isFinite(n) || n <= 0) return 'La quantité doit être strictement positive.';
   return null;
