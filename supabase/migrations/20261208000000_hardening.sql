@@ -30,8 +30,9 @@ revoke all on sequence public.api_usage_id_seq from public, anon, authenticated;
 
 /*
  * Vrai si le texte contient un caractère de contrôle (C0, DEL, C1) ou un caractère invisible ou de direction
- * Unicode : U+200B à U+200F, U+202A à U+202E, U+2060 à U+2064, U+2066 à U+2069, U+FEFF. Écritures « \u » explicites :
- * [[:cntrl:]] ne couvre pas le C1 sous la locale C. Employée par les contraintes, donc exécutable par les rôles
+ * Unicode : U+200B, U+200E, U+200F, U+202A à U+202E, U+2060 à U+2064, U+2066 à U+2069, U+FEFF. Écritures « \u » explicites :
+ * [[:cntrl:]] ne couvre pas le C1 sous la locale C.
+ * U+200C et U+200D (ZWNJ, ZWJ) restent permis : émojis composés, écritures persane et indiennes. Employée par les contraintes, donc exécutable par les rôles
  * qui écrivent directement dans une table (authenticated pour profiles, service_role pour products).
  */
 create function public.has_unsafe_chars(t text) returns boolean
@@ -41,7 +42,7 @@ strict
 parallel safe
 set search_path = ''
 as $$
-  select t ~ '[\u0001-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]'
+  select t ~ '[\u0001-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]'
 $$;
 
 /* Texte nettoyé : espaces de contrôle (tabulation, saut de ligne…) ramenés à une espace, autres caractères retirés. */
@@ -54,7 +55,7 @@ set search_path = ''
 as $$
   select btrim(regexp_replace(
     regexp_replace(t, '[\t\n\r\f\v]+', ' ', 'g'),
-    '[\u0001-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]', '', 'g'))
+    '[\u0001-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]', '', 'g'))
 $$;
 
 -- Lignes existantes d'abord (une contrainte refuserait la migration), puis les contraintes.

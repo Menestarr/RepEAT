@@ -156,6 +156,8 @@ reset role;
 
 select tests.check(not public.has_unsafe_chars('Crème Brûlée d''été – 100 % pur'), 'texte courant accepté');
 select tests.check(public.has_unsafe_chars(E'a\u200bb'), 'U+200B');
+select tests.check(not public.has_unsafe_chars(E'Lou \U0001F468\u200D\U0001F469\u200D\U0001F467'), 'ZWJ des émojis composés permis');
+select tests.check(not public.has_unsafe_chars(E'\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645'), 'ZWNJ (persan) permis');
 select tests.check(public.has_unsafe_chars(E'a\u202eb'), 'U+202E (inversion)');
 select tests.check(public.has_unsafe_chars(E'a\u2066b'), 'U+2066');
 select tests.check(public.has_unsafe_chars(E'a\ufeffb'), 'U+FEFF');
@@ -183,7 +185,7 @@ select public.save_off_product(
   jsonb_build_object('barcode', '3017620422003', 'name', E'P\u200bâte\u202e à tartiner\n', 'brand', E'\ufeffFerrero',
     'kcal_100g', 539, 'per', '100g', 'quantity', E'400\u2060 g'), null);
 select public.save_off_product(
-  jsonb_build_object('barcode', '3017620422010', 'name', E'\u200b\u200d', 'brand', E'\u200bMarque seule', 'per', '100g'), null);
+  jsonb_build_object('barcode', '3017620422010', 'name', E'\u200b\u200e', 'brand', E'\u200bMarque seule', 'per', '100g'), null);
 select public.save_off_product(jsonb_build_object('barcode', '3017620422027', 'name', E'\u200b', 'per', '100g'), null);
 reset role;
 select tests.check(
@@ -209,7 +211,7 @@ select tests.expect_error($$select public.create_household(E'Mai\u200bson')$$, '
 select tests.expect_error($$select public.create_household(E'\u202eMaison')$$, 'RPE11');
 select tests.expect_error($$select public.create_household(E'Mai\u0085son')$$, 'RPE11');
 select public.create_household('Maison');
-select tests.expect_error($$select public.rename_household(E'Cha\u200dlet')$$, 'RPE11');
+select tests.expect_error($$select public.rename_household(E'Cha\u200flet')$$, 'RPE11');
 select public.rename_household('Chalet');
 -- profiles : écriture directe par authenticated (la contrainte doit pouvoir s'exécuter sous ce rôle).
 insert into public.profiles (display_name) values ('Bob');

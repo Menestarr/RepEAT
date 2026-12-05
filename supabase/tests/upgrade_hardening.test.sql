@@ -25,11 +25,11 @@ reset role;
 -- Produits et propositions d'avant : texte trompeur, nom vide une fois nettoyé.
 insert into public.products (barcode, name, brand, quantity, per, source, status) values
   ('50000010', E'Pâ\u202ete', E'\u200bMarque', E'1\u2060 kg', '100g', 'user', 'proposed'),
-  ('50000027', E'\u200b\u200d', E'Seule\u2066', null, '100g', 'user', 'proposed'),
+  ('50000027', E'\u200b\u200e', E'Seule\u2066', null, '100g', 'user', 'proposed'),
   ('50000034', 'Propre', null, '500 g', '100g', 'off', 'verified');
 insert into public.product_proposals (barcode, user_id, name, brand, kcal_100g, per)
   select '50000010', id, E'Pâ\u202ete', E'\ufeff', 100, '100g' from tests.ids where name = 'alice';
-update public.households set name = E'Mai\u200dson';
+update public.households set name = E'Mai\u200eson';
 commit;
 
 create temp table before as select owner_id, kind, id, data, updated_at, deleted, seq, updated_by from public.entities;
