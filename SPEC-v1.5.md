@@ -172,7 +172,7 @@ Edge Function Supabase `off-product` :
 
 ## 7. Mise en service
 
-Voir `supabase/README.md` : création du projet (région UE), application des migrations, déploiement de la fonction, modèle d'e-mail avec `{{ .Token }}`, variables GitHub Actions.
+Voir `supabase/README.md` (déploiement possible par le workflow manuel `supabase.yml` : migrations, fonction et secrets, sans CLI locale) : création du projet (région UE), application des migrations, déploiement de la fonction, modèle d'e-mail avec `{{ .Token }}`, variables GitHub Actions.
 
 ## 8. Hors v1.5
 

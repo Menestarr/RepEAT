@@ -32,6 +32,30 @@ en ligne de Supabase au moment de l'écriture : l'interface du tableau de bord c
 
 Quelle que soit l'offre, l'export complet de l'app (Réglages) reste la sauvegarde de l'utilisateur.
 
+## Déploiement par GitHub Actions (sans ligne de commande)
+
+Le workflow `.github/workflows/supabase.yml` exécute les étapes 2 et 4 ci-dessous sur les serveurs de GitHub, depuis un téléphone.
+Il ne règle pas l'authentification (étape 3 : longueur du code et modèles d'e-mail), à faire dans le tableau de bord.
+
+1. Jeton d'accès Supabase : <https://supabase.com/dashboard/account/tokens>, portée limitée à ce projet, expiration 30 jours.
+   Droits requis par les commandes du workflow (relevés dans l'aide de la CLI 3.5.0) :
+   - lecture du projet : `project_admin_read`, `projects_read` ;
+   - base de données : `database_write`, `database_pooling_config_read` ;
+   - fonctions : `edge_functions_write`, `edge_functions_read`, `edge_functions_secrets_write`.
+   Facultatifs : `database_network_bans_read` et `database_network_bans_write` (la CLI peut lever un blocage d'IP), lecture des branches
+   (`branching_production_read`, rubrique Infrastructure and delivery) si une erreur de branche apparaît. Rien d'autre.
+2. GitHub : *Settings → Secrets and variables → Actions → Secrets* :
+   - `SUPABASE_ACCESS_TOKEN` : le jeton ;
+   - `SUPABASE_DB_PASSWORD` : le mot de passe de la base, choisi à la création du projet ;
+   - `OFF_CONTACT` : contact placé dans le User-Agent envoyé à Open Food Facts (adresse e-mail ou site ; visible d'Open Food Facts).
+3. Onglet *Actions* → *Supabase* → *Run workflow* (branche `main`). Il applique les migrations, déploie `off-product` et pose
+   `OFF_CONTACT` et `ALLOWED_ORIGINS` (`https://<propriétaire>.github.io`). Rejouable sans risque : seules les migrations
+   nouvelles sont appliquées.
+4. Jeton expiré ou plus nécessaire : le révoquer sur la même page Supabase et supprimer le secret GitHub. L'app en ligne n'en dépend pas.
+
+Non vérifié : `db push` depuis GitHub (la connexion directe à la base est en IPv6 seulement sur l'offre gratuite, la CLI doit passer
+par le pooler) ; si l'étape échoue, coller `migrations/*.sql` dans le *SQL Editor* (étape 2, sans CLI).
+
 ## 2. Appliquer les migrations
 
 Avec la [CLI Supabase](https://supabase.com/docs/guides/cli) :
@@ -39,7 +63,7 @@ Avec la [CLI Supabase](https://supabase.com/docs/guides/cli) :
 ```sh
 npx supabase login
 npx supabase link --project-ref <ref>    # <ref> : dans l'URL du projet, https://<ref>.supabase.co
-npx supabase db push                     # applique supabase/migrations/*.sql dans l'ordre
+npx supabase db push --remote            # applique supabase/migrations/*.sql dans l'ordre (sans --remote : base locale, CLI 3.x)
 ```
 
 Si la CLI réclame un `supabase/config.toml`, `npx supabase init` le crée (sans secret, il peut être versionné).

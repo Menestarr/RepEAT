@@ -1,0 +1,60 @@
+name: Supabase
+
+# Mise en service et mises à jour du serveur (SPEC-v1.5.md §7, supabase/README.md) :
+# tables et règles d'accès, fonction off-product, secrets de la fonction.
+# Lancement manuel (onglet Actions → Supabase → Run workflow), depuis main seulement :
+# les secrets ne sont jamais lus par une branche.
+# Ne règle pas l'authentification (longueur du code, modèles d'e-mail) : à faire dans le tableau de bord.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase
+  cancel-in-progress: false
+
+env:
+  PROJECT_REF: vuxanibwmghaveldonwj
+  # Version de la CLI figée (paquet npm `supabase`) : un déploiement ne change pas de comportement tout seul.
+  SUPABASE_CLI: supabase@3.5.0
+  # --yes : la CLI refuse toute modification d'un projet hébergé sans lui (aide de la CLI 3.5.0).
+  SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+  SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+  OFF_CONTACT: ${{ secrets.OFF_CONTACT }}
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Vérifier les secrets
+        run: |
+          missing=0
+          for v in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD OFF_CONTACT; do
+            if [ -z "${!v}" ]; then echo "::error::Secret manquant : $v"; missing=1; fi
+          done
+          exit $missing
+
+      - name: Lier le projet
+        run: npx --yes "$SUPABASE_CLI" link --project-ref "$PROJECT_REF" --yes
+
+      - name: Appliquer les migrations
+        # Sans --remote, la CLI vise une base locale.
+        run: npx --yes "$SUPABASE_CLI" db push --remote --password "$SUPABASE_DB_PASSWORD" --yes
+
+      - name: Déployer la fonction off-product
+        run: npx --yes "$SUPABASE_CLI" functions deploy off-product --yes
+
+      - name: Secrets de la fonction
+        run: |
+          origin="https://${GITHUB_REPOSITORY_OWNER,,}.github.io"
+          npx --yes "$SUPABASE_CLI" secrets set "OFF_CONTACT=$OFF_CONTACT" "ALLOWED_ORIGINS=$origin" --yes
