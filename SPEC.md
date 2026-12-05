@@ -228,7 +228,7 @@ Migrations : via `db.version(n).upgrade()`. Chaque migration a un test.
 
 ### 8.8 Installation et fiabilité iOS
 - Ouverte dans Safari sans être installée (`navigator.standalone !== true` sur iOS) : écran bloquant avec instructions d'installation. Le stockage Safari n'est pas partagé avec l'app installée. Sur ordinateur, pas de blocage.
-- `navigator.storage.persist()` au premier lancement, état affiché dans Réglages.
+- `navigator.storage.persist()` au premier lancement. Réglages n'affiche l'état qu'en cas de refus, avec « Demander à nouveau ».
 - Fonctionnement entièrement hors ligne après la première ouverture.
 - Mise à jour du service worker : prompt "Nouvelle version disponible", pas de rechargement automatique pendant une saisie.
 

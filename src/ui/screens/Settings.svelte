@@ -6,7 +6,7 @@
   import { fmtBlocks } from '../../domain/format';
   import type { Template } from '../../domain/types';
   import { confirmAction } from '../confirm.svelte';
-  import { isStandalone, isStoragePersisted, requestPersistentStorage } from '../../platform';
+  import { isStoragePersisted, requestPersistentStorage } from '../../platform';
   import AccountPanel from '../components/AccountPanel.svelte';
   import { href } from '../router.svelte';
   import { data } from '../store.svelte';
@@ -70,22 +70,18 @@
   </section>
 {/if}
 
-<section class="card">
-  <h2>Stockage</h2>
-  <p>
-    Stockage persistant :
-    {#if persisted === true}<span class="badge ok">accordé</span>
-    {:else if persisted === false}<span class="badge warn">non accordé</span>
-    {:else}<span class="badge">non disponible</span>{/if}
-  </p>
-  {#if persisted === false}
+{#if persisted === false}
+  <section class="card">
+    <h2>Stockage</h2>
+    <p>
+      Stockage persistant : <span class="badge warn">non accordé</span>
+    </p>
+    <p class="small muted">
+      Le navigateur peut effacer les modifications pas encore envoyées sur votre compte.
+    </p>
     <button onclick={askPersist}>Demander à nouveau</button>
-  {/if}
-  <p class="small muted">
-    Mode : {isStandalone() ? 'app installée' : 'navigateur'}. Vos données sont sauvegardées sur votre compte ; le
-    stockage persistant protège en plus les modifications pas encore envoyées.
-  </p>
-</section>
+  </section>
+{/if}
 
 <section class="card">
   <h2>À propos</h2>
