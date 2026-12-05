@@ -149,6 +149,26 @@ export type Template = {
   last_used_at?: string;
 } & Timestamps;
 
+/**
+ * Suivi du cycle menstruel (v1.9), personnel, jamais partagé dans un foyer. Sa présence vaut consentement explicite
+ * (RGPD art. 9.2.a) : `consent_version` (PRIVACY_VERSION acceptée) et `consented_at`. Tombstone (retrait du
+ * consentement) : `cycle_length` retiré, la trace du consentement reste.
+ */
+export type CycleSettings = {
+  id: string;
+  /** Durée moyenne du cycle en jours (CYCLE_LENGTH_MIN à CYCLE_LENGTH_MAX). Absente sur un tombstone seulement. */
+  cycle_length?: number;
+  consent_version: string;
+  consented_at: string;
+} & Timestamps;
+
+/** Début de règles (v1.9). Tombstone : `start_date` retiré, la donnée de santé ne reste pas sur le serveur. */
+export type Period = {
+  id: string;
+  /** AAAA-MM-JJ. Absente sur un tombstone seulement. */
+  start_date?: string;
+} & Timestamps;
+
 export type Settings = {
   persist_granted?: boolean;
   ciqual_version: string;

@@ -1,8 +1,9 @@
 /**
  * Politique de confidentialité (v1.8) : version à consentir et responsable du traitement.
  * Changer PRIVACY_VERSION redemande le consentement à tous les comptes.
+ * 2026-12-09 (v1.9) : suivi du cycle menstruel, consentement distinct.
  */
-export const PRIVACY_VERSION = '2026-12-08';
+export const PRIVACY_VERSION = '2026-12-09';
 
 export const PRIVACY_UNSET = 'Non renseigné (version de développement)';
 

@@ -6,7 +6,7 @@ import { createDexieRepos } from '../src/data/dexieRepos';
 import { entityError } from '../src/domain/entities';
 
 describe('v1.5 : fondations', () => {
-  it('une base v2 peuplée s\'ouvre en v3 : données intactes, index barcode, tables de synchronisation vides', async () => {
+  it('une base v2 peuplée se met à jour (v3 et suivantes) : données intactes, index barcode, tables de synchronisation vides', async () => {
     const name = `v2-${crypto.randomUUID()}`;
     const v2 = new Dexie(name);
     v2.version(2).stores({
@@ -24,7 +24,7 @@ describe('v1.5 : fondations', () => {
 
     const db = new RepeatDB(name);
     await db.open();
-    expect(db.verno).toBe(3);
+    expect(db.verno).toBe(4);
     expect(await db.foods.get('f1')).toMatchObject({ name: 'Riz' });
     expect(await db.foods.where('barcode').equals('3017620422003').count()).toBe(0);
     expect(await db.outbox.count()).toBe(0);

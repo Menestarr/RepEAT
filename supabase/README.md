@@ -8,7 +8,8 @@ Contenu du dossier :
 migrations/                 schéma : entities, push_entities, delete_account, off_products, api_usage (1) ;
                             foyers, invitations, profils, entités par propriétaire (2) ;
                             base commune des produits : products, scans, propositions, recherche (3) ;
-                            durcissement : quotas, texte sûr, droits par défaut, consentement (4)
+                            durcissement : quotas, texte sûr, droits par défaut, consentement (4) ;
+                            cycle menstruel : types d'entités cycleSettings et periods (5)
 functions/off-product/      Edge Function du code-barres (proxy Open Food Facts)
 tests/                      tests SQL (npm run test:db), sur un Postgres local
 ```
@@ -125,6 +126,16 @@ Codes d'erreur propres à l'app (SQLSTATE `RPE01` à `RPE11`) : en tête de la m
   `accept_privacy(version)` (format `AAAA-MM-JJ`, date valide, enregistre ou remplace) et `my_privacy_consent()` (version
   acceptée par l'appelant, ou `null`), exécutables par `authenticated` seulement. Supprimée avec le compte (cascade).
 - `pg_graphql` et les extensions gérées par Supabase ne sont pas touchées.
+
+### Migration 5 : cycle menstruel (v1.9)
+
+`migrations/20261209000000_cycle.sql` : la contrainte `entities_kind` accepte `cycleSettings` et `periods`
+([SPEC-v1.9.md](../SPEC-v1.9.md) §3). Types personnels : le déclencheur refuse déjà de les placer dans un foyer (`RPE09`).
+Aucune fonction ni aucun droit ajouté.
+
+**Ordre** : lancer le workflow *Supabase* juste après la fusion sur `main`. Tant que la migration manque, un compte qui
+active le suivi du cycle voit sa synchronisation refusée (violation de `entities_kind`) ; rien n'est perdu, l'envoi
+repart à la synchronisation suivante (app rouverte, nouvelle modification) une fois la migration appliquée.
 
 ## 3. Authentification par code à usage unique
 

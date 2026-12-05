@@ -1,5 +1,6 @@
 import { isIsoDate } from './dates';
-import type { Day, Food, Phase, Recipe, RecipeVersion, Template } from './types';
+import { validateCycleLength } from './cycle';
+import type { CycleSettings, Day, Food, Period, Phase, Recipe, RecipeVersion, Template } from './types';
 import { CATEGORIES, MACRO_ROLES } from './types';
 import { UNITS } from './units';
 
@@ -15,6 +16,8 @@ export type EntityTables = {
   phases: Phase[];
   days: Day[];
   templates: Template[];
+  cycleSettings: CycleSettings[];
+  periods: Period[];
 };
 export type EntityTableName = keyof EntityTables;
 
@@ -180,6 +183,27 @@ function checkTemplate(c: Checker, o: Obj) {
   c.timestamps(o);
 }
 
+/** Donnée de santé requise, sauf sur un tombstone qui l'a effacée (v1.9). */
+function aliveOnly(o: Obj): boolean {
+  return o.deleted_at === undefined;
+}
+
+function checkCycleSettings(c: Checker, o: Obj) {
+  c.str(o, 'consent_version');
+  c.str(o, 'consented_at');
+  if (aliveOnly(o) || o.cycle_length !== undefined) {
+    c.num(o, 'cycle_length');
+    const err = validateCycleLength(o.cycle_length as number);
+    if (err) throw c.err(err);
+  }
+  c.timestamps(o);
+}
+
+function checkPeriod(c: Checker, o: Obj) {
+  if (aliveOnly(o) || o.start_date !== undefined) c.date(o, 'start_date');
+  c.timestamps(o);
+}
+
 const ENTITY_CHECKS: Record<EntityTableName, (c: Checker, o: Obj) => void> = {
   foods: checkFood,
   recipes: checkRecipe,
@@ -187,6 +211,8 @@ const ENTITY_CHECKS: Record<EntityTableName, (c: Checker, o: Obj) => void> = {
   phases: checkPhase,
   days: checkDay,
   templates: checkTemplate,
+  cycleSettings: checkCycleSettings,
+  periods: checkPeriod,
 };
 
 /**

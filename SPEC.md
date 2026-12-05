@@ -71,7 +71,7 @@ Règles :
 
 ## 6. Modèle de données
 
-> Modèle de la v1. Champs ajoutés depuis, tous optionnels : [SPEC-v1.1.md](SPEC-v1.1.md) §4.4, §6.4 et §6 bis.3 (unités, brouillons de recette, saisie des kcal), [SPEC-v1.2.md](SPEC-v1.2.md) §8 (aliments génériques, rôles, cibles de macros), [SPEC-v1.4.md](SPEC-v1.4.md) §4 (`Template.last_used_at`), [SPEC-v1.5.md](SPEC-v1.5.md) §5 (`Food.barcode`, source `off`, `Phase.prot_target_g`). Référence à jour : `src/domain/types.ts`.
+> Modèle de la v1. Champs ajoutés depuis, tous optionnels : [SPEC-v1.1.md](SPEC-v1.1.md) §4.4, §6.4 et §6 bis.3 (unités, brouillons de recette, saisie des kcal), [SPEC-v1.2.md](SPEC-v1.2.md) §8 (aliments génériques, rôles, cibles de macros), [SPEC-v1.4.md](SPEC-v1.4.md) §4 (`Template.last_used_at`), [SPEC-v1.5.md](SPEC-v1.5.md) §5 (`Food.barcode`, source `off`, `Phase.prot_target_g`), [SPEC-v1.9.md](SPEC-v1.9.md) §3 (entités `CycleSettings` et `Period`). Référence à jour : `src/domain/types.ts`.
 
 Identifiants : `crypto.randomUUID()`. Dates : ISO 8601 UTC. Toute entité fusionnable porte `created_at`, `updated_at` et `deleted_at` (tombstone, sinon un élément supprimé réapparaît au prochain import).
 

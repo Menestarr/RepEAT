@@ -15,6 +15,7 @@
   import FoodEdit from './screens/FoodEdit.svelte';
   import Foods from './screens/Foods.svelte';
   import ConsentScreen from './screens/ConsentScreen.svelte';
+  import Cycle from './screens/Cycle.svelte';
   import InstallGate from './screens/InstallGate.svelte';
   import LoginScreen from './screens/LoginScreen.svelte';
   import Icon, { type IconName } from './components/Icon.svelte';
@@ -68,7 +69,7 @@
     if (id === 'jour') return section === 'jour' || section === 'feuille';
     if (id === 'catalogue') return section === 'catalogue' || section === 'recette';
     if (id === 'aliments') return section === 'aliments' || section === 'aliment';
-    if (id === 'reglages') return section === 'reglages' || section === 'phases' || section === 'confidentialite';
+    if (id === 'reglages') return section === 'reglages' || section === 'phases' || section === 'cycle' || section === 'confidentialite';
     return section === id;
   }
 </script>
@@ -124,6 +125,8 @@
       {/key}
     {:else if section === 'phases'}
       <Phases />
+    {:else if section === 'cycle'}
+      <Cycle />
     {:else if section === 'reglages'}
       <Settings />
     {:else if section === 'confidentialite'}

@@ -32,6 +32,10 @@
       Les données de l'app : aliments, recettes, phases, journées alimentaires et modèles. Les journées alimentaires et
       les objectifs sont des données de santé.
     </li>
+    <li>
+      Si vous activez le suivi du cycle : les dates de début de vos règles, la durée moyenne de votre cycle, la date de
+      votre consentement et celle de son retrait. Ce sont des données de santé, jamais partagées avec votre foyer.
+    </li>
     <li>Votre nom affiché, facultatif, et votre appartenance à un foyer.</li>
     <li>
       Les produits issus de vos scans de codes-barres et ceux que vous proposez : ils entrent dans une base commune à tous
@@ -51,6 +55,10 @@
     <li>
       Enregistrer vos données de santé sur votre compte : votre consentement explicite (art. 9.2.a), demandé à la première
       connexion et retirable à tout moment.
+    </li>
+    <li>
+      Afficher la phase de votre cycle et des repères alimentaires adaptés : votre consentement explicite distinct
+      (art. 9.2.a), demandé à l'activation du suivi (Réglages, Cycle menstruel). Facultatif : l'app fonctionne sans.
     </li>
     <li>Garantir la sécurité et prévenir les abus : intérêt légitime (art. 6.1.f).</li>
   </ul>
@@ -75,6 +83,10 @@
   <h2>Durées de conservation</h2>
   <ul>
     <li>Vos données : jusqu'à la suppression du compte.</li>
+    <li>
+      Données du cycle : jusqu'au retrait du consentement ou à la suppression du compte. Au retrait, les dates et la
+      durée du cycle sont effacées du compte ; seules restent la date du consentement et celle du retrait.
+    </li>
     <li>Sauvegardes chiffrées : 30 jours au plus.</li>
     <li>Essais de code et limites de débit : 1 heure.</li>
   </ul>
@@ -106,6 +118,7 @@
     <li>Effacement : bouton « Supprimer mon compte » dans Réglages, effet immédiat.</li>
     <li>Portabilité et copie de vos données : sur demande au contact ci-dessus.</li>
     <li>Retrait du consentement : supprimez votre compte ou écrivez au contact ci-dessus.</li>
+    <li>Retrait du consentement au suivi du cycle : Réglages, Cycle menstruel, « Désactiver et effacer ».</li>
     <li>
       Réclamation auprès de la CNIL :
       <a href="https://www.cnil.fr" target="_blank" rel="noopener">cnil.fr</a>.
