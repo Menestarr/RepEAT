@@ -1,6 +1,7 @@
-import type { AuthError, Session } from '@supabase/supabase-js';
+import type { Session } from '@supabase/supabase-js';
 import { AccountMismatchError, repos } from '../data';
 import { nowIso } from '../domain/dates';
+import { authMessage } from './authMessage';
 import { supabase } from './client';
 import { syncOnce } from './engine';
 import { SyncError } from './remote';
@@ -29,7 +30,7 @@ export async function refreshSyncView(): Promise<void> {
 }
 
 function errorMessage(e: unknown): string {
-  if (e instanceof SyncError) return e.kind === 'network' ? 'Serveur injoignable, nouvel essai automatique.' : e.message;
+  if (e instanceof SyncError) return e.kind === 'network' ? 'Serveur injoignable ou indisponible, nouvel essai automatique.' : e.message;
   return `Synchronisation impossible : ${e instanceof Error ? e.message : String(e)}`;
 }
 
@@ -103,24 +104,6 @@ export function startCloud(): void {
   });
   window.addEventListener('offline', () => (syncView.online = false));
   void refreshSyncView();
-}
-
-function authMessage(e: AuthError): string {
-  switch (e.code) {
-    case 'otp_expired':
-      return 'Code incorrect ou expiré. Demandez un nouveau code.';
-    case 'over_email_send_rate_limit':
-    case 'over_request_rate_limit':
-      return 'Trop de demandes. Réessayez dans quelques minutes.';
-    case 'email_address_invalid':
-    case 'validation_failed':
-      return 'Adresse e-mail invalide.';
-    case 'signup_disabled':
-    case 'email_address_not_authorized':
-      return "Cette adresse n'est pas autorisée à créer un compte.";
-  }
-  if (e.name === 'AuthRetryableFetchError' || e.status === 0) return 'Serveur injoignable. Vérifiez la connexion.';
-  return `Échec de la connexion : ${e.message}`;
 }
 
 export async function sendCode(email: string): Promise<void> {
