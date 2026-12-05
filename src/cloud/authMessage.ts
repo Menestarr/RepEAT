@@ -16,6 +16,9 @@ export function authMessage(e: Pick<AuthError, 'name' | 'status' | 'message'> & 
     case 'email_address_invalid':
     case 'validation_failed':
       return 'Adresse e-mail invalide.';
+    // À vérifier : code supposé de Supabase Auth pour un jeton Turnstile refusé, expiré ou déjà utilisé.
+    case 'captcha_failed':
+      return 'Vérification anti-robots refusée ou expirée. Réessayez.';
     case 'signup_disabled':
     case 'email_address_not_authorized':
       return "Cette adresse n'est pas autorisée à créer un compte.";

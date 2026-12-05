@@ -1,0 +1,124 @@
+<script lang="ts">
+  /** Politique de confidentialité complète (v1.8), accessible sans compte : #/confidentialite. */
+  import { cloudEnabled } from '../../cloud/config';
+  import { PRIVACY_VERSION, privacyController } from '../../cloud/privacy';
+  import { turnstileSiteKey } from '../../cloud/turnstile';
+  import { formatDayFr } from '../../domain/dates';
+  import { href } from '../router.svelte';
+</script>
+
+<p><a href={href('/jour')}>← Retour</a></p>
+
+<h1>Confidentialité</h1>
+<p class="small muted">Version du {formatDayFr(PRIVACY_VERSION)}</p>
+
+{#if !cloudEnabled}
+  <section class="card">
+    <p>Cette version de développement n'a pas de compte en ligne : tout reste sur l'appareil.</p>
+  </section>
+{/if}
+
+<section class="card">
+  <h2>Responsable du traitement</h2>
+  <p>Nom : {privacyController.name}</p>
+  <p>Contact : {privacyController.contact}</p>
+</section>
+
+<section class="card">
+  <h2>Données traitées</h2>
+  <ul>
+    <li>Votre adresse e-mail, utilisée pour la connexion par code.</li>
+    <li>
+      Les données de l'app : aliments, recettes, phases, journées alimentaires et modèles. Les journées alimentaires et
+      les objectifs sont des données de santé.
+    </li>
+    <li>Votre nom affiché, facultatif, et votre appartenance à un foyer.</li>
+    <li>
+      Les produits issus de vos scans de codes-barres et ceux que vous proposez : ils entrent dans une base commune à tous
+      les comptes, sans lien affiché avec vous.
+    </li>
+    <li>
+      Des données techniques : votre adresse IP, traitée par les hébergeurs{turnstileSiteKey ? ' et la protection anti-robots' : ''},
+      et les jetons de session conservés sur l'appareil.
+    </li>
+  </ul>
+</section>
+
+<section class="card">
+  <h2>Finalités et bases légales</h2>
+  <ul>
+    <li>Fournir le service et synchroniser vos données entre vos appareils : exécution du contrat (art. 6.1.b du RGPD).</li>
+    <li>
+      Enregistrer vos données de santé sur votre compte : votre consentement explicite (art. 9.2.a), demandé à la première
+      connexion et retirable à tout moment.
+    </li>
+    <li>Garantir la sécurité et prévenir les abus : intérêt légitime (art. 6.1.f).</li>
+  </ul>
+  <p>Pas de publicité, pas de revente, pas d'analyse ni de profilage.</p>
+</section>
+
+<section class="card">
+  <h2>Destinataires et sous-traitants</h2>
+  <ul>
+    <li>Supabase : hébergement de la base de données et de l'authentification, dans l'Union européenne.</li>
+    <li>Cloudflare : hébergement de l'app{turnstileSiteKey ? ' et protection anti-robots Turnstile à la demande de code' : ''}.</li>
+    <li>Un prestataire d'envoi d'e-mails (SMTP) : il transmet le code de connexion.</li>
+    <li>GitHub : stockage des sauvegardes chiffrées.</li>
+    <li>
+      Open Food Facts reçoit uniquement des codes-barres, par l'intermédiaire du serveur, jamais d'identifiant ni
+      d'information sur vous.
+    </li>
+  </ul>
+</section>
+
+<section class="card">
+  <h2>Durées de conservation</h2>
+  <ul>
+    <li>Vos données : jusqu'à la suppression du compte.</li>
+    <li>Sauvegardes chiffrées : 30 jours au plus.</li>
+    <li>Essais de code et limites de débit : 1 heure.</li>
+  </ul>
+</section>
+
+<section class="card">
+  <h2>Sécurité</h2>
+  <ul>
+    <li>Chiffrement en transit (HTTPS) et au repos chez l'hébergeur.</li>
+    <li>Accès restreint par compte, par des règles d'accès dans la base de données.</li>
+    <li>Sauvegardes chiffrées.</li>
+    <li>Code à usage unique, sans mot de passe.</li>
+    <li>Aucune donnée revendue.</li>
+  </ul>
+</section>
+
+<section class="card">
+  <h2>Sur votre appareil</h2>
+  <p>
+    Les brouillons, les réglages et une copie locale de vos données restent sur l'appareil, pour que l'app fonctionne hors
+    ligne. Vous pouvez les effacer en vous déconnectant (option « Effacer les données de cet appareil »).
+  </p>
+</section>
+
+<section class="card">
+  <h2>Vos droits</h2>
+  <ul>
+    <li>Accès, rectification : depuis l'app pour vos données, ou sur demande au contact ci-dessus.</li>
+    <li>Effacement : bouton « Supprimer mon compte » dans Réglages, effet immédiat.</li>
+    <li>Portabilité et copie de vos données : sur demande au contact ci-dessus.</li>
+    <li>Retrait du consentement : supprimez votre compte ou écrivez au contact ci-dessus.</li>
+    <li>
+      Réclamation auprès de la CNIL :
+      <a href="https://www.cnil.fr" target="_blank" rel="noopener">cnil.fr</a>.
+    </li>
+  </ul>
+</section>
+
+<style>
+  ul {
+    margin: 0 0 0.75rem;
+    padding-left: 1.2rem;
+  }
+  li {
+    margin-bottom: 0.4rem;
+  }
+</style>
