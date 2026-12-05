@@ -14,10 +14,12 @@
   import Day from './screens/Day.svelte';
   import FoodEdit from './screens/FoodEdit.svelte';
   import Foods from './screens/Foods.svelte';
+  import ConsentScreen from './screens/ConsentScreen.svelte';
   import InstallGate from './screens/InstallGate.svelte';
   import LoginScreen from './screens/LoginScreen.svelte';
   import Icon, { type IconName } from './components/Icon.svelte';
   import Phases from './screens/Phases.svelte';
+  import PrivacyPolicy from './screens/PrivacyPolicy.svelte';
   import RecipeEdit from './screens/RecipeEdit.svelte';
   import Settings from './screens/Settings.svelte';
   import Sheet from './screens/Sheet.svelte';
@@ -30,6 +32,8 @@
   // Sans configuration (serveur de dev, tests) : app locale, comme avant la v1.5.
   if (!blocked) startCloud();
   const needsLogin = $derived(cloudEnabled && account.userId === null);
+  // Consentement aux données de santé (v1.8) : ni app ni synchronisation avant `ok`.
+  const needsConsent = $derived(cloudEnabled && account.userId !== null && account.consent !== 'ok');
 
   onMount(async () => {
     if (blocked) return;
@@ -43,6 +47,8 @@
   });
 
   const section = $derived(route.parts[0] ?? 'jour');
+  // La politique de confidentialité se lit sans compte et avant le consentement.
+  const standalonePolicy = $derived(section === 'confidentialite' && (needsLogin || needsConsent));
 
   // Onglet Historique supprimé (SPEC v1.4 §2) : anciens liens redirigés vers l'écran Jour.
   $effect(() => {
@@ -62,7 +68,7 @@
     if (id === 'jour') return section === 'jour' || section === 'feuille';
     if (id === 'catalogue') return section === 'catalogue' || section === 'recette';
     if (id === 'aliments') return section === 'aliments' || section === 'aliment';
-    if (id === 'reglages') return section === 'reglages' || section === 'phases';
+    if (id === 'reglages') return section === 'reglages' || section === 'phases' || section === 'confidentialite';
     return section === id;
   }
 </script>
@@ -71,8 +77,14 @@
   <InstallGate />
 {:else if cloudEnabled && !account.ready}
   <!-- Lecture de la session enregistrée, synchrone : jamais visible. -->
+{:else if standalonePolicy}
+  <main class="standalone">
+    <PrivacyPolicy />
+  </main>
 {:else if needsLogin}
   <LoginScreen />
+{:else if needsConsent}
+  <ConsentScreen />
 {:else}
   <main class:sheet={section === 'feuille'}>
     {#if $needRefresh}
@@ -114,6 +126,8 @@
       <Phases />
     {:else if section === 'reglages'}
       <Settings />
+    {:else if section === 'confidentialite'}
+      <PrivacyPolicy />
     {:else}
       <p>Page introuvable. <a href={href('/jour')}>Retour au jour</a></p>
     {/if}
@@ -202,6 +216,10 @@
       padding-left: calc(96px + 1.5rem);
       max-width: calc(760px + 96px);
     }
+  }
+  main.standalone {
+    max-width: 760px;
+    padding: calc(env(safe-area-inset-top, 0px) + 1rem) 1rem calc(env(safe-area-inset-bottom, 0px) + 2rem);
   }
   .toasts {
     position: fixed;

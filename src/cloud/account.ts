@@ -4,6 +4,8 @@ import { nowIso } from '../domain/dates';
 import { authMessage } from './authMessage';
 import { requireSupabase as client, supabase } from './client';
 import { cloudConfig } from './config';
+import { acceptConsent, cachedConsent, resolveConsent, storageConsentCache, type ConsentDecision, type ConsentRpc } from './consent';
+import { PRIVACY_VERSION } from './privacy';
 import { syncOnce } from './engine';
 import { SyncError } from './remote';
 import { createScheduler, type Scheduler } from './scheduler';
@@ -16,6 +18,29 @@ const SILENT_NETWORK_FAILURES = 3;
 
 let scheduler: Scheduler | null = null;
 let started = false;
+const consentCache = storageConsentCache();
+
+/** RPC du contrat serveur v1.8 : `my_privacy_consent()` et `accept_privacy(version)`. */
+function consentRpc(): ConsentRpc {
+  const fail = (e: { code?: string; message: string }): Error =>
+    new Error(
+      // PGRST202 : fonction absente du schéma (déploiement du serveur en retard).
+      e.code === 'PGRST202'
+        ? "Le serveur n'est pas encore à jour (fonction de consentement absente). Réessayez plus tard."
+        : `Vérification du consentement impossible : ${e.message}`,
+    );
+  return {
+    async accepted() {
+      const { data, error } = await client().rpc('my_privacy_consent');
+      if (error) throw fail(error);
+      return typeof data === 'string' ? data : null;
+    },
+    async accept(version) {
+      const { error } = await client().rpc('accept_privacy', { version });
+      if (error) throw fail(error);
+    },
+  };
+}
 
 export async function refreshSyncView(): Promise<void> {
   const s = await repos().sync.status();
@@ -30,7 +55,9 @@ function errorMessage(e: unknown): string {
   return `Synchronisation impossible : ${e instanceof Error ? e.message : String(e)}`;
 }
 
+/** La synchronisation ne démarre qu'après le consentement (v1.8) ; jamais en double. */
 function startScheduler(userId: string): void {
+  if (account.consent !== 'ok' || scheduler) return;
   const s: Scheduler = createScheduler({
     run: async () => {
       syncView.running = true;
@@ -79,9 +106,35 @@ async function setUser(user: StoredUser | null): Promise<void> {
   if ((user?.id ?? null) === account.userId) return; // renouvellement du jeton
   account.userId = user?.id ?? null;
   account.household = undefined;
+  account.consentError = null;
+  // Cache lu sans attendre : pas d'écran de consentement qui clignote pour qui a déjà accepté.
+  account.consent = user && cachedConsent(consentCache, user.id, PRIVACY_VERSION) ? 'ok' : 'unknown';
   syncView.mismatch = false;
   await stopScheduler();
-  if (user) startScheduler(user.id);
+  if (user && account.userId === user.id) await checkConsent();
+}
+
+function applyConsent(userId: string, d: ConsentDecision): void {
+  if (account.userId !== userId) return; // autre utilisateur ou déconnexion entre-temps
+  account.consent = d.state;
+  account.consentError = d.state === 'error' ? d.message : null;
+  if (d.state === 'ok') startScheduler(userId);
+}
+
+/** Établit le consentement du compte connecté (cache, sinon serveur) ; la synchronisation démarre s'il est donné. */
+export async function checkConsent(): Promise<void> {
+  const userId = account.userId;
+  if (!userId) return;
+  if (account.consent !== 'ok') account.consent = 'unknown';
+  applyConsent(userId, await resolveConsent(consentCache, consentRpc(), userId, PRIVACY_VERSION));
+}
+
+/** Enregistre le consentement donné à l'écran de consentement ; lève une erreur lisible si le serveur refuse. */
+export async function acceptPrivacy(): Promise<void> {
+  const userId = account.userId;
+  if (!userId) return;
+  await acceptConsent(consentCache, consentRpc(), userId, PRIVACY_VERSION);
+  applyConsent(userId, { state: 'ok' });
 }
 
 async function onSession(session: Session | null): Promise<void> {
@@ -124,8 +177,12 @@ export function startCloud(): void {
   void refreshSyncView();
 }
 
-export async function sendCode(email: string): Promise<void> {
-  const { error } = await client().auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } });
+/** `captchaToken` : jeton Turnstile à usage unique, requis seulement si la protection est activée (v1.8). */
+export async function sendCode(email: string, captchaToken?: string): Promise<void> {
+  const { error } = await client().auth.signInWithOtp({
+    email: email.trim(),
+    options: { shouldCreateUser: true, ...(captchaToken ? { captchaToken } : {}) },
+  });
   if (error) throw new Error(authMessage(error));
 }
 
@@ -161,11 +218,13 @@ export async function eraseDeviceAndSync(): Promise<void> {
 /** Suppression du compte, de ses données en ligne et de celles de l'appareil (SPEC v1.7 §2 : plus d'export pour les garder). */
 export async function deleteAccount(): Promise<void> {
   await stopScheduler();
+  const userId = account.userId;
   const { error } = await client().rpc('delete_account');
   if (error) {
-    if (account.userId) startScheduler(account.userId);
+    if (userId) startScheduler(userId);
     throw new Error(`Suppression impossible : ${error.message}`);
   }
+  if (userId) consentCache.clear(userId);
   await repos().sync.eraseAll();
   // Session déjà invalide côté serveur : seule la copie locale est effacée.
   await client().auth.signOut({ scope: 'local' });
@@ -184,4 +243,6 @@ function clearAccount(): void {
   account.email = null;
   account.createdAt = null;
   account.household = undefined;
+  account.consent = 'unknown';
+  account.consentError = null;
 }

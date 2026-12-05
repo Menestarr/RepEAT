@@ -1,3 +1,4 @@
+import type { ConsentState } from './consent';
 import type { Household } from './remote';
 
 /**
@@ -13,7 +14,11 @@ export const account = $state<{
   household: Household | null | undefined;
   /** Session enregistrée lue au démarrage : l'app sait quel écran afficher (SPEC v1.7 §1). */
   ready: boolean;
-}>({ email: null, userId: null, createdAt: null, household: undefined, ready: false });
+  /** Consentement à la politique de confidentialité (v1.8) : l'app et la synchronisation attendent `ok`. */
+  consent: ConsentState;
+  /** Détail technique quand `consent` vaut `error`. */
+  consentError: string | null;
+}>({ email: null, userId: null, createdAt: null, household: undefined, ready: false, consent: 'unknown', consentError: null });
 
 export function isSignedIn(): boolean {
   return account.userId !== null;

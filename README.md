@@ -1,7 +1,7 @@
 # RepEAT
 Planifie tes repas par blocs de 100 kcal et obtiens les grammes à peser. PWA hors ligne une fois connecté (compte par code e-mail), pensée pour la prise de masse et la sèche.
 
-Spécification : [SPEC.md](SPEC.md), [SPEC-v1.1.md](SPEC-v1.1.md), [SPEC-v1.2.md](SPEC-v1.2.md), [SPEC-v1.3.md](SPEC-v1.3.md), [SPEC-v1.4.md](SPEC-v1.4.md), [SPEC-v1.5.md](SPEC-v1.5.md), [SPEC-v1.6.md](SPEC-v1.6.md), [SPEC-v1.7.md](SPEC-v1.7.md).
+Spécification : [SPEC.md](SPEC.md), [SPEC-v1.1.md](SPEC-v1.1.md), [SPEC-v1.2.md](SPEC-v1.2.md), [SPEC-v1.3.md](SPEC-v1.3.md), [SPEC-v1.4.md](SPEC-v1.4.md), [SPEC-v1.5.md](SPEC-v1.5.md), [SPEC-v1.6.md](SPEC-v1.6.md), [SPEC-v1.7.md](SPEC-v1.7.md), [SPEC-v1.8.md](SPEC-v1.8.md) (sécurité, actions du propriétaire §4).
 
 ## Développement
 
@@ -51,5 +51,43 @@ supabase/      migrations SQL, Edge Function, tests SQL ; mise en service : supa
 
 ## Déploiement
 
-Le workflow `.github/workflows/ci.yml` vérifie, teste, construit et déploie sur GitHub Pages à chaque push sur `main`.
-Prérequis, une seule fois : Settings → Pages → Source : **GitHub Actions**.
+Le workflow `.github/workflows/ci.yml` vérifie (`npm audit` bloquant sur les dépendances de production), teste, construit et déploie à chaque push sur `main`.
+Dependabot propose chaque semaine les mises à jour (`.github/dependabot.yml`). Signalement de vulnérabilité : [SECURITY.md](SECURITY.md).
+
+### GitHub Pages (par défaut)
+
+Variable de dépôt `APP_URL` vide : l'app est servie sous `/RepEAT/`. Prérequis, une seule fois : Settings → Pages → Source : **GitHub Actions**.
+GitHub Pages n'envoie pas d'en-têtes HTTP : la Content Security Policy est en balise `<meta>` (sans `frame-ancestors`, ignoré dans une balise).
+
+### Cloudflare Pages (gratuit, en-têtes de sécurité)
+
+Avec `APP_URL` renseignée (ex. `https://repeat.pages.dev`), le workflow construit avec `BASE_PATH=/`, envoie `dist/` sur Cloudflare Pages
+(`wrangler pages deploy`, version figée), puis remplace l'app de GitHub Pages par une page « RepEAT a déménagé » (redirection vers `APP_URL`,
+service worker de fin de vie qui vide les caches et se désinscrit). Le build génère `dist/_headers` (CSP en en-tête avec `frame-ancestors 'none'`,
+HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` avec `camera=(self)` pour le scanner, COOP et CORP `same-origin`,
+`no-cache` sur `sw.js` et `index.html`), depuis `src/cloud/configParse.ts` et `src/cloud/headers.ts` (source unique). `_headers` est ignoré par GitHub Pages.
+`camera=(self)` laisse `getUserMedia` au scanner ; COOP et CORP `same-origin` ne gênent ni le décodeur wasm (même origine, `wasm-unsafe-eval` déjà dans la CSP) ni le service worker.
+
+Pas à pas, à faire une fois (le jour où tu veux déménager ; tant que `APP_URL` est vide, rien ne change) :
+
+1. Créer un compte sur <https://dash.cloudflare.com/sign-up> et **activer l'authentification à deux facteurs** (Profil → Authentification).
+2. Créer le projet Pages en envoi direct : *Workers & Pages → Create → Pages → Upload assets*, nom `repeat` (l'adresse sera `https://repeat.pages.dev` si le nom est libre **(à vérifier)** ;
+   sinon Cloudflare ajoute un suffixe : utiliser l'adresse affichée). Ou en ligne de commande : `npx wrangler pages project create repeat --production-branch main`.
+   Le premier envoi du tableau de bord peut être un fichier quelconque : le workflow le remplacera.
+3. Jeton d'API : *Mon profil → Jetons d'API → Créer un jeton → Créer un jeton personnalisé*, une seule permission : **Account → Cloudflare Pages → Edit**,
+   ressources du compte limitées à ton compte. Copier le jeton (affiché une fois). Relever aussi l'**Account ID** (page d'accueil du compte, ou *Workers & Pages* dans la colonne de droite).
+4. GitHub : *Settings → Secrets and variables → Actions*.
+   - Secrets : `CLOUDFLARE_API_TOKEN` (le jeton), `CLOUDFLARE_ACCOUNT_ID`.
+   - Variables : `CLOUDFLARE_PAGES_PROJECT` = `repeat`, puis `APP_URL` = `https://repeat.pages.dev` (en dernier : c'est elle qui active le déménagement).
+5. Pousser sur `main` (ou *Actions → CI → Run workflow*). Le job *deploy-cloudflare* échoue avec `::error::` s'il manque un secret ou une variable ; le déploiement GitHub Pages
+   (page de déménagement) ne part qu'après la réussite de Cloudflare. Ouvrir `APP_URL`, vérifier la connexion par code et le scanner (caméra).
+6. Lancer *Actions → Supabase → Run workflow* : `ALLOWED_ORIGINS` de la fonction `off-product` prend alors l'origine de `APP_URL` (sans lui, le scanner est refusé par CORS).
+7. Tableau de bord Supabase : mettre à jour l'URL d'authentification (voir [supabase/README.md](supabase/README.md), « URL de l'app »).
+8. Prévenir les utilisateurs d'iPhone et iPad : l'icône de l'écran d'accueil ne suit pas ; ouvrir la nouvelle adresse dans Safari, *Partager > Sur l'écran d'accueil*, se reconnecter (les données sont sur le compte).
+   Les appareils qui ouvrent l'ancienne adresse reçoivent le service worker de fin de vie et sont redirigés.
+
+Retour en arrière : vider `APP_URL`, pousser sur `main` ; GitHub Pages resert l'app (les appareils redirigés doivent la rouvrir et la réinstaller).
+
+Limites : le service worker de fin de vie recharge les fenêtres ouvertes (testé avec Chromium sous Playwright : caches vidés, désinscription, redirection) ;
+Safari et iOS ne sont pas testés **(à vérifier)**. Les déploiements Cloudflare par `wrangler pages deploy` n'ont pas pu être exécutés ici **(à vérifier au premier push)**.
+Avec `BASE_PATH` autre que `/`, les chemins de `_headers` suivent `base`, mais Cloudflare sert `dist/` à la racine : garder `BASE_PATH=/` sur Cloudflare.

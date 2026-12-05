@@ -1,11 +1,14 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { VitePWA } from "vite-plugin-pwa";
 import {
   contentSecurityPolicy,
+  type CloudConfig,
   readCloudConfig,
 } from "./src/cloud/configParse";
+import { formatHeadersFile, securityHeaders } from "./src/cloud/headers";
 
 const pkg = JSON.parse(
   readFileSync(new URL("./package.json", import.meta.url), "utf8"),
@@ -29,6 +32,24 @@ function csp(policy: string): Plugin {
   };
 }
 
+/** `_headers` (Cloudflare Pages) : en-têtes HTTP de sécurité, générés depuis configParse.ts/headers.ts. Ignoré par GitHub Pages. */
+function headersFile(cloud: CloudConfig | null): Plugin {
+  let outDir = "dist";
+  return {
+    name: "repeat-headers",
+    apply: "build",
+    configResolved: (c) => {
+      outDir = join(c.root, c.build.outDir);
+    },
+    closeBundle: () => {
+      writeFileSync(
+        join(outDir, "_headers"),
+        formatHeadersFile(securityHeaders(cloud, base)),
+      );
+    },
+  };
+}
+
 export default defineConfig(({ command, mode }) => {
   const cloud = readCloudConfig(loadEnv(mode, process.cwd(), "VITE_"));
   // Compte obligatoire (SPEC v1.7 §1) : une app construite sans serveur serait inutilisable en production.
@@ -45,6 +66,7 @@ export default defineConfig(({ command, mode }) => {
     },
     plugins: [
       csp(contentSecurityPolicy(cloud)),
+      headersFile(cloud),
       svelte(),
       VitePWA({
         registerType: "prompt",
