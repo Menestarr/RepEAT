@@ -1,18 +1,19 @@
 <script lang="ts">
   import { repos } from '../../data';
   import { formatDateFr, todayLocal } from '../../domain/dates';
+  import { DEFAULT_TOLERANCE_KCAL } from '../../domain/progress';
   import { fmtBlocks, fmtInt, parseNumber } from '../../domain/format';
   import type { Phase } from '../../domain/types';
-  import { validateKcalTarget, validateProtTarget } from '../../domain/validation';
+  import { TOLERANCE_CHOICES, validateKcalTarget, validateProtTarget } from '../../domain/validation';
   import { activePhase } from '../../domain/versions';
-  import { href } from '../router.svelte';
+  import { href, replace, route } from '../router.svelte';
   import { data } from '../store.svelte';
   import { attempt } from '../toast.svelte';
   import { confirmAction } from '../confirm.svelte';
 
   let phases = $state<Phase[]>([]);
   let editingId = $state<string | null>(null);
-  let form = $state({ name: '', target: '', prot: '', start: todayLocal() });
+  let form = $state({ name: '', target: '', prot: '', tol: String(DEFAULT_TOLERANCE_KCAL), start: todayLocal() });
   let tried = $state(false);
 
   $effect(() => {
@@ -20,6 +21,16 @@
     void repos()
       .phases.list()
       .then((p) => (phases = p));
+  });
+
+  // ?modifier=<id> : ouvre le formulaire pré-rempli, puis retire le paramètre (le retour ne reboucle pas).
+  $effect(() => {
+    const id = route.query.get('modifier');
+    if (!id) return;
+    const p = phases.find((x) => x.id === id);
+    if (!p) return;
+    edit(p);
+    replace('/phases');
   });
 
   const active = $derived(activePhase(phases, todayLocal()));
@@ -37,13 +48,13 @@
 
   function edit(p: Phase) {
     editingId = p.id;
-    form = { name: p.name, target: String(p.kcal_target), prot: p.prot_target_g === undefined ? '' : String(p.prot_target_g), start: p.start_date };
+    form = { name: p.name, target: String(p.kcal_target), prot: p.prot_target_g === undefined ? '' : String(p.prot_target_g), tol: String(p.tolerance_kcal ?? DEFAULT_TOLERANCE_KCAL), start: p.start_date };
     tried = false;
   }
 
   function reset() {
     editingId = null;
-    form = { name: '', target: '', prot: '', start: todayLocal() };
+    form = { name: '', target: '', prot: '', tol: String(DEFAULT_TOLERANCE_KCAL), start: todayLocal() };
     tried = false;
   }
 
@@ -52,7 +63,7 @@
     tried = true;
     if (errors.length || target === null) return;
     // prot_target_g à undefined : retire la cible à la modification.
-    const payload = { name: form.name, kcal_target: target, start_date: form.start, prot_target_g: prot ?? undefined };
+    const payload = { name: form.name, kcal_target: target, start_date: form.start, prot_target_g: prot ?? undefined, tolerance_kcal: Number(form.tol) };
     const id = editingId;
     const ok = id
       ? await attempt(() => repos().phases.update(id, payload), 'Phase modifiée.')
@@ -73,7 +84,7 @@
   }
 </script>
 
-<a class="btn ghost" href={href('/reglages')}>‹ Réglages</a>
+<a class="btn ghost" href={href('/progres')}>‹ Progrès</a>
 <h1 style="margin-top: 0.5rem">Phases</h1>
 <p class="small muted">
   La phase active à une date est la plus récente commencée à cette date. Les journées en brouillon suivent la phase ; les
@@ -104,6 +115,13 @@
     <input id="pprot" inputmode="numeric" bind:value={form.prot} placeholder="Facultatif" aria-describedby="pprot-hint" />
     <p id="pprot-hint" class="small muted hint">Multiple de 5 g. Vide : pas de cible de protéines.</p>
   </div>
+  <div class="field">
+    <label for="ptol">Marge de réussite</label>
+    <select id="ptol" bind:value={form.tol} aria-describedby="ptol-hint">
+      {#each TOLERANCE_CHOICES as t (t)}<option value={String(t)}>± {t} kcal</option>{/each}
+    </select>
+    <p id="ptol-hint" class="small muted hint">Une journée validée est réussie si elle tombe à ± cette marge de la cible.</p>
+  </div>
   {#if tried && errors.length}
     <ul class="errors">
       {#each errors as e (e)}<li>{e}</li>{/each}
@@ -127,6 +145,7 @@
           <div class="small muted num">
             {fmtInt(p.kcal_target)} kcal
             {#if p.prot_target_g !== undefined}· {fmtInt(p.prot_target_g)} g de protéines{/if}
+            · ± {fmtInt(p.tolerance_kcal ?? DEFAULT_TOLERANCE_KCAL)} kcal
             · depuis le {formatDateFr(p.start_date)}
           </div>
         </div>

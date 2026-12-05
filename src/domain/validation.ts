@@ -29,6 +29,15 @@ export function validateProtTarget(n: number): string | null {
   return null;
 }
 
+/** Marge de réussite d'une phase (SPEC v1.9 §3) : kcal, multiple de 50, de 0 à 300. */
+export const TOLERANCE_CHOICES = [0, 50, 100, 150, 200, 300];
+
+export function validateTolerance(n: number): string | null {
+  if (!Number.isFinite(n) || n < 0 || n > 300) return 'La marge de réussite doit être comprise entre 0 et 300 kcal.';
+  if (!isMultipleOf(n, 50)) return 'La marge de réussite doit être un multiple de 50 kcal.';
+  return null;
+}
+
 export function validateQuantity(n: number): string | null {
   if (!Number.isFinite(n) || n <= 0) return 'La quantité doit être strictement positive.';
   return null;

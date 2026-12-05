@@ -1,5 +1,6 @@
 import { CIQUAL_VERSION, flagsToKeys, type CiqualFood } from '../ciqual/format';
-import { nowIso } from '../domain/dates';
+import { nowIso, todayLocal } from '../domain/dates';
+import { canValidate } from '../domain/progress';
 import { validateMacroTarget } from '../domain/macroTarget';
 import type { GenericFood } from '../generic/foods';
 import type { OffProduct } from '../../supabase/functions/off-product/normalize';
@@ -18,7 +19,7 @@ import {
 } from '../domain/types';
 import { indicativeFields, unitDefaultsFor } from '../domain/unitDefaults';
 import { DEFAULT_UNIT_STEP, hasUnitWeight } from '../domain/units';
-import { defaultDensity, validateBlocks, validateFood, validateKcalTarget, validateLines, validateProtTarget } from '../domain/validation';
+import { defaultDensity, validateBlocks, validateFood, validateKcalTarget, validateLines, validateProtTarget, validateTolerance } from '../domain/validation';
 import { byRecentUse } from '../domain/templates';
 import { currentVersion, sameLines, sortVersions } from '../domain/versions';
 import type { RepeatDB } from './db';
@@ -455,10 +456,12 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
       async create(p) {
         fail(validateKcalTarget(p.kcal_target));
         if (p.prot_target_g !== undefined) fail(validateProtTarget(p.prot_target_g));
+        if (p.tolerance_kcal !== undefined) fail(validateTolerance(p.tolerance_kcal));
         if (!p.name.trim()) throw new DataError('Le nom de la phase est requis.');
         const now = nowIso();
         const phase: Phase = { id: newId(), name: p.name.trim(), kcal_target: p.kcal_target, start_date: p.start_date, created_at: now, updated_at: now };
         if (p.prot_target_g !== undefined) phase.prot_target_g = p.prot_target_g;
+        if (p.tolerance_kcal !== undefined) phase.tolerance_kcal = p.tolerance_kcal;
         return write('phase', ['phases'], async () => {
           await db.phases.add(phase);
           return phase;
@@ -467,11 +470,13 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
       async update(id, patch) {
         if (patch.kcal_target !== undefined) fail(validateKcalTarget(patch.kcal_target));
         if (patch.prot_target_g !== undefined) fail(validateProtTarget(patch.prot_target_g));
+        if (patch.tolerance_kcal !== undefined) fail(validateTolerance(patch.tolerance_kcal));
         return write('phase', ['phases'], async () => {
           const cur = await mustGet(db.phases.get(id), 'Phase');
           const next: Phase = { ...cur, ...patch, updated_at: nowIso() };
           // Cible effacée : clé retirée, même JSON qu'une phase qui n'en a jamais eu.
           if (next.prot_target_g === undefined) delete next.prot_target_g;
+          if (next.tolerance_kcal === undefined) delete next.tolerance_kcal;
           await db.phases.put(next);
           return next;
         });
@@ -510,6 +515,11 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
         const clean = patch.entries ? { ...patch, entries: patch.entries.map(plainDayEntry) } : patch;
         return write('journée', ['days'], async () => {
           const cur = await mustGet(db.days.get(id), 'Journée');
+          // Une journée future est une prévision : elle ne se valide pas (SPEC v1.9 §1). Les journées futures déjà
+          // validées (anciennes versions, synchronisation) restent modifiables telles quelles.
+          if (clean.status === 'validated' && cur.status !== 'validated' && !canValidate(cur.date, todayLocal())) {
+            throw new DataError('Une journée future ne peut pas être validée : valide-la le jour venu.');
+          }
           const next = { ...cur, ...clean, updated_at: nowIso() };
           await db.days.put(next);
           return next;
