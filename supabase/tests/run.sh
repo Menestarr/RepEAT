@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Tests SQL (supabase/tests/*.test.sql) sur un Postgres local, une base neuve par fichier :
 # bootstrap.sql (simulation de Supabase), migrations, puis le test.
+# Un test qui commence par « -- migrations avant : <préfixe> » ne reçoit que les migrations antérieures
+# (test de mise à jour : il applique lui-même les suivantes avec \ir).
 #
 # Serveur : PG_TEST_URL (URL d'un superutilisateur, ex. conteneur de CI), sinon un cluster jetable
 # créé avec initdb (PATH ou /usr/lib/postgresql/*/bin). Sans Postgres : tests ignorés, sauf si
@@ -65,7 +67,11 @@ for test in "$here"/*.test.sql; do
   db="repeat_test_${name//[^a-z0-9]/_}"
   q "$url" -c "drop database if exists $db" -c "create database $db" >/dev/null
   args=(-v "conn=$(with_db "$db")" -f "$here/bootstrap.sql")
-  for m in "$root"/migrations/*.sql; do args+=(-f "$m"); done
+  before="$(sed -n '1s/^-- migrations avant : //p' "$test")"
+  for m in "$root"/migrations/*.sql; do
+    [[ -n "$before" && ! "$(basename "$m")" < "$before" ]] && continue
+    args+=(-f "$m")
+  done
   args+=(-f "$test")
   if out="$(q "$(with_db "$db")" "${args[@]}" 2>&1 >/dev/null)"; then
     echo "ok    $name"

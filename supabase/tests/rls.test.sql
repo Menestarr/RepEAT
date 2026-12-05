@@ -7,8 +7,8 @@ select tests.check(
     tests.entity('foods', '10000000-0000-4000-8000-000000000001', '2026-01-02T00:00:00.000Z', '{"name": "Riz"}'))) = 1,
   'alice écrit sa ligne');
 select tests.check((select count(*) from public.entities) = 1, 'alice lit sa ligne');
-select tests.check((select user_id from public.entities) = (select id from tests.ids where name = 'alice'),
-  'user_id forcé à l''appelant');
+select tests.check((select owner_id from public.entities) = (select id from tests.ids where name = 'alice'),
+  'owner_id forcé à l''appelant');
 reset role;
 
 select tests.act_as('bob');
@@ -20,24 +20,24 @@ select public.push_entities(jsonb_build_array(
 select tests.check((select count(*) from public.entities) = 1, 'bob ne voit que sa ligne');
 
 select tests.expect_error($$
-  insert into public.entities (user_id, kind, id, data)
+  insert into public.entities (owner_id, kind, id, data)
   select id, 'foods', '10000000-0000-4000-8000-000000000002',
     '{"id": "10000000-0000-4000-8000-000000000002", "updated_at": "2026-01-01T00:00:00Z"}'
   from tests.ids where name = 'alice'
-$$, '42501');
+$$, 'RPE03'); -- refusé par le déclencheur, avant RLS
 
 do $$
 declare n integer;
 begin
   update public.entities set data = data || '{"name": "X"}'
-  where user_id = (select id from tests.ids where name = 'alice');
+  where owner_id = (select id from tests.ids where name = 'alice');
   get diagnostics n = row_count;
   perform tests.check(n = 0, 'bob ne modifie pas les lignes d''alice');
 end
 $$;
 
 select tests.expect_error($$
-  update public.entities set user_id = (select id from tests.ids where name = 'alice')
+  update public.entities set owner_id = (select id from tests.ids where name = 'alice')
 $$, '42501');
 select tests.expect_error('delete from public.entities', '42501');
 select tests.expect_error('select * from auth.users', '42501');
@@ -47,7 +47,7 @@ select tests.expect_error($$insert into public.api_usage (user_id) select id fro
 reset role;
 
 select tests.check(
-  (select data ->> 'name' from public.entities where user_id = (select id from tests.ids where name = 'alice')) = 'Riz',
+  (select data ->> 'name' from public.entities where owner_id = (select id from tests.ids where name = 'alice')) = 'Riz',
   'la ligne d''alice est intacte');
 
 select tests.act_as(null);
