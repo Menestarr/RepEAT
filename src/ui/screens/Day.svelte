@@ -423,7 +423,7 @@
 <header class="datebar">
   <button class="round ghost" aria-label="Jour précédent" onclick={() => goDate(addDays(date, -1))}>‹</button>
   <div class="grow center heading">
-    <p class="eyebrow">{heading.eyebrow}</p>
+    <p class="eyebrow" class:placeholder={!heading.relative} aria-hidden={!heading.relative}>{heading.relative ?? '·'}</p>
     <h1>{heading.title}</h1>
     <!-- Emplacement réservé même aujourd'hui : les flèches ne sautent pas d'un jour à l'autre. -->
     <button
@@ -709,6 +709,7 @@
     min-height: 32px;
     color: var(--accent);
   }
+  .eyebrow.placeholder,
   .today.placeholder {
     visibility: hidden;
   }

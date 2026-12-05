@@ -5,17 +5,15 @@ describe('dayHeadingFr', () => {
   const today = '2026-12-05';
 
   it('aujourd’hui, hier, demain', () => {
-    expect(dayHeadingFr(today, today)).toEqual({ eyebrow: "Aujourd'hui · samedi", title: '5 décembre' });
-    expect(dayHeadingFr('2026-12-04', today)).toEqual({ eyebrow: 'Hier · vendredi', title: '4 décembre' });
-    expect(dayHeadingFr('2026-12-06', today)).toEqual({ eyebrow: 'Demain · dimanche', title: '6 décembre' });
+    expect(dayHeadingFr(today, today)).toEqual({ relative: "Aujourd'hui", title: '5 déc. 2026' });
+    expect(dayHeadingFr('2026-12-04', today)).toEqual({ relative: 'Hier', title: '4 déc. 2026' });
+    expect(dayHeadingFr('2026-12-06', today)).toEqual({ relative: 'Demain', title: '6 déc. 2026' });
+    expect(dayHeadingFr('2025-12-31', '2026-01-01')).toEqual({ relative: 'Hier', title: '31 déc. 2025' });
   });
 
-  it('autre jour de l’année courante : jour de la semaine seul', () => {
-    expect(dayHeadingFr('2026-09-30', today)).toEqual({ eyebrow: 'mercredi', title: '30 septembre' });
-  });
-
-  it('autre année : année dans le surtitre, y compris pour hier/demain', () => {
-    expect(dayHeadingFr('2025-12-31', '2026-01-01')).toEqual({ eyebrow: 'Hier · mercredi · 2025', title: '31 décembre' });
-    expect(dayHeadingFr('2025-03-01', today)).toEqual({ eyebrow: 'samedi · 2025', title: '1er mars' });
+  it('autre jour : pas de relatif, abréviation CLDR, « 1er »', () => {
+    expect(dayHeadingFr('2025-09-30', today)).toEqual({ relative: null, title: '30 sept. 2025' });
+    expect(dayHeadingFr('2025-03-01', today)).toEqual({ relative: null, title: '1er mars 2025' });
+    expect(dayHeadingFr('2026-07-14', today)).toEqual({ relative: null, title: '14 juil. 2026' });
   });
 });
