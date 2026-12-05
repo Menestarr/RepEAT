@@ -7,7 +7,8 @@ Contenu du dossier :
 ```
 migrations/                 schéma : entities, push_entities, delete_account, off_products, api_usage (1) ;
                             foyers, invitations, profils, entités par propriétaire (2) ;
-                            base commune des produits : products, scans, propositions, recherche (3)
+                            base commune des produits : products, scans, propositions, recherche (3) ;
+                            durcissement : quotas, texte sûr, droits par défaut, consentement (4)
 functions/off-product/      Edge Function du code-barres (proxy Open Food Facts)
 tests/                      tests SQL (npm run test:db), sur un Postgres local
 ```
@@ -98,6 +99,32 @@ Vérifications après coup (*Table Editor*) : `entities`, `off_products` et `api
 - L'app v1.5 encore installée continue de fonctionner (envoi sans propriétaire, lecture par curseur global).
 
 Codes d'erreur propres à l'app (SQLSTATE `RPE01` à `RPE11`) : en tête de la migration.
+
+### Migration 4 : durcissement (v1.8)
+
+`migrations/20261208000000_hardening.sql`, appliquée comme les précédentes. Rien à configurer. Codes d'erreur
+`RPE01` à `RPE14` : en tête de la migration.
+
+- **Quotas par propriétaire** (compte ou foyer) sur `entities` : 20 000 lignes ou 20 Mio de données au plus, au-delà
+  l'écriture est refusée (`RPE14`, « Espace du compte plein »). Les compteurs sont dans `owner_usage` (RLS sans politique,
+  lisible par `service_role` seulement), initialisés depuis les lignes existantes et tenus par un déclencheur après
+  écriture (`entities_usage`, `security definer`, non appelable par l'API : un client ne peut pas fausser son compteur).
+  Les suppressions (compte, foyer, catalogue déplacé) les décrémentent. Pour relever ou lever une limite : modifier les
+  constantes en tête de `entities_usage` dans une nouvelle migration. Consulter l'usage : `select * from public.owner_usage
+  order by byte_count desc` (*SQL Editor*).
+- **Texte sans caractères trompeurs** : les caractères de contrôle et les caractères Unicode invisibles ou de direction
+  (U+200B à U+200F, U+202A à U+202E, U+2060 à U+2064, U+2066 à U+2069, U+FEFF) sont refusés dans les noms de produits
+  proposés (`RPE13`), de foyers et de profils (`RPE11`), et retirés des produits venus d'Open Food Facts. Les lignes
+  existantes sont nettoyées par la migration, puis des contraintes de table (`products`, `product_proposals`, `households`,
+  `profiles`) empêchent leur retour, y compris pour une écriture directe depuis le tableau de bord.
+- **Droits par défaut** : `alter default privileges` retire à `anon` et `authenticated` les droits que Supabase accorde
+  d'office aux objets créés ensuite dans `public` (tables, séquences, fonctions). Les migrations accordent toujours
+  explicitement. Le droit d'exécution de `PUBLIC` sur les fonctions est un réglage global de Postgres, non modifié :
+  chaque migration continue de révoquer explicitement. `api_usage_id_seq` est fermée à `anon` et `authenticated`.
+- **Consentement aux données de santé** (RGPD art. 9, 2, a) : table `privacy_consents` (RLS, aucun droit direct), fonctions
+  `accept_privacy(version)` (format `AAAA-MM-JJ`, date valide, enregistre ou remplace) et `my_privacy_consent()` (version
+  acceptée par l'appelant, ou `null`), exécutables par `authenticated` seulement. Supprimée avec le compte (cascade).
+- `pg_graphql` et les extensions gérées par Supabase ne sont pas touchées.
 
 ## 3. Authentification par code à usage unique
 
@@ -210,6 +237,11 @@ En local : un fichier `.env.local` (ignoré par git) avec les deux mêmes variab
 ```sh
 npm run test:db
 ```
+
+`security_lint.test.sql` vérifie des invariants sur tout le schéma `public` (RLS partout, rien pour `anon`, `search_path` des
+fonctions `security definer`, listes blanches des fonctions et des droits de `authenticated`) : un nouvel objet exposé à
+l'API doit y être ajouté en connaissance de cause. `upgrade_hardening.test.sql` applique la migration 4 sur des données
+existantes (compteurs, nettoyage du texte).
 
 Chaque fichier `tests/*.test.sql` tourne dans une base neuve : `tests/bootstrap.sql` (rôles `anon`, `authenticated`,
 `service_role`, schéma `auth` minimal qui imite Supabase, `pgcrypto` dans le schéma `extensions`), les migrations,

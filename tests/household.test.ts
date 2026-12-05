@@ -4,7 +4,7 @@ import { ownerOf, syncOnce } from '../src/cloud/engine';
 import { householdMessage, INVALID_INVITE_MESSAGE } from '../src/cloud/householdErrors';
 import { formatInviteCode, inviteShareText, isCompleteInviteCode, normalizeInviteCode } from '../src/cloud/inviteCode';
 import { SyncError } from '../src/cloud/remote';
-import { parseHousehold } from '../src/cloud/supabaseRemote';
+import { parseHousehold, toSyncError } from '../src/cloud/supabaseRemote';
 import { RepeatDB } from '../src/data/db';
 import { createDexieRepos } from '../src/data/dexieRepos';
 import type { Repos } from '../src/data/repos';
@@ -315,6 +315,14 @@ describe('codes et messages', () => {
     expect(householdMessage({ error: { message: 'x' }, status: 0 })).toMatch(/injoignable/);
     expect(householdMessage({ error: { code: 'XX000', message: 'boom' }, status: 400 })).toBe('Refus du serveur : boom');
     expect(INVALID_INVITE_MESSAGE).toMatch(/expiré/);
+    expect(householdMessage({ error: { code: 'RPE14', message: 'x' }, status: 400 })).toMatch(/Espace du compte plein/);
+  });
+
+  it('espace du compte plein (RPE14) : refus du serveur, non réessayé', () => {
+    const err = toSyncError({ error: { code: 'RPE14', message: 'x' }, status: 400 });
+    expect(err).toBeInstanceOf(SyncError);
+    expect(err?.kind).toBe('server');
+    expect(err?.message).toMatch(/Espace du compte plein/);
   });
 
   it('réponse my_household inattendue : erreur, jamais un foyer deviné', () => {
