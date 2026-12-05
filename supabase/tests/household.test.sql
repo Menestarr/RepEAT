@@ -154,8 +154,9 @@ select tests.check(
 select tests.check(
   (select array_agg(proname::text order by proname) from pg_proc
    where pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', oid, 'execute'))
-  = array['create_household', 'create_invite', 'delete_account', 'fold_text', 'household_members', 'join_household',
-          'leave_household', 'my_household', 'my_household_id', 'note_product', 'propose_product', 'push_entities',
+  = array['accept_privacy', 'create_household', 'create_invite', 'delete_account', 'fold_text', 'has_unsafe_chars',
+          'household_members', 'join_household', 'leave_household', 'my_household', 'my_household_id',
+          'my_privacy_consent', 'note_product', 'propose_product', 'push_entities',
           'remove_member', 'rename_household', 'search_products'],
   'authenticated : seulement les fonctions de l''API');
 select tests.check(

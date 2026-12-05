@@ -1,6 +1,6 @@
 /**
  * Messages des refus du serveur pour le foyer et le profil, par SQLSTATE
- * (codes définis dans supabase/migrations/20261206000000_households.sql).
+ * (codes définis dans supabase/migrations/20261206000000_households.sql ; RPE14, espace plein, dans 20261208000000_hardening.sql).
  */
 const MESSAGES: Record<string, string> = {
   RPE02: 'Vous faites déjà partie d’un foyer. Quittez-le avant d’en rejoindre ou d’en créer un autre.',
@@ -11,6 +11,7 @@ const MESSAGES: Record<string, string> = {
   RPE08: 'Trop d’invitations en cours (5 au plus). Attendez qu’elles soient utilisées ou expirent (24 h).',
   RPE10: 'Ce membre ne peut pas être retiré.',
   RPE11: 'Nom invalide : de 1 à 40 caractères.',
+  RPE14: 'Espace du compte plein : supprimez des données ou contactez l’administrateur.',
   // Contrainte de la table profiles (écriture directe).
   '23514': 'Nom invalide : de 1 à 40 caractères.',
 };

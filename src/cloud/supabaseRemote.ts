@@ -2,13 +2,17 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { PulledRow } from '../data';
 import { CLOCK_AHEAD_MESSAGE, SyncError, type Household, type RemoteStore } from './remote';
 
+const QUOTA_MESSAGE = 'Espace du compte plein : supprimez des données ou contactez l’administrateur.';
+
 type PostgrestFailure = { error: { code?: string; message: string } | null; status: number };
 
 /** Statut 0 : échec réseau (postgrest-js ne lève pas, il renvoie status 0). */
-function toSyncError({ error, status }: PostgrestFailure): SyncError | null {
+export function toSyncError({ error, status }: PostgrestFailure): SyncError | null {
   if (!error) return null;
   if (error.code === 'RPE01') return new SyncError('clock', CLOCK_AHEAD_MESSAGE);
   if (error.code === 'RPE03') return new SyncError('household', 'Vous ne faites plus partie de ce foyer.');
+  // Pas de nouvel essai automatique : seul libérer de la place ou l'administrateur y change quelque chose.
+  if (error.code === 'RPE14') return new SyncError('server', QUOTA_MESSAGE);
   if (status === 0 || status === 429 || status >= 500) return new SyncError('network', 'Serveur injoignable.');
   if (status === 401 || error.code === 'PGRST301' || error.code === 'PGRST303') {
     return new SyncError('auth', 'Session expirée, reconnectez-vous.');
