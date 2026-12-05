@@ -53,3 +53,21 @@ export function formatAgoFr(fromIso: string, to: Date = new Date()): string {
   if (h < 24) return `il y a ${h} h`;
   return `il y a ${Math.floor(h / 24)} j`;
 }
+
+const RELATIVE_FR: Record<number, string> = { [-1]: 'Hier', 0: "Aujourd'hui", 1: 'Demain' };
+
+/**
+ * En-tête de jour sur une ligne : `title` = « 6 décembre », `eyebrow` = jour de la semaine,
+ * préfixé du relatif (« Hier · samedi ») et suffixé de l'année hors année courante.
+ */
+export function dayHeadingFr(date: string, today: string): { eyebrow: string; title: string } {
+  const d = new Date(`${date}T12:00:00Z`);
+  const title = d
+    .toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+    .replace(/^1 /, '1er ');
+  const weekday = d.toLocaleDateString('fr-FR', { weekday: 'long', timeZone: 'UTC' });
+  const offset = Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+  const parts = [RELATIVE_FR[offset], weekday];
+  if (date.slice(0, 4) !== today.slice(0, 4)) parts.push(date.slice(0, 4));
+  return { eyebrow: parts.filter(Boolean).join(' · '), title };
+}
