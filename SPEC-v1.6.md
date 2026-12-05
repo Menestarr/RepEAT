@@ -39,19 +39,24 @@ profiles(user_id pk → auth.users on delete cascade, display_name text 1..40)
 
 ### 2.3 Fonctions
 
-- `create_household(name)` : refus si déjà membre d'un foyer. Crée le foyer, l'appelant en `owner`.
+- `create_household(name)` : refus si déjà membre d'un foyer. Crée le foyer, l'appelant en `owner`. Son catalogue personnel serveur passe dans le foyer (même transfert que `join_household`).
 - `create_invite()` : membre requis. Code de 10 caractères (alphabet Crockford base 32, sans I L O U, ~50 bits) tiré de `gen_random_bytes`, valable 24 h, usage unique. Seul `sha256(code)` est stocké. Renvoie le code en clair une fois. 5 invitations actives au plus par foyer.
 - `join_household(code)` :
   - limite : 10 tentatives par heure et par utilisateur (`join_attempts`), échecs compris ;
   - refus si déjà membre, code inconnu, expiré, déjà utilisé, ou foyer complet (8) ;
   - ajoute le membre, marque l'invitation utilisée ;
-  - **supprime les lignes de catalogue personnelles de l'appelant** (`owner_id = uid`, kinds du catalogue) : elles vont être renvoyées dans le foyer par ses appareils (§3.2), et des copies personnelles périmées resteraient sinon visibles par un ancien client.
-- `leave_household()` : retire l'appelant. Propriétaire qui part : le membre le plus ancien devient propriétaire. Dernier membre : le foyer et son catalogue serveur sont supprimés.
+  - **transfère les lignes de catalogue personnelles de l'appelant dans le foyer** (dernière écriture gagnante, versions en insertion seule), puis les supprime de son espace personnel : des copies personnelles périmées resteraient sinon visibles par un ancien client. Une simple suppression perdrait les entités dont aucun appareil n'a de copie (appareil neuf qui rejoint avant sa première récupération, seul appareil effacé) ; ses appareils les renvoient quand même au foyer (§3.2), sans effet si elles y sont déjà.
+  - code refusé (inconnu, expiré, déjà utilisé) : la fonction renvoie `false` au lieu de lever une erreur, sinon la tentative serait annulée avec la transaction et ne compterait pas dans la limite. Les autres refus sont des erreurs (§2.4).
+- `leave_household()` : retire l'appelant. Propriétaire qui part : le membre le plus ancien devient propriétaire. Dernier membre : le foyer est supprimé et son catalogue serveur passe dans l'espace personnel du partant (rien ne dépend alors de la copie de l'appareil).
 - `remove_member(user_id)` : propriétaire seulement, pas soi-même.
 - `rename_household(name)` : propriétaire seulement.
 - `my_household()` : `{ id, name, role }` ou rien. Appelé à chaque synchronisation.
 - `household_members()` : membres de son foyer : `user_id`, nom affiché (ou null), rôle, date d'arrivée.
-- `delete_account()` (remplacée) : quitte le foyer (mêmes règles que `leave_household`), supprime ses entités personnelles, puis l'utilisateur.
+- `delete_account()` (remplacée) : quitte le foyer (mêmes règles que `leave_household`, sauf le dernier membre : catalogue du foyer supprimé), supprime ses entités personnelles, puis l'utilisateur. Plus de clé étrangère sur `entities` : un déclencheur sur `auth.users` fait le même nettoyage pour une suppression depuis le tableau de bord.
+
+### 2.4 Codes d'erreur
+
+SQLSTATE propres à l'app, traduits en français par le client : `RPE01` horloge en avance, `RPE02` déjà membre d'un foyer, `RPE03` pas membre de ce foyer (aussi : envoi vers un foyer quitté, le client relit alors le foyer et réessaie), `RPE04` réservé au propriétaire, `RPE06` foyer complet, `RPE07` trop de tentatives, `RPE08` trop d'invitations en cours, `RPE09` type personnel dans un foyer, `RPE10` membre impossible à retirer, `RPE11` nom invalide.
 
 ## 3. Client
 
@@ -70,6 +75,7 @@ Avant l'envoi, `household()` est comparé à `syncState.household_id` :
 - **Sortie** (F → null, départ ou retrait) : le catalogue local, y compris ce que les autres membres ont créé, reste sur l'appareil et devient le catalogue personnel : tout entre dans la file, vers l'utilisateur. Curseur de F oublié.
 - **Changement** (F → G) : sortie puis entrée.
 - Réponse en erreur : pas de synchronisation (on ne devine pas le propriétaire).
+- Pendant l'appartenance à un foyer, le catalogue reçu du propriétaire « utilisateur » est ignoré (copies périmées écrites par une app v1.5) ; son curseur avance quand même.
 
 ### 3.3 Interface (Réglages → Compte)
 

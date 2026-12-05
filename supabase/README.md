@@ -1,11 +1,12 @@
 # Mise en service du compte en ligne (Supabase)
 
-Guide de [SPEC-v1.5.md](../SPEC-v1.5.md) §7. Sans ces étapes, l'app se construit et fonctionne sans compte, comme en v1.4.
+Guide de [SPEC-v1.5.md](../SPEC-v1.5.md) §7, complété par [SPEC-v1.6.md](../SPEC-v1.6.md) (foyer). Sans ces étapes, l'app se construit et fonctionne sans compte, comme en v1.4.
 
 Contenu du dossier :
 
 ```
-migrations/                 schéma : table entities, push_entities, delete_account, off_products, api_usage
+migrations/                 schéma : entities, push_entities, delete_account, off_products, api_usage (1) ;
+                            foyers, invitations, profils, entités par propriétaire (2)
 functions/off-product/      Edge Function du code-barres (proxy Open Food Facts)
 tests/                      tests SQL (npm run test:db), sur un Postgres local
 ```
@@ -73,6 +74,29 @@ Une migration ne s'applique qu'une fois.
 
 Vérifications après coup (*Table Editor*) : `entities`, `off_products` et `api_usage` affichent « RLS enabled » ;
 *Database → Functions* liste `push_entities`, `delete_account`, `entities_before_write`.
+
+### Migration 2 : foyer (v1.6)
+
+`migrations/20261206000000_households.sql`, appliquée par le workflow *Supabase* (ou `db push`) comme la première,
+**avant** de déployer l'app v1.6. Rien d'autre à configurer : pas de secret, pas de réglage du tableau de bord.
+
+- `entities` est migrée en place, sans recopie : `user_id` devient `owner_id` (l'utilisateur, ou un foyer pour le
+  catalogue partagé), la clé étrangère vers `auth.users` disparaît, la clé primaire et l'index suivent le renommage
+  (`(owner_id, kind, id)`, `entities_owner_seq`). Colonne `updated_by` ajoutée (remplie avec le propriétaire pour les
+  lignes existantes, sans changer leur `seq` : aucun appareil ne retélécharge tout). Déclencheur, politiques RLS,
+  `push_entities` et `delete_account` remplacés.
+- Nouvelles tables (RLS, aucune écriture directe sauf `profiles`) : `households`, `household_members`,
+  `household_invites` (codes hachés), `join_attempts`, `profiles`. Nouvelles fonctions : `create_household`,
+  `create_invite`, `join_household`, `leave_household`, `remove_member`, `rename_household`, `my_household`,
+  `household_members`, `my_household_id` (lue par RLS).
+- Déclencheur `repeat_on_user_deleted` sur `auth.users` : un compte supprimé depuis le tableau de bord quitte son foyer
+  et perd ses données, comme avec la cascade de la migration 1. Si le projet refuse ce déclencheur, la migration passe
+  quand même avec un avertissement (`delete_account` fait le ménage de lui-même) ; supprimer alors les comptes depuis l'app.
+- Utilise `pgcrypto` (`extensions.gen_random_bytes`, `extensions.digest`), installée d'office par Supabase dans le
+  schéma `extensions` ; la migration l'installe là si elle manque.
+- L'app v1.5 encore installée continue de fonctionner (envoi sans propriétaire, lecture par curseur global).
+
+Codes d'erreur propres à l'app (SQLSTATE `RPE01` à `RPE11`) : en tête de la migration.
 
 ## 3. Authentification par code à usage unique
 
@@ -166,9 +190,10 @@ En local : un fichier `.env.local` (ignoré par git) avec les deux mêmes variab
 
 ## 7. Exploitation
 
-- **Suppression d'un compte** : en libre-service dans l'app (Réglages → Compte → Supprimer mon compte), qui efface
-  l'utilisateur et, en cascade, ses entités et son usage de l'API. Depuis le tableau de bord : *Authentication → Users*
-  → *Delete user*, même cascade.
+- **Suppression d'un compte** : en libre-service dans l'app (Réglages → Compte → Supprimer mon compte), qui fait
+  quitter le foyer (le catalogue partagé reste aux autres membres ; dernier membre : foyer supprimé), puis efface ses
+  entités, son profil, son usage de l'API et l'utilisateur. Depuis le tableau de bord : *Authentication → Users*
+  → *Delete user*, même nettoyage (déclencheur sur `auth.users`).
 - **Projet suspendu** (offre gratuite) : *Restore project* dans le tableau de bord ; l'app continue hors ligne entre-temps
   et rattrape la synchronisation ensuite.
 - **Journaux** : la fonction ne journalise ni e-mail ni jeton, seulement le code-barres et le statut.
@@ -180,10 +205,13 @@ npm run test:db
 ```
 
 Chaque fichier `tests/*.test.sql` tourne dans une base neuve : `tests/bootstrap.sql` (rôles `anon`, `authenticated`,
-`service_role`, schéma `auth` minimal qui imite Supabase), les migrations, puis le test. Serveur : `PG_TEST_URL`
+`service_role`, schéma `auth` minimal qui imite Supabase, `pgcrypto` dans le schéma `extensions`), les migrations,
+puis le test. `upgrade.test.sql` (première ligne `-- migrations avant : …`) ne reçoit que la migration 1, écrit des
+données comme l'app v1.5, puis applique lui-même la migration 2 : elle vérifie que les lignes de production survivent. Serveur : `PG_TEST_URL`
 (URL d'un superutilisateur), sinon un cluster jetable créé avec `initdb` (Postgres 16 installé localement).
 Sans Postgres, les tests sont ignorés avec un message ; la CI (`PG_TEST_REQUIRED=1`, conteneur `postgres:16`) les rend obligatoires.
 
 Ce que les tests ne couvrent pas : le vrai `auth` de Supabase (GoTrue), PostgREST et ses codes HTTP, les droits
 par défaut d'un projet réel. À contrôler à la main après la première mise en service : connexion par code,
-synchronisation entre deux appareils, suppression du compte.
+synchronisation entre deux appareils, suppression du compte ; foyer : création, invitation et arrivée d'un second
+compte, catalogue partagé entre les deux, départ.
