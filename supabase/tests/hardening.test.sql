@@ -165,6 +165,16 @@ select tests.check(public.has_unsafe_chars(E'a\u0085b'), 'contrôle C1');
 select tests.check(public.has_unsafe_chars(E'a\x01b'), 'contrôle C0');
 select tests.check(public.has_unsafe_chars(E'a\nb'), 'saut de ligne');
 select tests.check(not public.has_unsafe_chars(E'a‐bé'), 'U+2010 et accents acceptés');
+-- Chaque caractère et borne de plage de SPEC-v1.8 §1.
+select tests.check(public.has_unsafe_chars('a' || chr(c) || 'b'), 'refusé : U+' || to_hex(c))
+  from unnest(array[x'200b', x'200e', x'200f', x'202a', x'202c', x'202e', x'2060', x'2062', x'2064',
+                    x'2066', x'2069', x'feff', x'7f', x'9f']::int[]) c;
+-- Voisins hors liste : espaces insécables (typographie française), espaces fines, ZWNJ et ZWJ.
+select tests.check(not public.has_unsafe_chars('a' || chr(c) || 'b'), 'accepté : U+' || to_hex(c))
+  from unnest(array[x'a0', x'200a', x'200c', x'200d', x'202f', x'205f']::int[]) c;
+select tests.check(public.strip_unsafe_chars('a' || string_agg(chr(c), '') || 'b') = 'ab', 'nettoyage de toute la liste')
+  from unnest(array[x'200b', x'200e', x'200f', x'202a', x'202b', x'202c', x'202d', x'202e', x'2060', x'2061',
+                    x'2062', x'2063', x'2064', x'2066', x'2067', x'2068', x'2069', x'feff']::int[]) c;
 select tests.check(public.has_unsafe_chars(null) is null, 'null reste null');
 select tests.check(public.strip_unsafe_chars(E' \u200bPâ\u202ete\n\tà tartiner\ufeff ') = 'Pâte à tartiner', 'nettoyage');
 
