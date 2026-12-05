@@ -15,7 +15,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:db": "bash supabase/tests/run.sh",
-    "build:ciqual": "tsx scripts/build-ciqual.ts"
+    "build:ciqual": "tsx scripts/build-ciqual.ts",
+    "build:moved": "tsx scripts/build-moved.ts"
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "^5.3.0",

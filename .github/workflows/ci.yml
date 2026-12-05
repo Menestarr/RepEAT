@@ -9,16 +9,27 @@ on:
 permissions:
   contents: read
 
+# Hébergement : GitHub Pages par défaut (base /RepEAT/). Quand la variable de dépôt APP_URL est renseignée
+# (ex. https://repeat.pages.dev), l'app est déployée sur Cloudflare Pages (base /) et GitHub Pages
+# ne sert plus qu'une page « RepEAT a déménagé » avec un service worker de fin de vie (README.md, « Déploiement »).
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP_URL: ${{ vars.APP_URL }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      # --ignore-scripts : aucun script d'installation de dépendance ne tourne (vérifié : check, lint, test et build passent sans).
+      - run: npm ci --ignore-scripts
+      # Bloquant : vulnérabilité haute ou critique dans les dépendances de production.
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run check
       - run: npm run lint
       - run: npm test
@@ -28,14 +39,27 @@ jobs:
           # Absentes : app sans compte en ligne, comme en v1.4.
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          BASE_PATH: ${{ vars.APP_URL != '' && '/' || '/RepEAT/' }}
+      # APP_URL renseignée : page de déménagement pour GitHub Pages (valide APP_URL : https seulement).
+      - run: npm run build:moved
+        if: env.APP_URL != ''
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
+          path: ${{ vars.APP_URL != '' && 'dist-moved' || 'dist' }}
+      # L'app elle-même, pour Cloudflare Pages.
+      - uses: actions/upload-artifact@v4
+        if: env.APP_URL != '' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: app-dist
           path: dist
+          retention-days: 1
+          if-no-files-found: error
 
   # Tests SQL de supabase/ (RLS, envoi, curseur, suppression du compte) sur Postgres 16.
   db:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16
@@ -50,15 +74,54 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - run: bash supabase/tests/run.sh
         env:
           PG_TEST_URL: postgresql://postgres:postgres@localhost:5432/postgres
           PG_TEST_REQUIRED: '1'
 
-  deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+  # Cloudflare Pages (envoi direct, sans jeton GitHub). Seulement si APP_URL est renseignée.
+  deploy-cloudflare:
+    if: vars.APP_URL != '' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [build, db]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    concurrency:
+      group: cloudflare
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
+      WRANGLER_SEND_METRICS: 'false'
+      # Version figée : un déploiement ne change pas de comportement tout seul.
+      WRANGLER: wrangler@4.171.0
+    steps:
+      - name: Vérifier la configuration Cloudflare
+        run: |
+          missing=0
+          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_PAGES_PROJECT; do
+            if [ -z "${!v}" ]; then echo "::error::Secret ou variable manquant : $v"; missing=1; fi
+          done
+          exit $missing
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-dist
+          path: dist
+      - name: Déployer sur Cloudflare Pages
+        run: npx --yes "$WRANGLER" pages deploy dist --project-name "$CLOUDFLARE_PAGES_PROJECT" --branch main
+
+  # GitHub Pages : l'app, ou la page de déménagement si APP_URL est renseignée (après la mise en ligne sur Cloudflare).
+  deploy:
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
+      needs.build.result == 'success' && needs.db.result == 'success' &&
+      (needs.deploy-cloudflare.result == 'success' || needs.deploy-cloudflare.result == 'skipped')
+    needs: [build, db, deploy-cloudflare]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       pages: write
       id-token: write

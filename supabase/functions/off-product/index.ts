@@ -12,7 +12,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
 import { isBarcodeParam, normalizeOff, OFF_FIELDS, productFromRow, type OffErrorBody, type OffLookup } from './normalize.ts';
 
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.8.0';
 const OFF_TIMEOUT_MS = 8_000;
 const HOURLY_LIMIT = 30;
 const HOUR_MS = 3_600_000;
@@ -51,7 +51,7 @@ function corsHeaders(origin: string | null): Record<string, string> {
 function json(body: OffLookup | OffErrorBody, status: number, cors: Record<string, string>, extra: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...cors, ...extra, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+    headers: { ...cors, ...extra, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' },
   });
 }
 

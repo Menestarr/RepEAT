@@ -51,7 +51,7 @@ Il ne règle pas l'authentification (étape 3 : longueur du code et modèles d'e
    - `SUPABASE_DB_PASSWORD` : le mot de passe de la base, choisi à la création du projet ;
    - `OFF_CONTACT` : contact placé dans le User-Agent envoyé à Open Food Facts (adresse e-mail ou site ; visible d'Open Food Facts).
 3. Onglet *Actions* → *Supabase* → *Run workflow* (branche `main`). Il applique les migrations, déploie `off-product` et pose
-   `OFF_CONTACT` et `ALLOWED_ORIGINS` (`https://<propriétaire>.github.io`). Rejouable sans risque : seules les migrations
+   `OFF_CONTACT` et `ALLOWED_ORIGINS` (origine de la variable `APP_URL` si elle est renseignée, sinon `https://<propriétaire>.github.io`). Rejouable sans risque : seules les migrations
    nouvelles sont appliquées.
 4. Jeton expiré ou plus nécessaire : le révoquer sur la même page Supabase et supprimer le secret GitHub. L'app en ligne n'en dépend pas.
 
@@ -144,7 +144,7 @@ ensuite avec son adresse dans l'app **(à vérifier)**.
 
 *Authentication → URL Configuration* :
 
-- *Site URL* : `https://<utilisateur>.github.io/RepEAT/`
+- *Site URL* : `https://<utilisateur>.github.io/RepEAT/` (après un déménagement : voir « URL de l'app » ci-dessous)
 - *Redirect URLs* : la même. Le parcours par code n'utilise aucune redirection ; ces valeurs évitent seulement
   des liens vers `localhost` dans les e-mails.
 
@@ -223,3 +223,68 @@ par défaut d'un projet réel. À contrôler à la main après la première mise
 synchronisation entre deux appareils, suppression du compte ; foyer : création, invitation et arrivée d'un second
 compte, catalogue partagé entre les deux, départ ; v1.7 : ouverture hors ligne d'une app déjà connectée, scan d'un
 produit (il apparaît ensuite dans la recherche d'un autre compte), produit inconnu créé puis confirmé par un second compte.
+
+## 9. URL de l'app (déménagement vers Cloudflare Pages)
+
+Quand `APP_URL` est renseignée dans GitHub (README.md, « Déploiement »), l'app change d'adresse : trois endroits côté Supabase.
+
+1. **`ALLOWED_ORIGINS`** (CORS de `off-product`) : rien à saisir, relancer *Actions → Supabase → Run workflow* ; le workflow pose l'origine de `APP_URL`
+   (ex. `https://repeat.pages.dev`, sans chemin). Sans cela, le scanner de codes-barres échoue (origine refusée). Pour le développement local,
+   ajouter `http://localhost:5173,http://localhost:4173` à la main (`npx supabase secrets set`).
+2. **Site URL** : *Authentication → URL Configuration* **(emplacement à vérifier)** → `https://repeat.pages.dev/` (avec la barre finale).
+3. **Redirect URLs** : la même adresse (`https://repeat.pages.dev/**` si le tableau de bord demande un motif **(à vérifier)**) ; l'ancienne
+   (`https://<utilisateur>.github.io/RepEAT/`) peut rester quelques semaines pour les appareils pas encore redirigés, puis être retirée.
+   Le parcours par code n'utilise aucune redirection : ces valeurs servent aux liens des e-mails.
+
+Rien à changer : la clé publishable, l'URL du projet, les migrations. La CSP de l'app autorise l'origine Supabase (`connect-src`) quel que soit l'hébergeur.
+
+## 10. Sauvegardes
+
+Le workflow `.github/workflows/backup.yml` exporte chaque jour à 03:17 UTC les schémas `public` (données de l'app) et `auth` (comptes)
+avec `pg_dump`, chiffre le résultat avec [age](https://github.com/FiloSottile/age) et le dépose comme artefact GitHub, conservé **30 jours**
+(durée annoncée dans la politique de confidentialité). Le clair n'est jamais écrit sur disque (tube `pg_dump | age`).
+Les artefacts d'un dépôt public sont téléchargeables par tout compte GitHub connecté : sans le chiffrement, les données de santé seraient publiques.
+
+### Mise en place (une fois)
+
+1. Sur ton ordinateur : `age-keygen -o repeat-backup.key` (paquet `age` ; `brew install age`, `apt install age`). La commande affiche la clé publique
+   `age1...`. **Garder `repeat-backup.key` hors ligne** (gestionnaire de mots de passe, copie sur support chiffré) : sans elle, les sauvegardes sont illisibles ;
+   ne jamais la mettre sur GitHub.
+2. GitHub : *Settings → Secrets and variables → Actions → Variables* : `BACKUP_AGE_RECIPIENT` = la clé publique `age1...` (58 caractères après `age1`).
+3. URI de connexion : tableau de bord Supabase → *Project Settings → Database → Connection string* (ou bouton *Connect*) → onglet *URI*, méthode **Session pooler**
+   **(emplacement à vérifier)** ; remplacer `[YOUR-PASSWORD]` par le mot de passe de la base. Le pooler session passe en IPv4, contrairement à la connexion directe de l'offre gratuite **(à vérifier)**.
+4. GitHub : *Secrets* : `SUPABASE_DB_URL` = cette URI complète.
+5. *Actions → Backup → Run workflow* : le job échoue avec `::error::` si le secret ou la variable manque ou si la clé n'a pas la forme `age1` + 58 caractères.
+
+Le workflow vérifie seulement que le fichier chiffré fait plus de 10 Ko ; il ne teste pas la restauration.
+
+### Restaurer
+
+1. *Actions → Backup → (exécution) → Artifacts → backup* : télécharger et décompresser le zip (le fichier `repeat-AAAAMMJJTHHMMZ.dump.age`).
+2. Déchiffrer : `age --decrypt -i repeat-backup.key repeat-....dump.age > repeat.dump`. Le fichier obtenu est en clair : le supprimer après usage.
+3. Inspecter : `pg_restore --list repeat.dump` (utiliser une version de `pg_restore` au moins égale à 18, celle du conteneur de sauvegarde).
+4. Nouveau projet Supabase (région UE), puis appliquer les migrations (section 2 ci-dessus, `db push` ou *SQL Editor*) **avant** toute restauration de données.
+5. Utilisateurs d'abord, puis données de l'app, avec la chaîne de connexion du nouveau projet (`$NEW_DB_URL`) **(commandes à vérifier sur un vrai projet)** :
+
+```sh
+pg_restore --data-only --schema=auth --table=users --table=identities --dbname "$NEW_DB_URL" repeat.dump
+pg_restore --data-only --schema=public --disable-triggers --dbname "$NEW_DB_URL" repeat.dump
+```
+
+   `--disable-triggers` demande d'être superutilisateur ; sur Supabase le rôle `postgres` ne l'est pas **(à vérifier)** : si la commande refuse, restaurer sans l'option
+   après avoir désactivé temporairement les déclencheurs concernés (`alter table ... disable trigger user`), puis les réactiver. Le déclencheur de `entities`
+   (numéro de séquence `seq`) et les clés étrangères imposent l'ordre : `households`, `profiles`, puis le reste ; en cas d'erreur de clé étrangère, restaurer table par table (`--table=`).
+6. Contrôler : nombre de lignes de `entities`, `households`, `profiles` ; connexion d'un compte de test par code ; synchronisation d'un appareil.
+
+### Limites et points d'attention
+
+- **Schéma `auth`** : le rôle `postgres` de Supabase n'a peut-être pas le droit de tout lire dans `auth` ; `pg_dump` peut échouer avec une erreur de permission **(à vérifier)**.
+  Dans ce cas, retirer `--schema=auth` de `backup.yml` (sauvegarde de `public` seule) et exporter les utilisateurs autrement : tableau de bord *Authentication → Users*
+  (pas d'export en un clic **(à vérifier)**) ou requête `select id, email, created_at from auth.users` dans le *SQL Editor*. Les utilisateurs devront alors se reconnecter
+  par code avec leur adresse ; les `owner_id` de `entities` ne retrouveront leur compte que si les identifiants d'utilisateur sont conservés (d'où l'intérêt de sauvegarder `auth.users`).
+- **GitHub désactive les workflows planifiés** après 60 jours sans activité dans un dépôt public : un push, ou *Enable workflow* dans l'onglet *Actions*, les réactive.
+  Vérifier de temps en temps qu'une sauvegarde récente existe.
+- **Pas de test de restauration automatique.** Recommandé : tous les trimestres, restaurer la dernière sauvegarde dans un Postgres local
+  (`docker run -e POSTGRES_PASSWORD=x -p 5433:5432 postgres:18`, rôles `anon`, `authenticated`, `service_role` à créer comme dans `tests/bootstrap.sql`, migrations, `pg_restore`).
+- Rétention 30 jours maximum (`retention-days: 30`) : ne pas l'allonger sans mettre à jour la politique de confidentialité.
+- Perte de la clé privée age = sauvegardes perdues. Rotation : nouvelle paire, nouvelle variable `BACKUP_AGE_RECIPIENT`, garder l'ancienne clé privée 30 jours.
