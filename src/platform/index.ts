@@ -103,3 +103,24 @@ export async function shareOrDownload(filename: string, json: string): Promise<'
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
   return 'downloaded';
 }
+
+/**
+ * Partage d'un texte via la feuille de partage si disponible, sinon copie dans le presse-papiers.
+ * Renvoie 'shared', 'copied', 'cancelled', ou 'failed' (ni partage ni copie possibles : le texte reste affiché).
+ */
+export async function shareOrCopyText(text: string): Promise<'shared' | 'copied' | 'cancelled' | 'failed'> {
+  if (navigator.share) {
+    try {
+      await navigator.share({ text });
+      return 'shared';
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled';
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    return 'copied';
+  } catch {
+    return 'failed';
+  }
+}

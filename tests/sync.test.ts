@@ -29,7 +29,11 @@ async function device(): Promise<Device> {
   return d;
 }
 
-const sync = (d: Device, remote: FakeRemote, user = USER) => syncOnce(d.repos.sync, remote, user, () => new Date().toISOString());
+const sync = (d: Device, remote: FakeRemote, user = USER) => syncOnce(d.repos.sync, remote.as(user), user, () => new Date().toISOString());
+
+/** Récupération seule, sans envoi (personnel de USER). */
+const pullOnly = async (d: Device, remote: FakeRemote) =>
+  d.repos.sync.applyPulled(USER, USER, await remote.as(USER).pull(USER, await d.repos.sync.cursor(USER), 1000));
 
 async function outboxKeys(d: Device): Promise<string[]> {
   return (await d.db.outbox.toArray()).map((r) => r.key).sort();
@@ -127,7 +131,7 @@ describe('synchronisation', () => {
     expect((await b.repos.foods.list()).map((f) => f.name)).toEqual(['Riz']);
     expect((await b.repos.recipes.currents()).size).toBe(1);
     expect(await b.db.outbox.count()).toBe(0);
-    expect((await b.repos.sync.status()).cursor).toBe(remote.seq);
+    expect(await b.repos.sync.cursor(USER)).toBe(remote.seq);
   });
 
   it('deux appareils convergent : dernière écriture gagnante, tombstones propagés', async () => {
@@ -171,7 +175,7 @@ describe('synchronisation', () => {
     await b.repos.phases.update(p.id, { name: 'B' });
     await sync(a, remote);
     // Récupération avant l'envoi : la modification de B, en attente et de même date, cède.
-    await b.repos.sync.applyPulled(USER, await remote.pull((await b.repos.sync.status()).cursor, 1000));
+    await pullOnly(b, remote);
     expect((await b.repos.phases.list())[0]?.name).toBe('A');
     expect(await b.db.outbox.count()).toBe(0);
     await sync(b, remote);
@@ -189,11 +193,10 @@ describe('synchronisation', () => {
     const p = await a.repos.phases.create({ name: 'Sèche', kcal_target: 1900, start_date: '2026-11-01' });
     await sync(a, remote);
     // Le serveur reçoit une écriture plus ancienne que la modification locale à venir.
-    remote.inject('phases', p.id, { ...(remote.get('phases', p.id) as object), name: 'Serveur', updated_at: '2026-11-01T10:30:00.000Z' });
+    remote.inject(USER, 'phases', p.id, { ...(remote.get('phases', p.id) as object), name: 'Serveur', updated_at: '2026-11-01T10:30:00.000Z' });
     vi.setSystemTime(new Date('2026-11-01T11:00:00Z'));
     await a.repos.phases.update(p.id, { name: 'Local' });
-    const local = a.repos.sync;
-    await local.applyPulled(USER, await remote.pull((await local.status()).cursor, 1000));
+    await pullOnly(a, remote);
     expect((await a.repos.phases.list())[0]?.name).toBe('Local');
     expect(await outboxKeys(a)).toEqual([`phases:${p.id}`]);
     await sync(a, remote);
@@ -224,9 +227,9 @@ describe('synchronisation', () => {
     const { version } = await a.repos.recipes.create({ name: 'Bol', category: 'plat' }, [{ food_id: riz.id, quantity: 100, unit: 'g' }]);
     await sync(a, remote);
     const altered = { ...version, lines: [{ ...version.lines[0]!, quantity: 999 }] };
-    await remote.push([{ kind: 'recipeVersions', id: version.id, data: altered }]);
+    await remote.as(USER).push([{ owner: USER, kind: 'recipeVersions', id: version.id, data: altered }]);
     expect((remote.get('recipeVersions', version.id) as typeof version).lines[0]?.quantity).toBe(100);
-    remote.inject('recipeVersions', version.id, altered);
+    remote.inject(USER, 'recipeVersions', version.id, altered);
     await sync(a, remote);
     expect((await a.db.recipeVersions.get(version.id))?.lines[0]?.quantity).toBe(100);
   });
@@ -283,8 +286,8 @@ describe('synchronisation', () => {
     const remote = new FakeRemote();
     const a = await device();
     await sync(a, remote, USER);
-    remote.inject('foods', crypto.randomUUID(), food());
-    await expect(a.repos.sync.applyPulled(OTHER, await remote.pull(0, 1000))).rejects.toThrow(AccountMismatchError);
+    remote.inject(USER, 'foods', crypto.randomUUID(), food());
+    await expect(a.repos.sync.applyPulled(OTHER, OTHER, await remote.as(USER).pull(USER, 0, 1000))).rejects.toThrow(AccountMismatchError);
     expect(await a.db.foods.count()).toBe(0);
   });
 
@@ -292,14 +295,14 @@ describe('synchronisation', () => {
     const remote = new FakeRemote();
     const a = await device();
     const good = food({ id: crypto.randomUUID(), name: 'Bon' });
-    remote.inject('foods', crypto.randomUUID(), { id: 'x', name: 42 });
-    remote.inject('settings', crypto.randomUUID(), {});
-    remote.inject('foods', crypto.randomUUID(), food({ id: crypto.randomUUID() })); // id incohérent
-    remote.inject('foods', good.id, good);
+    remote.inject(USER, 'foods', crypto.randomUUID(), { id: 'x', name: 42 });
+    remote.inject(USER, 'settings', crypto.randomUUID(), {});
+    remote.inject(USER, 'foods', crypto.randomUUID(), food({ id: crypto.randomUUID() })); // id incohérent
+    remote.inject(USER, 'foods', good.id, good);
     const report = await sync(a, remote);
     expect(report.invalid).toHaveLength(3);
     expect((await a.repos.foods.list()).map((f: Food) => f.name)).toEqual(['Bon']);
-    expect((await a.repos.sync.status()).cursor).toBe(remote.seq);
+    expect(await a.repos.sync.cursor(USER)).toBe(remote.seq);
   });
 
   it("entité non envoyable (identifiant non standard) : comptée, gardée localement, n'empêche pas l'envoi", async () => {
@@ -311,7 +314,7 @@ describe('synchronisation', () => {
     );
     const ok = await a.repos.foods.create(RIZ);
     await sync(a, remote);
-    expect([...remote.rows.keys()]).toEqual([`foods:${ok.id}`]);
+    expect([...remote.rows.keys()]).toEqual([`${USER}:foods:${ok.id}`]);
     expect((await a.repos.sync.status()).rejected).toBe(1);
     expect(await a.db.foods.get('f-maison')).toBeDefined();
   });

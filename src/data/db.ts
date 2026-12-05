@@ -8,6 +8,13 @@ export type SettingRow = { key: string; value: unknown };
 export const SYNCED_TABLES = ['foods', 'recipes', 'recipeVersions', 'phases', 'days', 'templates'] as const;
 export type SyncedTable = (typeof SYNCED_TABLES)[number];
 
+/** Catalogue : partagé par le foyer, s'il y en a un (SPEC v1.6 §3.1). Le reste est toujours personnel. */
+export const CATALOG_TABLES: readonly SyncedTable[] = ['foods', 'recipes', 'recipeVersions'];
+
+export function isCatalogTable(kind: string): boolean {
+  return (CATALOG_TABLES as readonly string[]).includes(kind);
+}
+
 /** Élément modifié localement, pas encore envoyé au serveur. Clé : `${table}:${id}`. */
 export type OutboxRow = { key: string; table: SyncedTable; id: string };
 
@@ -28,7 +35,7 @@ export class RepeatDB extends Dexie {
   recipeDrafts!: EntityTable<RecipeDraft, 'id'>;
   /** v1.5 : modifications locales à envoyer au compte. */
   outbox!: EntityTable<OutboxRow, 'key'>;
-  /** v1.5 : utilisateur lié, curseur de synchronisation. */
+  /** v1.5 : utilisateur lié, curseurs de synchronisation (un par propriétaire depuis la v1.6), foyer connu. */
   syncState!: EntityTable<SyncStateRow, 'key'>;
 
   constructor(name: string = DB_NAME) {
