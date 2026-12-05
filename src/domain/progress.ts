@@ -1,4 +1,7 @@
+import { BLOCK_KCAL } from './calc';
+import { addDays } from './dates';
 import type { Day, Phase } from './types';
+import { activePhase } from './versions';
 
 /**
  * Séries et jokers (SPEC v1.9 §2). Pur : recalculé depuis les journées et les phases, rien n'est stocké.
@@ -42,22 +45,78 @@ export type Progress = {
 
 /** Marge de la phase active à cette date, sinon DEFAULT_TOLERANCE_KCAL. */
 export function toleranceAt(phases: Phase[], date: string): number {
-  void phases;
-  void date;
-  throw new Error('à implémenter');
+  return activePhase(phases, date)?.tolerance_kcal ?? DEFAULT_TOLERANCE_KCAL;
 }
 
 /** Une journée par date, non supprimée : la plus récemment modifiée (`updated_at`), comme DayRepo.getByDate. */
 export function latestByDate(days: Day[]): Map<string, Day> {
-  void days;
-  throw new Error('à implémenter');
+  const map = new Map<string, Day>();
+  for (const d of days) {
+    if (d.deleted_at) continue;
+    const cur = map.get(d.date);
+    if (!cur || d.updated_at > cur.updated_at) map.set(d.date, d);
+  }
+  return map;
 }
 
+/** Tolérance d'écart sur des blocs décimaux (0,5 bloc = 50 kcal) : évite les faux négatifs flottants. */
+const EPSILON = 1e-6;
+
 export function computeProgress(days: Day[], phases: Phase[], today: string): Progress {
-  void days;
-  void phases;
-  void today;
-  throw new Error('à implémenter');
+  const byDate = latestByDate(days);
+  let start: string | undefined;
+  for (const [date, d] of byDate) {
+    if (d.status === 'validated' && date <= today && (start === undefined || date < start)) start = date;
+  }
+  const out: Progress = { today, days: [], current: 0, best: 0, jokers: 0, toNextJoker: JOKER_EVERY };
+  if (start === undefined) return out;
+  out.start = start;
+
+  let streak = 0;
+  let best = 0;
+  let jokers = 0;
+  // Journées réussies depuis le dernier joker gagné (ou la dernière cassure).
+  let sinceJoker = 0;
+
+  for (let date = start; date <= today; date = addDays(date, 1)) {
+    const day = byDate.get(date);
+    const tolerance = toleranceAt(phases, date);
+    const res: DayResult = { date, outcome: 'missed', tolerance_kcal: tolerance, streak };
+    if (day) res.day = day;
+
+    if (day?.status === 'validated') {
+      res.total_kcal = day.entries.reduce((n, e) => n + e.blocks, 0) * BLOCK_KCAL;
+      res.target_kcal = day.kcal_target_snapshot;
+      if (Math.abs(res.total_kcal - res.target_kcal) <= tolerance + EPSILON) res.outcome = 'success';
+    } else if (date === today) {
+      res.outcome = 'pending';
+    }
+
+    if (res.outcome === 'success') {
+      streak++;
+      best = Math.max(best, streak);
+      if (++sinceJoker === JOKER_EVERY) {
+        sinceJoker = 0;
+        jokers = Math.min(MAX_JOKERS, jokers + 1);
+      }
+    } else if (res.outcome === 'missed') {
+      if (jokers > 0) {
+        jokers--;
+        res.outcome = 'joker';
+      } else {
+        streak = 0;
+        sinceJoker = 0;
+      }
+    }
+    res.streak = streak;
+    out.days.push(res);
+  }
+
+  out.current = streak;
+  out.best = best;
+  out.jokers = jokers;
+  out.toNextJoker = JOKER_EVERY - sinceJoker;
+  return out;
 }
 
 /** Une journée se valide le jour même ou après (SPEC v1.9 §1). */
