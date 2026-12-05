@@ -122,6 +122,26 @@ Succès verrouillé à compteur : progression `valeur / objectif` affichée (ex.
 - Accessibilité : calendrier en liste de dates avec libellé (« lundi 30 novembre : réussie ») ; animations limitées, coupées
   par `prefers-reduced-motion`.
 
+## 5 bis. Glucides calculés, suggestions sur trois cibles
+
+- **Glucides** : jamais saisis. Avec une cible de protéines et de lipides, cible de glucides = `(kcal − 4 × P − 9 × L) / 4`,
+  arrondie au gramme (`carbTarget` dans `src/domain/macroTarget.ts`). Sans l'une des deux : pas de cible de glucides.
+- Validation de l'objectif : `4 × P + 9 × L` au plus égal à la cible de kcal (« Protéines et lipides dépassent la cible de kcal. »),
+  dans le formulaire de Progrès et de Phases (pas dans le repository : une phase reçue reste valide, la cible de glucides vaut alors 0).
+- Formulaire Objectif : ligne « Glucides : N g (calculés pour compléter les kcal) » mise à jour en direct.
+- `DayHero` : avec une cible de glucides, la ligne des glucides affiche « G x / cible g » et le reste, comme protéines et lipides.
+- **Suggestions** « Pour compléter » (modifie SPEC v1.5 §2.2) : le score ajoute l'écart de lipides à celui des protéines.
+
+```
+manque_L(b) = max(0, Rl − l(b)),  excès_L(b) = max(0, l(b) − Rl)   si Rl ≠ null, sinon 0
+score(b)    = reste_kcal(b) + 4 × manque_P(b) + 2 × excès_P(b) + 9 × manque_L(b) + 9 × excès_L(b)
+```
+
+  - Un gramme de lipides compte pour les 9 kcal qu'il apporte, dans les deux sens : la cible de lipides se vise, contrairement
+    aux protéines où dépasser est moins grave que manquer. Constantes nommées `MISSING_FAT_WEIGHT`, `EXCESS_FAT_WEIGHT`.
+  - Les glucides n'ont pas de terme : kcal, protéines et lipides tenus, ils le sont aussi.
+  - Ligne de suggestion : protéines et lipides apportés (« P 32 g · L 8 g »).
+
 ## 6. Hors v1.9
 
 - Liste de courses depuis les journées prévues.
