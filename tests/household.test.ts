@@ -23,7 +23,7 @@ async function device(user: string): Promise<Device> {
   const db = new RepeatDB(`household-${crypto.randomUUID()}`);
   await db.open();
   opened.push(db);
-  return { db, repos: createDexieRepos(db, 'test'), user };
+  return { db, repos: createDexieRepos(db), user };
 }
 
 const sync = (d: Device, server: FakeRemote) => syncOnce(d.repos.sync, server.as(d.user), d.user, () => new Date().toISOString());

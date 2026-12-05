@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { RepeatDB } from '../src/data/db';
 import { createDexieRepos } from '../src/data/dexieRepos';
 import { DataError, type Repos } from '../src/data/repos';
-import { ImportError, parseExport, SCHEMA_VERSION } from '../src/domain/exportFormat';
+import { entityError } from '../src/domain/entities';
 import type { RecipeDraft } from '../src/domain/types';
 import { food, recipe, T0, version, line } from './helpers';
 
@@ -17,7 +17,7 @@ const name = () => `v11-${n}`;
 beforeEach(async () => {
   n++;
   db = new RepeatDB(name());
-  repos = createDexieRepos(db, 'test');
+  repos = createDexieRepos(db);
   await db.open();
 });
 
@@ -126,36 +126,17 @@ describe('brouillons', () => {
     expect(await repos.drafts.purge()).toBe(1);
     expect((await repos.drafts.list()).map((d) => d.id)).toEqual(['recent']);
   });
-  it('absents de l\'export complet, base avec seulement un brouillon = vide', async () => {
+  it('jamais synchronisés : base avec seulement un brouillon = sans données', async () => {
     await repos.drafts.put(draft());
-    const file = await repos.backup.exportData('full');
-    expect(JSON.stringify(file)).not.toContain('recipeDrafts');
-    expect(await repos.backup.isEmpty()).toBe(true);
+    expect(await repos.sync.hasData()).toBe(false);
+    expect((await repos.sync.status()).pending).toBe(0);
   });
 });
 
-describe('export schéma 2', () => {
-  it('export au schéma 2, unités ménagères relues', async () => {
+describe('unités ménagères synchronisées', () => {
+  it('ligne en u avec poids unitaire acceptée par un autre appareil', async () => {
     const f = await repos.foods.fromCiqual(BANANE);
     await repos.recipes.create({ name: 'Smoothie', category: 'gouter' }, [{ food_id: f.id, quantity: 1.5, unit: 'u' }]);
-    const file = await repos.backup.exportData('catalog');
-    expect(file.schema_version).toBe(SCHEMA_VERSION);
-    const back = parseExport(JSON.stringify(file));
-    expect(back.data.recipeVersions[0]!.lines[0]!.unit).toBe('u');
-  });
-  it('fichier v1 importé (migrations 1 → 2 → 3 sans transformation)', async () => {
-    const riz = await repos.foods.create(RIZ);
-    await repos.recipes.create({ name: 'Bol', category: 'plat' }, [{ food_id: riz.id, quantity: 100, unit: 'g' }]);
-    const file = { ...(await repos.backup.exportData('catalog')), schema_version: 1 };
-    const parsed = parseExport(JSON.stringify(file));
-    expect(parsed.schema_version).toBe(SCHEMA_VERSION);
-    expect(parsed.data.foods).toHaveLength(1);
-  });
-  it('ligne en u sans poids unitaire refusée à l\'import', async () => {
-    const riz = await repos.foods.create(RIZ);
-    await repos.recipes.create({ name: 'Bol', category: 'plat' }, [{ food_id: riz.id, quantity: 100, unit: 'g' }]);
-    const file = await repos.backup.exportData('catalog');
-    file.data.recipeVersions[0]!.lines[0]!.unit = 'u';
-    expect(() => parseExport(JSON.stringify(file))).toThrow(ImportError);
+    for (const v of await db.recipeVersions.toArray()) expect(entityError('recipeVersions', v)).toBeNull();
   });
 });

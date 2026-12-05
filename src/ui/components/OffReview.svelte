@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
-   * Vérification d'un produit Open Food Facts avant enregistrement (SPEC v1.5 §4.3) :
-   * valeurs préremplies, corrigées ou complétées par l'utilisateur.
+   * Vérification d'un produit avant enregistrement (SPEC v1.5 §4.3) : valeurs préremplies, corrigées ou complétées
+   * par l'utilisateur. Produit Open Food Facts, ou produit de la base commune saisi par des utilisateurs (v1.7 §3) :
+   * les valeurs vérifiées comptent alors comme une proposition (confirmation si elles concordent).
    */
   import { untrack } from 'svelte';
   import { repos } from '../../data';
@@ -9,11 +10,28 @@
   import type { Food, MacroKey } from '../../domain/types';
   import { validateFood, type FoodDraft } from '../../domain/validation';
   import { OFF_ATTRIBUTION } from '../../off/attribution';
-  import { offFoodName, type OffProduct } from '../../off/product';
+  import { offFoodName, type CommunityInfo, type OffProduct } from '../../off/product';
+  import { noteCommunityUse, shareWithCommunity } from '../communityShare';
   import { attempt } from '../toast.svelte';
   import NutrientFields, { type NutrientTexts } from './NutrientFields.svelte';
 
-  let { product, onsave, oncancel }: { product: OffProduct; onsave: (food: Food) => void; oncancel: () => void } = $props();
+  let {
+    product,
+    community,
+    fromSearch = false,
+    cancelLabel = 'Scanner un autre code',
+    onsave,
+    oncancel,
+  }: {
+    product: OffProduct;
+    /** Produit saisi par des utilisateurs (absent : Open Food Facts). */
+    community?: CommunityInfo;
+    /** Choisi dans la recherche par nom, pas scanné : utilisation notée pour le classement. */
+    fromSearch?: boolean;
+    cancelLabel?: string;
+    onsave: (food: Food) => void;
+    oncancel: () => void;
+  } = $props();
 
   const str = (n: number | null) => (n === null ? '' : fmt1(n).replace(/\s/g, ''));
   const liquid = $derived(product.per === '100ml');
@@ -32,6 +50,24 @@
   let saving = $state(false);
 
   const KEYS = { kcal: 'kcal_100g', prot: 'prot_100g', carb: 'carb_100g', fat: 'fat_100g' } as const;
+
+  /** Valeurs de l'emballage (pour 100 g ou 100 ml, comme le produit), sans la marque ajoutée au nom. */
+  function proposal() {
+    const kcal = parseNumber(values.kcal);
+    if (kcal === null) return null;
+    const suffix = product.brand ? ` (${product.brand})` : '';
+    const trimmed = name.trim();
+    return {
+      barcode: product.barcode,
+      name: suffix && trimmed.endsWith(suffix) ? trimmed.slice(0, -suffix.length) : trimmed,
+      brand: product.brand,
+      kcal,
+      prot: parseNumber(values.prot),
+      carb: parseNumber(values.carb),
+      fat: parseNumber(values.fat),
+      per: product.per,
+    };
+  }
   const flagged = (k: MacroKey) => product[KEYS[k]] === null;
 
   /** Liquide : saisie pour 100 ml, comme l'emballage ; enregistrée pour 100 g (÷ densité). */
@@ -59,8 +95,11 @@
     if (errors.length) return;
     saving = true;
     try {
-      const food = await attempt(() => repos().foods.fromOff(product, draft), 'Aliment ajouté.');
-      if (food) onsave(food);
+      const food = await attempt(() => repos().foods.fromOff(product, draft, community ? 'custom' : 'off'), 'Aliment ajouté.');
+      if (!food) return;
+      onsave(food);
+      if (community) void shareWithCommunity(proposal());
+      else if (fromSearch) void noteCommunityUse(product.barcode);
     } finally {
       saving = false;
     }
@@ -68,6 +107,14 @@
 </script>
 
 <form onsubmit={save} novalidate>
+  {#if community?.status === 'proposed'}
+    <p class="small notice warn" role="status">
+      Produit saisi par un utilisateur, pas encore confirmé : vérifiez chaque valeur sur l'emballage. Vos valeurs
+      confirmeront le produit si elles concordent.
+    </p>
+  {:else if community}
+    <p class="small notice" role="status">Produit saisi par des utilisateurs, valeurs confirmées par plusieurs comptes.</p>
+  {/if}
   <p class="small muted">
     Code-barres {product.barcode}{#if product.quantity}, contenance {product.quantity}{/if}. Vérifiez les valeurs sur l'emballage.
   </p>
@@ -78,7 +125,7 @@
   <p class="small muted">Valeurs pour {liquid ? '100 ml' : '100 g'}.</p>
   <NutrientFields bind:values {flagged} idPrefix="o" />
   {#if Object.keys(KEYS).some((k) => flagged(k as MacroKey))}
-    <p class="small muted">« source » : valeur absente d'Open Food Facts, à compléter si besoin.</p>
+    <p class="small muted">« source » : valeur absente {community ? 'du produit' : "d'Open Food Facts"}, à compléter si besoin.</p>
   {/if}
   {#if liquid}
     <p class="small warn-text">Valeurs pour 100 ml, densité supposée 1. Corrigez-la si besoin (huile ≈ 0,92) : les valeurs seront converties pour 100 g.</p>
@@ -94,12 +141,20 @@
   {/if}
   <div class="row wrap">
     <button class="primary" type="submit" disabled={saving}>Ajouter l'aliment</button>
-    <button type="button" onclick={oncancel}>Scanner un autre code</button>
+    <button type="button" onclick={oncancel}>{cancelLabel}</button>
   </div>
-  <p class="small muted">{OFF_ATTRIBUTION}.</p>
+  <p class="small muted">{community ? 'Base commune des produits RepEAT.' : `${OFF_ATTRIBUTION}.`}</p>
 </form>
 
 <style>
+  .notice {
+    padding: 0.6rem 0.8rem;
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+  }
+  .notice.warn {
+    background: var(--warn-soft);
+  }
   .warn-text {
     color: var(--warn);
   }

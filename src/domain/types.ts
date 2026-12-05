@@ -150,7 +150,6 @@ export type Template = {
 } & Timestamps;
 
 export type Settings = {
-  last_full_export_at?: string;
   persist_granted?: boolean;
   ciqual_version: string;
 };

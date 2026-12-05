@@ -79,32 +79,6 @@ export function createWakeLock() {
 }
 
 /**
- * Partage d'un fichier JSON via la feuille de partage (iOS) si disponible, sinon téléchargement.
- * Renvoie 'shared', 'downloaded' ou 'cancelled'.
- */
-export async function shareOrDownload(filename: string, json: string): Promise<'shared' | 'downloaded' | 'cancelled'> {
-  const file = new File([json], filename, { type: 'application/json' });
-  if (navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title: filename });
-      return 'shared';
-    } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled';
-      // Échec du partage : repli sur le téléchargement.
-    }
-  }
-  const url = URL.createObjectURL(file);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  return 'downloaded';
-}
-
-/**
  * Partage d'un texte via la feuille de partage si disponible, sinon copie dans le presse-papiers.
  * Renvoie 'shared', 'copied', 'cancelled', ou 'failed' (ni partage ni copie possibles : le texte reste affiché).
  */

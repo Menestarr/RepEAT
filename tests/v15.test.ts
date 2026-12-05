@@ -3,7 +3,7 @@ import Dexie from 'dexie';
 import { describe, expect, it } from 'vitest';
 import { RepeatDB } from '../src/data/db';
 import { createDexieRepos } from '../src/data/dexieRepos';
-import { ImportError, parseExport, SCHEMA_VERSION } from '../src/domain/exportFormat';
+import { entityError } from '../src/domain/entities';
 
 describe('v1.5 : fondations', () => {
   it('une base v2 peuplée s\'ouvre en v3 : données intactes, index barcode, tables de synchronisation vides', async () => {
@@ -32,31 +32,13 @@ describe('v1.5 : fondations', () => {
     await db.delete();
   });
 
-  it('export au schéma 4 ; source off, barcode et prot_target_g validés', async () => {
+  it('aliment Open Food Facts et cible de protéines écrits par l\'app : acceptés par un autre appareil', async () => {
     const db = new RepeatDB(`exp-${crypto.randomUUID()}`);
-    const repos = createDexieRepos(db, 'test');
+    const repos = createDexieRepos(db);
     await repos.foods.create({ name: 'Riz', kcal_100g: 350, prot_100g: 7, carb_100g: 78, fat_100g: 1 });
-    await repos.phases.create({ name: 'Sèche', kcal_target: 1900, start_date: '2026-11-01' });
-    const file = await repos.backup.exportData('full');
-    expect(SCHEMA_VERSION).toBe(4);
-    expect(file.schema_version).toBe(4);
-    if (file.export_type !== 'full') throw new Error('full attendu');
-
-    const ok = structuredClone(file);
-    ok.data.foods[0] = { ...ok.data.foods[0]!, source: 'off', barcode: '3017620422003' };
-    ok.data.phases[0] = { ...ok.data.phases[0]!, prot_target_g: 150 };
-    expect(() => parseExport(JSON.stringify(ok))).not.toThrow();
-
-    const badCode = structuredClone(ok);
-    badCode.data.foods[0]!.barcode = '12ab';
-    expect(() => parseExport(JSON.stringify(badCode))).toThrow(ImportError);
-
-    const badProt = structuredClone(ok);
-    badProt.data.phases[0]!.prot_target_g = -1;
-    expect(() => parseExport(JSON.stringify(badProt))).toThrow(ImportError);
-
-    const v3 = { ...file, schema_version: 3 };
-    expect(parseExport(JSON.stringify(v3)).schema_version).toBe(4);
+    await repos.phases.create({ name: 'Sèche', kcal_target: 1900, start_date: '2026-11-01', prot_target_g: 150 });
+    for (const f of await db.foods.toArray()) expect(entityError('foods', { ...f, source: 'off', barcode: '3017620422003' })).toBeNull();
+    for (const p of await db.phases.toArray()) expect(entityError('phases', p)).toBeNull();
     await db.delete();
   });
 });

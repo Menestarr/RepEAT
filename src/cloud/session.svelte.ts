@@ -11,7 +11,9 @@ export const account = $state<{
   createdAt: string | null;
   /** Foyer lu à la dernière synchronisation ou action ; undefined : pas encore connu. */
   household: Household | null | undefined;
-}>({ email: null, userId: null, createdAt: null, household: undefined });
+  /** Session enregistrée lue au démarrage : l'app sait quel écran afficher (SPEC v1.7 §1). */
+  ready: boolean;
+}>({ email: null, userId: null, createdAt: null, household: undefined, ready: false });
 
 export function isSignedIn(): boolean {
   return account.userId !== null;

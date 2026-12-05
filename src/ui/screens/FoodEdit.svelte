@@ -8,6 +8,8 @@
   import { canonicalBarcode } from '../../domain/barcode';
   import type { Food, MacroKey, Recipe } from '../../domain/types';
   import { OFF_ATTRIBUTION } from '../../off/attribution';
+  import { proposalOf } from '../../off/community';
+  import { shareWithCommunity } from '../communityShare';
   import NutrientFields, { type NutrientTexts } from '../components/NutrientFields.svelte';
   import { unitDefaultsFor, type UnitDefaults } from '../../domain/unitDefaults';
   import { DEFAULT_UNIT_LABEL, tablespoonGrams } from '../../domain/units';
@@ -173,6 +175,8 @@
       if (isNew) {
         const created = await attempt(() => r.foods.create(draft), 'Aliment créé.');
         if (created) {
+          // Produit inconnu d'Open Food Facts : proposé à la base commune (SPEC v1.7 §3.3).
+          void shareWithCommunity(proposalOf(created));
           editing.dirty = false;
           if (!returnTo(created)) go(`/aliment/${created.id}`);
         }
@@ -180,6 +184,8 @@
       }
       const updated = await attempt(() => r.foods.update(id, draft), 'Aliment enregistré.');
       if (updated) {
+        // Valeurs corrigées : la proposition de l'utilisateur suit, sans message.
+        void shareWithCommunity(proposalOf(updated), { quiet: true });
         food = updated;
         initial = JSON.stringify(f);
         tried = false;
@@ -224,7 +230,10 @@
   {:else if food?.source === 'off'}
     <p class="small muted">Produit Open Food Facts, code-barres {food.barcode}. Valeurs copiées et figées à l'ajout. {OFF_ATTRIBUTION}.</p>
   {:else if food?.barcode || (isNew && barcode)}
-    <p class="small muted">Code-barres {food?.barcode ?? barcode}.</p>
+    <p class="small muted">
+      Code-barres {food?.barcode ?? barcode}. Nom et valeurs nutritionnelles sont partagés avec la base commune des
+      produits, sans lien avec votre compte.
+    </p>
   {:else if food?.source === 'generic'}
     <p class="small muted">Aliment générique : valeurs indicatives d'une étiquette type, copiées à l'ajout. Elles varient selon les marques : vérifiez-les sur votre produit.</p>
   {/if}

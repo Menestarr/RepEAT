@@ -1,10 +1,8 @@
 import { CIQUAL_VERSION, flagsToKeys, type CiqualFood } from '../ciqual/format';
 import { nowIso } from '../domain/dates';
-import { buildExport, type FullData } from '../domain/exportFormat';
 import { validateMacroTarget } from '../domain/macroTarget';
 import type { GenericFood } from '../generic/foods';
 import type { OffProduct } from '../../supabase/functions/off-product/normalize';
-import { planMerge, type LocalData } from '../domain/merge';
 import { isExpired } from '../domain/drafts';
 import {
   snapshotOf,
@@ -70,7 +68,7 @@ function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => string = () => crypto.randomUUID()): Repos {
+export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypto.randomUUID()): Repos {
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((l) => l());
 
@@ -161,18 +159,6 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
     const r = await db.recipes.get(recipeId);
     if (r) await db.recipes.put({ ...r, updated_at: nowIso() });
     return v;
-  }
-
-  async function localData(): Promise<LocalData> {
-    const [foods, recipes, recipeVersions, phases, days, templates] = await Promise.all([
-      db.foods.toArray(),
-      db.recipes.toArray(),
-      db.recipeVersions.toArray(),
-      db.phases.toArray(),
-      db.days.toArray(),
-      db.templates.toArray(),
-    ]);
-    return { foods, recipes, recipeVersions, phases, days, templates };
   }
 
   const SETTINGS_DEFAULTS: Settings = { ciqual_version: CIQUAL_VERSION };
@@ -290,7 +276,7 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
       async getByBarcode(barcode) {
         return byBarcode(await db.foods.where('barcode').equals(barcode).toArray());
       },
-      async fromOff(product, edits) {
+      async fromOff(product, edits, source = 'off') {
         fail(validateFood(edits));
         return write('aliment', ['foods'], async () => {
           const existing = byBarcode(await db.foods.where('barcode').equals(product.barcode).toArray());
@@ -305,7 +291,7 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
             ...edits,
             id: newId(),
             name: edits.name.trim(),
-            source: 'off',
+            source,
             barcode: product.barcode,
             missing_flags: OFF_MACROS.filter(([, k]) => product[k] === null).map(([m]) => m),
             is_unit_item: false,
@@ -583,37 +569,6 @@ export function createDexieRepos(db: RepeatDB, appVersion: string, newId: () => 
     },
 
     sync: createSyncRepo(db, notify),
-
-    backup: {
-      async isEmpty() {
-        const counts = await Promise.all([db.foods.count(), db.recipes.count(), db.phases.count(), db.days.count()]);
-        return counts.every((c) => c === 0);
-      },
-      async exportData(type) {
-        const local = await localData();
-        const settings = await repos.settings.get();
-        const data: FullData = { ...local, settings };
-        return buildExport(type, data, appVersion, nowIso());
-      },
-      async preview(file) {
-        return planMerge(await localData(), file, nowIso());
-      },
-      apply(file) {
-        return write('import', ['foods', 'recipes', 'recipeVersions', 'phases', 'days', 'templates'], async () => {
-          const plan = planMerge(await localData(), file, nowIso());
-          const p = plan.puts;
-          await db.foods.bulkPut(p.foods);
-          await db.recipes.bulkPut(p.recipes);
-          await db.recipeVersions.bulkAdd(p.recipeVersions);
-          if (plan.export_type === 'full') {
-            await db.phases.bulkPut(p.phases);
-            await db.days.bulkPut(p.days);
-            await db.templates.bulkPut(p.templates);
-          }
-          return plan;
-        });
-      },
-    },
   };
   return repos;
 }

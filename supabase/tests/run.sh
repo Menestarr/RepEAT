@@ -46,7 +46,8 @@ else
     rm -rf "$tmp"
   }
   trap cleanup EXIT
-  "${run[@]}" "$bin/initdb" -D "$tmp/data" -A trust -U postgres --no-sync >/dev/null
+  # UTF-8 comme Supabase et l'image de CI ; locale C : lower() ne traite que l'ASCII, cas le plus strict.
+  "${run[@]}" "$bin/initdb" -D "$tmp/data" -A trust -U postgres -E UTF8 --locale=C --no-sync >/dev/null
   "${run[@]}" "$bin/pg_ctl" -D "$tmp/data" -w -l "$tmp/log" \
     -o "-k $tmp -c listen_addresses='' -c fsync=off" start >/dev/null || { cat "$tmp/log" >&2; exit 1; }
   url="postgresql://postgres@/postgres?host=$tmp"

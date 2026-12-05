@@ -1,96 +1,24 @@
 import { isIsoDate } from './dates';
-import type { Day, Food, Phase, Recipe, RecipeVersion, Settings, Template } from './types';
+import type { Day, Food, Phase, Recipe, RecipeVersion, Template } from './types';
 import { CATEGORIES, MACRO_ROLES } from './types';
 import { UNITS } from './units';
 
 /**
- * Historique du schéma d'export :
- * - 1 : v1 (unités g et ml).
- * - 2 : v1.1, unités ménagères (cac, cas, u, pincee) et champs d'unité optionnels
- *   des aliments (unit_label, unit_step, unit_indicative). Un fichier v2 est refusé par une app v1.
- * - 3 : v1.2, aliments génériques (source « generic », generic_code), rôle des lignes
- *   de recette (role) et cibles de macros des entrées de journée et de modèle (macros).
- *   Champs optionnels uniquement ; un fichier v3 est refusé par une app v1.1.
- * - 4 : v1.5, aliments Open Food Facts (source « off », barcode) et cible de protéines
- *   des phases (prot_target_g). Champs optionnels ; un fichier v4 est refusé par une app v1.4.
+ * Entités synchronisées et leur validation structurelle (SPEC v1.5 §3.5) : toute ligne reçue du compte
+ * est vérifiée avant d'être écrite sur l'appareil. L'export et l'import par fichier ont été retirés en v1.7.
  */
-export const SCHEMA_VERSION = 4;
 
-export type CatalogData = {
+export type EntityTables = {
   foods: Food[];
   recipes: Recipe[];
   recipeVersions: RecipeVersion[];
-};
-
-export type FullData = CatalogData & {
   phases: Phase[];
   days: Day[];
   templates: Template[];
-  settings: Partial<Settings>;
 };
+export type EntityTableName = keyof EntityTables;
 
-export type ExportType = 'catalog' | 'full';
-
-export type ExportFile =
-  | { schema_version: number; export_type: 'catalog'; exported_at: string; app_version: string; data: CatalogData }
-  | { schema_version: number; export_type: 'full'; exported_at: string; app_version: string; data: FullData };
-
-export class ImportError extends Error {}
-
-export function buildExport(
-  type: ExportType,
-  data: FullData,
-  appVersion: string,
-  exportedAt: string,
-): ExportFile {
-  const catalog: CatalogData = { foods: data.foods, recipes: data.recipes, recipeVersions: data.recipeVersions };
-  const base = { schema_version: SCHEMA_VERSION, exported_at: exportedAt, app_version: appVersion };
-  return type === 'catalog'
-    ? { ...base, export_type: 'catalog', data: catalog }
-    : { ...base, export_type: 'full', data };
-}
-
-export function exportFileName(type: ExportType, exportedAt: string): string {
-  const stamp = exportedAt.slice(0, 16).replace(/[:T]/g, '-');
-  return `repeat-${type === 'catalog' ? 'catalogue' : 'complet'}-${stamp}.json`;
-}
-
-/** Migration d'un fichier du schéma n vers n + 1. */
-export type Migration = (file: Record<string, unknown>) => Record<string, unknown>;
-
-/** Clé = version source. */
-export const MIGRATIONS: Record<number, Migration> = {
-  // 1 → 2 : uniquement des champs optionnels ajoutés, aucune transformation.
-  1: (file) => file,
-  // 2 → 3 : idem.
-  2: (file) => file,
-  // 3 → 4 : idem.
-  3: (file) => file,
-};
-
-export function migrateExport(
-  raw: Record<string, unknown>,
-  target: number = SCHEMA_VERSION,
-  migrations: Record<number, Migration> = MIGRATIONS,
-): Record<string, unknown> {
-  let v = raw.schema_version;
-  if (typeof v !== 'number' || !Number.isInteger(v) || v < 1) {
-    throw new ImportError('Fichier invalide : schema_version manquant ou incorrect.');
-  }
-  if (v > target) {
-    throw new ImportError(
-      `Ce fichier vient d'une version plus récente de l'app (schéma ${v}, cette app gère le schéma ${target}). Mettez l'app à jour avant d'importer.`,
-    );
-  }
-  let file = raw;
-  while (v < target) {
-    const m = migrations[v];
-    if (!m) throw new ImportError(`Aucune migration disponible depuis le schéma ${v}.`);
-    file = { ...m(file), schema_version: v + 1 };
-    v += 1;
-  }
-  return file;
-}
+export class EntityError extends Error {}
 
 // ---------- Validation structurelle ----------
 
@@ -102,8 +30,8 @@ function isObj(x: unknown): x is Obj {
 
 class Checker {
   constructor(private path: string) {}
-  err(msg: string): ImportError {
-    return new ImportError(`Fichier invalide (${this.path}) : ${msg}`);
+  err(msg: string): EntityError {
+    return new EntityError(`Élément invalide (${this.path}) : ${msg}`);
   }
   str(o: Obj, k: string, optional = false) {
     const v = o[k];
@@ -252,10 +180,6 @@ function checkTemplate(c: Checker, o: Obj) {
   c.timestamps(o);
 }
 
-/** Tables d'entités d'un export complet (hors réglages). */
-export type EntityTables = Omit<FullData, 'settings'>;
-export type EntityTableName = keyof EntityTables;
-
 const ENTITY_CHECKS: Record<EntityTableName, (c: Checker, o: Obj) => void> = {
   foods: checkFood,
   recipes: checkRecipe,
@@ -265,19 +189,8 @@ const ENTITY_CHECKS: Record<EntityTableName, (c: Checker, o: Obj) => void> = {
   templates: checkTemplate,
 };
 
-function checkCatalog(d: Obj) {
-  const root = new Checker('data');
-  for (const t of ['foods', 'recipes', 'recipeVersions'] as const) each(root.arr(d, t), t, ENTITY_CHECKS[t]);
-}
-
-function checkPersonal(d: Obj) {
-  const root = new Checker('data');
-  for (const t of ['phases', 'days', 'templates'] as const) each(root.arr(d, t), t, ENTITY_CHECKS[t]);
-  if (d.settings !== undefined && !isObj(d.settings)) throw root.err('« settings » invalide.');
-}
-
 /**
- * Valide une entité isolée avec les règles de l'import (récupération depuis le compte, SPEC v1.5 §3.5).
+ * Valide une entité reçue du compte (SPEC v1.5 §3.5).
  * Renvoie le message d'erreur, ou null si l'entité est valide.
  */
 export function entityError(table: EntityTableName, x: unknown): string | null {
@@ -285,30 +198,7 @@ export function entityError(table: EntityTableName, x: unknown): string | null {
     each([x], table, ENTITY_CHECKS[table]);
     return null;
   } catch (e) {
-    if (e instanceof ImportError) return e.message;
+    if (e instanceof EntityError) return e.message;
     throw e;
   }
-}
-
-/** Lit, migre et valide un fichier d'export. Lève ImportError avec un message lisible. */
-export function parseExport(text: string): ExportFile {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch {
-    throw new ImportError("Ce fichier n'est pas un JSON valide.");
-  }
-  if (!isObj(raw)) throw new ImportError("Ce fichier n'est pas un export RepEAT.");
-  const file = migrateExport(raw);
-  const c = new Checker('racine');
-  c.oneOf(file, 'export_type', ['catalog', 'full']);
-  c.str(file, 'exported_at');
-  c.str(file, 'app_version');
-  if (!isObj(file.data)) throw c.err('« data » manquant.');
-  checkCatalog(file.data);
-  if (file.export_type === 'full') {
-    checkPersonal(file.data);
-    if (file.data.settings === undefined) file.data.settings = {};
-  }
-  return file as unknown as ExportFile;
 }

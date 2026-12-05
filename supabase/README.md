@@ -1,12 +1,13 @@
 # Mise en service du compte en ligne (Supabase)
 
-Guide de [SPEC-v1.5.md](../SPEC-v1.5.md) §7, complété par [SPEC-v1.6.md](../SPEC-v1.6.md) (foyer). Sans ces étapes, l'app se construit et fonctionne sans compte, comme en v1.4.
+Guide de [SPEC-v1.5.md](../SPEC-v1.5.md) §7, complété par [SPEC-v1.6.md](../SPEC-v1.6.md) (foyer) et [SPEC-v1.7.md](../SPEC-v1.7.md) (compte obligatoire, base commune des produits). Depuis la v1.7, l'app ne se construit plus sans ces étapes.
 
 Contenu du dossier :
 
 ```
 migrations/                 schéma : entities, push_entities, delete_account, off_products, api_usage (1) ;
-                            foyers, invitations, profils, entités par propriétaire (2)
+                            foyers, invitations, profils, entités par propriétaire (2) ;
+                            base commune des produits : products, scans, propositions, recherche (3)
 functions/off-product/      Edge Function du code-barres (proxy Open Food Facts)
 tests/                      tests SQL (npm run test:db), sur un Postgres local
 ```
@@ -31,7 +32,7 @@ en ligne de Supabase au moment de l'écriture : l'interface du tableau de bord c
 | Inactivité | projet suspendu après une semaine sans activité (réactivation manuelle) | jamais suspendu |
 | Sauvegardes | aucune sauvegarde téléchargeable **(à vérifier)** | quotidiennes, conservées 7 jours ; restauration à un instant donné en option |
 
-Quelle que soit l'offre, l'export complet de l'app (Réglages) reste la sauvegarde de l'utilisateur.
+Depuis la v1.7, il n'y a plus d'export dans l'app : la base Supabase est la seule sauvegarde des utilisateurs (les appareils en gardent une copie). Pour d'autres personnes que vous, l'offre Pro et ses sauvegardes quotidiennes sont recommandées.
 
 ## Déploiement par GitHub Actions (sans ligne de commande)
 
@@ -192,11 +193,17 @@ En local : un fichier `.env.local` (ignoré par git) avec les deux mêmes variab
 
 - **Suppression d'un compte** : en libre-service dans l'app (Réglages → Compte → Supprimer mon compte), qui fait
   quitter le foyer (le catalogue partagé reste aux autres membres ; dernier membre : foyer supprimé), puis efface ses
-  entités, son profil, son usage de l'API et l'utilisateur. Depuis le tableau de bord : *Authentication → Users*
+  entités, son profil, son usage de l'API, ses scans et propositions de produits, et l'utilisateur. Les produits de la
+  base commune restent, sans lien avec lui. Depuis le tableau de bord : *Authentication → Users*
   → *Delete user*, même nettoyage (déclencheur sur `auth.users`).
 - **Projet suspendu** (offre gratuite) : *Restore project* dans le tableau de bord ; l'app continue hors ligne entre-temps
   et rattrape la synchronisation ensuite.
 - **Journaux** : la fonction ne journalise ni e-mail ni jeton, seulement le code-barres et le statut.
+- **Base commune des produits** : pas de modération dans l'app. Un produit proposé fantaisiste se corrige ou se supprime
+  dans *Table Editor → products* (supprimer la ligne supprime aussi ses scans ; supprimer aussi ses lignes dans
+  `product_proposals`, sinon la prochaine proposition le recrée).
+- **Demande d'accès RGPD** (plus d'export dans l'app) : *SQL Editor*, `select kind, data from public.entities where
+  owner_id = '<user_id>'` (et `owner_id = '<household_id>'` pour le catalogue de son foyer).
 
 ## 8. Tests SQL
 
@@ -214,4 +221,5 @@ Sans Postgres, les tests sont ignorés avec un message ; la CI (`PG_TEST_REQUIRE
 Ce que les tests ne couvrent pas : le vrai `auth` de Supabase (GoTrue), PostgREST et ses codes HTTP, les droits
 par défaut d'un projet réel. À contrôler à la main après la première mise en service : connexion par code,
 synchronisation entre deux appareils, suppression du compte ; foyer : création, invitation et arrivée d'un second
-compte, catalogue partagé entre les deux, départ.
+compte, catalogue partagé entre les deux, départ ; v1.7 : ouverture hors ligne d'une app déjà connectée, scan d'un
+produit (il apparaît ensuite dans la recherche d'un autre compte), produit inconnu créé puis confirmé par un second compte.

@@ -109,3 +109,5 @@ Avant l'envoi, `household()` est comparé à `syncState.household_id` :
 - Changement d'adresse e-mail : le modèle « Change email address » contient un lien par défaut, inutilisable dans l'app installée sur iOS. À faire avec un code, après personnalisation du modèle.
 - Plusieurs foyers par compte, droits fins (lecture seule).
 - Historique « modifié par » dans l'interface (`updated_by` est déjà stocké).
+
+Suite : [SPEC-v1.7.md](SPEC-v1.7.md) (compte obligatoire, fin de l'export, base commune des produits).

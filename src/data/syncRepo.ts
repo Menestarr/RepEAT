@@ -1,5 +1,5 @@
 import { nowIso } from '../domain/dates';
-import { entityError } from '../domain/exportFormat';
+import { entityError } from '../domain/entities';
 import { canonical, resolveDayDates } from '../domain/merge';
 import type { Day, Timestamps } from '../domain/types';
 import { CATALOG_TABLES, SYNCED_TABLES, isCatalogTable, type RepeatDB, type SyncedTable } from './db';
@@ -74,6 +74,8 @@ export function createSyncRepo(db: RepeatDB, notify: () => void): SyncRepo {
         rejected: typeof s.rejected === 'number' ? s.rejected : 0,
       };
     },
+
+    hasData,
 
     link(userId) {
       return db.transaction('rw', [...SYNCED_TABLES, 'outbox', 'syncState'], async () => {
@@ -225,13 +227,6 @@ export function createSyncRepo(db: RepeatDB, notify: () => void): SyncRepo {
         for (const t of [...tables(), db.recipeDrafts, db.outbox, db.syncState]) await t.clear();
       });
       notify();
-    },
-
-    async forget() {
-      await db.transaction('rw', ['outbox', 'syncState'], async () => {
-        await db.outbox.clear();
-        await db.syncState.clear();
-      });
     },
   };
   return repo;

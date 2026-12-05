@@ -1,7 +1,7 @@
 /**
  * Lecture de codes-barres à la caméra (SPEC v1.5 §4.2). Chargé à la demande (import dynamique).
  * API BarcodeDetector native si elle lit les EAN/UPC, sinon polyfill zxing-wasm dont le
- * fichier WASM est servi par l'app elle-même (précaché, aucun CDN).
+ * fichier WASM est servi par l'app elle-même (mis en cache à la première utilisation, aucun CDN).
  */
 import { BarcodeDetector as PolyfillDetector, prepareZXingModule } from 'barcode-detector/ponyfill';
 import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';

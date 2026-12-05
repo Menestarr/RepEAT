@@ -1,6 +1,8 @@
 /**
  * Edge Function `off-product` (SPEC v1.5 §4.1) : proxy authentifié vers Open Food Facts,
  * avec limite par utilisateur et cache partagé. Runtime Deno (Supabase Edge Runtime).
+ * v1.7 §3 : produit trouvé enregistré dans la base commune (scan noté) ; inconnu d'OFF : produit saisi par
+ * des utilisateurs s'il existe.
  *
  * Variables : SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (fournies par Supabase),
  * OFF_CONTACT (contact du User-Agent exigé par OFF), ALLOWED_ORIGINS (origines du front,
@@ -8,9 +10,9 @@
  * Journaux : code-barres et statut seulement, jamais d'identifiant ni de jeton.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
-import { isBarcodeParam, normalizeOff, OFF_FIELDS, type OffErrorBody, type OffLookup } from './normalize.ts';
+import { isBarcodeParam, normalizeOff, OFF_FIELDS, productFromRow, type OffErrorBody, type OffLookup } from './normalize.ts';
 
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.7.0';
 const OFF_TIMEOUT_MS = 8_000;
 const HOURLY_LIMIT = 30;
 const HOUR_MS = 3_600_000;
@@ -29,7 +31,7 @@ const admin = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY')
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
-type Outcome = 'cache' | 'off' | 'stale' | 'not_found' | 'error';
+type Outcome = 'cache' | 'off' | 'stale' | 'not_found' | 'community' | 'error';
 
 function log(barcode: string, outcome: Outcome, status: number): void {
   console.log(JSON.stringify({ barcode, outcome, status }));
@@ -97,11 +99,37 @@ async function fetchOff(barcode: string): Promise<unknown> {
   return await res.json();
 }
 
-async function lookup(barcode: string, cors: Record<string, string>): Promise<Response> {
+/**
+ * Résultat final d'une recherche : produit OFF enregistré dans la base commune avec le scan de l'utilisateur ;
+ * inconnu d'OFF, produit saisi par des utilisateurs s'il existe. Un échec de la base commune n'empêche pas la réponse.
+ */
+async function withCommunity(result: OffLookup, userId: string): Promise<OffLookup> {
+  if (result.found) {
+    const { error } = await admin.rpc('save_off_product', { p: result.product, uid: userId });
+    if (error) console.error(JSON.stringify({ barcode: result.product.barcode, outcome: 'products_write_failed' }));
+    return result;
+  }
+  const { data, error } = await admin
+    .from('products')
+    .select('barcode, name, brand, kcal_100g, prot_100g, carb_100g, fat_100g, per, quantity, source, status, scan_count')
+    .eq('barcode', result.barcode)
+    .eq('source', 'user')
+    .maybeSingle();
+  if (error) {
+    console.error(JSON.stringify({ barcode: result.barcode, outcome: 'products_read_failed' }));
+    return result;
+  }
+  const row = data ? productFromRow(data as Record<string, unknown>) : null;
+  if (!row?.community) return result;
+  log(result.barcode, 'community', 200);
+  return { found: true, product: row.product, community: row.community };
+}
+
+async function lookup(barcode: string, userId: string, cors: Record<string, string>): Promise<Response> {
   const cached = await readCache(barcode);
   if (cached && isFresh(barcode, cached)) {
     log(barcode, 'cache', 200);
-    return json(normalizeOff(barcode, cached.payload), 200, cors);
+    return json(await withCommunity(normalizeOff(barcode, cached.payload), userId), 200, cors);
   }
   let payload: unknown;
   try {
@@ -111,7 +139,7 @@ async function lookup(barcode: string, cors: Record<string, string>): Promise<Re
     // OFF indisponible : un cache expiré vaut mieux qu'une erreur.
     if (cached) {
       log(barcode, 'stale', 200);
-      return json(normalizeOff(barcode, cached.payload), 200, cors);
+      return json(await withCommunity(normalizeOff(barcode, cached.payload), userId), 200, cors);
     }
     log(barcode, 'error', timeout ? 504 : 502);
     return timeout
@@ -124,7 +152,7 @@ async function lookup(barcode: string, cors: Record<string, string>): Promise<Re
     .upsert({ barcode, payload: result.found ? payload : { status: 0 }, fetched_at: new Date().toISOString() });
   if (error) console.error(JSON.stringify({ barcode, outcome: 'cache_write_failed' }));
   log(barcode, result.found ? 'off' : 'not_found', 200);
-  return json(result, 200, cors);
+  return json(await withCommunity(result, userId), 200, cors);
 }
 
 Deno.serve(async (req) => {
@@ -159,7 +187,7 @@ Deno.serve(async (req) => {
         'Retry-After': String(HOUR_MS / 1000),
       });
     }
-    return await lookup(barcode, cors);
+    return await lookup(barcode, userId, cors);
   } catch {
     log(barcode, 'error', 500);
     return fail(500, 'server', 'Erreur du service, réessayez plus tard.', cors);

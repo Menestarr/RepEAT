@@ -9,7 +9,7 @@ import { createDexieRepos } from '../src/data/dexieRepos';
 import { DataError, type Repos } from '../src/data/repos';
 import { adjustableRoles, aggregate, daySummary, lineFactors, naturalTarget, portion, scaleFactor, solveMacros } from '../src/domain/calc';
 import { wholeRecipeBlocks } from '../src/domain/dayInput';
-import { ImportError, parseExport, SCHEMA_VERSION } from '../src/domain/exportFormat';
+import { entityError } from '../src/domain/entities';
 import { autoRole, roleOf } from '../src/domain/macroTarget';
 import { unitDefaultsFor } from '../src/domain/unitDefaults';
 import { sameLines } from '../src/domain/versions';
@@ -224,7 +224,7 @@ let n = 0;
 beforeEach(async () => {
   n++;
   db = new RepeatDB(`v12-${n}`);
-  repos = createDexieRepos(db, 'test');
+  repos = createDexieRepos(db);
   await db.open();
 });
 
@@ -260,31 +260,15 @@ describe('données v1.2', () => {
     await expect(repos.days.update(d.id, { entries: [{ recipe_version_id: 'v1', blocks: 6, macros: { prot: -1, fat: 15 } }] })).rejects.toThrow(DataError);
   });
 
-  it('export au schéma 3 : génériques, rôles, cibles relus ; valeurs invalides refusées', async () => {
-    expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(3);
+  it('génériques, rôles et cibles écrits par l\'app : acceptés par un autre appareil', async () => {
     const skyr = await repos.foods.fromGeneric(genericByCode('skyr-nature')!);
     const { recipe, version: v } = await repos.recipes.create({ name: 'Bol', category: 'gouter' }, [{ food_id: skyr.id, quantity: 1, unit: 'u', role: 'prot' }]);
     await repos.days.create('2026-12-01', 2000, [{ recipe_version_id: v.id, blocks: 1, macros: { prot: 10, fat: 0 } }]);
     await repos.templates.create('Semaine', [{ recipe_id: recipe.id, blocks: 1, macros: { prot: 10, fat: 0 } }]);
-    const file = await repos.backup.exportData('full');
-    expect(file.schema_version).toBe(SCHEMA_VERSION);
-    const back = parseExport(JSON.stringify(file));
-    expect(back.data.foods[0]).toMatchObject({ source: 'generic', generic_code: 'skyr-nature' });
-    expect(back.data.recipeVersions[0]!.lines[0]!.role).toBe('prot');
-
-    const badRole = structuredClone(file);
-    (badRole.data.recipeVersions[0]!.lines[0] as { role: string }).role = 'fibres';
-    expect(() => parseExport(JSON.stringify(badRole))).toThrow(ImportError);
-
-    const badMacros = JSON.parse(JSON.stringify(file)) as { data: { days: { entries: { macros: unknown }[] }[] } };
-    badMacros.data.days[0]!.entries[0]!.macros = { prot: 'x', fat: 0 };
-    expect(() => parseExport(JSON.stringify(badMacros))).toThrow(ImportError);
-  });
-
-  it('fichier v2 importé (migration 2 → 3 sans transformation)', async () => {
-    await repos.foods.create({ name: 'Riz', kcal_100g: 350, prot_100g: 7, carb_100g: 78, fat_100g: 1 });
-    const file = { ...(await repos.backup.exportData('catalog')), schema_version: 2 };
-    expect(parseExport(JSON.stringify(file)).schema_version).toBe(SCHEMA_VERSION);
+    for (const table of ['foods', 'recipes', 'recipeVersions', 'days', 'templates'] as const) {
+      for (const row of await db.table(table).toArray()) expect(entityError(table, row)).toBeNull();
+    }
+    expect((await db.foods.toArray())[0]).toMatchObject({ source: 'generic', generic_code: 'skyr-nature' });
   });
 });
 

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { RepeatDB } from '../src/data/db';
 import { createDexieRepos } from '../src/data/dexieRepos';
 import type { Repos } from '../src/data/repos';
-import { ImportError, parseExport } from '../src/domain/exportFormat';
+import { entityError } from '../src/domain/entities';
 import { byRecentUse, templateKcal } from '../src/domain/templates';
 import type { Template } from '../src/domain/types';
 
@@ -33,7 +33,7 @@ let n = 0;
 beforeEach(async () => {
   n++;
   db = new RepeatDB(`v14-${n}`);
-  repos = createDexieRepos(db, 'test');
+  repos = createDexieRepos(db);
   await db.open();
 });
 afterEach(async () => {
@@ -52,20 +52,11 @@ describe('modèles : utilisation', () => {
     expect((await repos.templates.list()).map((t) => t.name)).toEqual(['Avion', 'Course', 'Bureau']);
   });
 
-  it('last_used_at exporté, relu, validé ; absent accepté (anciens fichiers)', async () => {
+  it('last_used_at écrit par l\'app : accepté par un autre appareil', async () => {
     const t = await repos.templates.create('Sport', [{ recipe_id: 'r1', blocks: 1 }]);
     await repos.templates.markUsed(t.id);
-    const file = await repos.backup.exportData('full');
-    const back = parseExport(JSON.stringify(file));
-    if (back.export_type !== 'full') throw new Error('export complet attendu');
-    expect(back.data.templates[0]!.last_used_at).toEqual(expect.any(String));
-
-    const old = JSON.parse(JSON.stringify(file)) as { data: { templates: { last_used_at?: string }[] } };
-    delete old.data.templates[0]!.last_used_at;
-    expect(() => parseExport(JSON.stringify(old))).not.toThrow();
-
-    const bad = JSON.parse(JSON.stringify(file)) as { data: { templates: { last_used_at: unknown }[] } };
-    bad.data.templates[0]!.last_used_at = 42;
-    expect(() => parseExport(JSON.stringify(bad))).toThrow(ImportError);
+    const [row] = await db.templates.toArray();
+    expect(row!.last_used_at).toEqual(expect.any(String));
+    expect(entityError('templates', row)).toBeNull();
   });
 });

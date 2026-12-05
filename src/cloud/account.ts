@@ -3,10 +3,12 @@ import { AccountMismatchError, repos } from '../data';
 import { nowIso } from '../domain/dates';
 import { authMessage } from './authMessage';
 import { requireSupabase as client, supabase } from './client';
+import { cloudConfig } from './config';
 import { syncOnce } from './engine';
 import { SyncError } from './remote';
 import { createScheduler, type Scheduler } from './scheduler';
 import { account, syncView } from './session.svelte';
+import { readStoredUser, type StoredUser } from './storedSession';
 import { createSupabaseRemote } from './supabaseRemote';
 
 /** Échecs réseau consécutifs avant d'afficher une erreur (§3.7 : pas de message pour une coupure passagère). */
@@ -67,23 +69,42 @@ async function stopScheduler(): Promise<void> {
   await s?.stop();
 }
 
-async function onSession(session: Session | null): Promise<void> {
-  const userId = session?.user.id ?? null;
-  account.email = session?.user.email ?? null;
-  account.createdAt = session?.user.created_at ?? null;
-  if (userId === account.userId) return; // renouvellement du jeton
-  account.userId = userId;
+function storedUser(): StoredUser | null {
+  return cloudConfig ? readStoredUser(cloudConfig.url) : null;
+}
+
+async function setUser(user: StoredUser | null): Promise<void> {
+  account.email = user?.email ?? null;
+  account.createdAt = user?.createdAt ?? null;
+  if ((user?.id ?? null) === account.userId) return; // renouvellement du jeton
+  account.userId = user?.id ?? null;
   account.household = undefined;
   syncView.mismatch = false;
   await stopScheduler();
-  if (userId) startScheduler(userId);
+  if (user) startScheduler(user.id);
 }
 
-/** Démarrage de l'app : session existante, déclencheurs (§3.7). Sans configuration : rien. */
+async function onSession(session: Session | null): Promise<void> {
+  if (session) {
+    await setUser({ id: session.user.id, email: session.user.email ?? null, createdAt: session.user.created_at ?? null });
+    return;
+  }
+  // Session annoncée absente mais encore enregistrée : renouvellement impossible pour l'instant (hors ligne,
+  // serveur indisponible). supabase-js réessaie seul ; l'app reste ouverte (SPEC v1.7 §1.2).
+  if (storedUser()) return;
+  await setUser(null);
+}
+
+/**
+ * Démarrage de l'app : session enregistrée lue sans réseau, déclencheurs (§3.7). Sans configuration : rien.
+ * Synchrone jusqu'à `account.ready` : l'écran affiché (app ou connexion) est connu dès le premier rendu.
+ */
 export function startCloud(): void {
   const c = supabase();
   if (!c || started) return;
   started = true;
+  void setUser(storedUser());
+  account.ready = true;
   // Rappel synchrone, travail différé : pas d'appel à l'API d'authentification pendant sa notification.
   c.auth.onAuthStateChange((_event, session) => {
     setTimeout(() => void onSession(session), 0);
@@ -137,7 +158,7 @@ export async function eraseDeviceAndSync(): Promise<void> {
   if (userId) startScheduler(userId);
 }
 
-/** Suppression du compte et de ses données en ligne ; les données de l'appareil restent, détachées. */
+/** Suppression du compte, de ses données en ligne et de celles de l'appareil (SPEC v1.7 §2 : plus d'export pour les garder). */
 export async function deleteAccount(): Promise<void> {
   await stopScheduler();
   const { error } = await client().rpc('delete_account');
@@ -145,7 +166,7 @@ export async function deleteAccount(): Promise<void> {
     if (account.userId) startScheduler(account.userId);
     throw new Error(`Suppression impossible : ${error.message}`);
   }
-  await repos().sync.forget();
+  await repos().sync.eraseAll();
   // Session déjà invalide côté serveur : seule la copie locale est effacée.
   await client().auth.signOut({ scope: 'local' });
   clearAccount();
