@@ -16,10 +16,12 @@
     type Template,
   } from '../../domain/types';
   import { suggest, type Suggestion } from '../../domain/suggest';
+  import { canValidate } from '../../domain/progress';
   import { activePhase } from '../../domain/versions';
   import { currentPath, go, href, replace, route } from '../router.svelte';
   import { templateKcal } from '../../domain/templates';
   import { withoutParam, withParam, withReturn } from '../paths';
+  import { announceValidation } from '../progress.svelte';
   import { data } from '../store.svelte';
   import { CATEGORY_EMOJI } from '../categoryStyle';
   import BottomSheet from '../components/BottomSheet.svelte';
@@ -383,7 +385,11 @@
   }
 
   async function setStatus(status: Day['status']) {
-    if (day) await attempt(() => repos().days.update(day!.id, { status }), status === 'validated' ? 'Journée validée.' : 'Journée rouverte.');
+    if (!day) return;
+    const ok = await attempt(() => repos().days.update(day!.id, { status }));
+    if (!ok) return;
+    if (status === 'validated') await announceValidation(day.date);
+    else notify('Journée rouverte.');
   }
 
   async function resetDay() {
@@ -503,9 +509,12 @@
         {#if readOnly}
           <button onclick={() => setStatus('draft')}>Rouvrir la journée</button>
         {:else}
-          <button onclick={() => setStatus('validated')}>✓ Valider la journée</button>
+          <button disabled={!canValidate(date, todayLocal())} onclick={() => setStatus('validated')}>✓ Valider la journée</button>
         {/if}
       </div>
+      {#if !readOnly && !canValidate(date, todayLocal())}
+        <p class="small muted validate-hint">Tu pourras la valider le jour venu.</p>
+      {/if}
       <div class="more">
         {#if showTemplateForm}
           <form class="row" onsubmit={saveTemplate}>
@@ -857,6 +866,10 @@
     grid-template-columns: 1fr 1fr;
     gap: 0.6rem;
     margin-top: 0.75rem;
+  }
+  .validate-hint {
+    margin: 0.4rem 0 0;
+    text-align: right;
   }
   .more {
     display: flex;

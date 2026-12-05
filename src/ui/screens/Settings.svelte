@@ -48,11 +48,6 @@
   <AccountPanel />
 {/if}
 
-<section class="card">
-  <h2>Cible</h2>
-  <a class="btn" href={href('/phases')}>Gérer les phases</a>
-</section>
-
 {#if templates.length > 0}
   <section class="card">
     <h2>Modèles de journée</h2>
