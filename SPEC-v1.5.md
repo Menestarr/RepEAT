@@ -189,3 +189,4 @@ Voir `supabase/README.md` (déploiement possible par le workflow manuel `supabas
 
 - Connexion : supabase-js range toute réponse 5xx avec les échecs réseau (`AuthRetryableFetchError`). L'app affichait « Serveur injoignable » quand le serveur répondait mais échouait à envoyer l'e-mail (SMTP refusé). Seul le statut 0 donne désormais « Serveur injoignable » ; un 5xx affiche le statut et le message du serveur, avec un renvoi à la configuration SMTP si l'erreur concerne l'envoi de l'e-mail (`src/cloud/authMessage.ts`, testé).
 - Synchronisation : « Serveur injoignable ou indisponible » (les 5xx et 429 relancent aussi).
+- Saisie du code : le champ du code s'affiche après toute demande, même en erreur (le serveur peut envoyer l'e-mail puis répondre par une erreur : SMTP lent, délai de 60 s entre deux demandes), avec « Si un e-mail est arrivé malgré l'erreur, saisissez son code ». Bouton « J'ai déjà un code » sur l'étape de l'adresse.
