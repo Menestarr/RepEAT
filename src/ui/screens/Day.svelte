@@ -15,6 +15,7 @@
     type RecipeVersion,
     type Template,
   } from '../../domain/types';
+  import { carbTarget as carbTargetOf } from '../../domain/macroTarget';
   import { suggest, type Suggestion } from '../../domain/suggest';
   import { canValidate } from '../../domain/progress';
   import { activePhase } from '../../domain/versions';
@@ -137,13 +138,17 @@
   });
 
   /** « Pour compléter » (SPEC v1.5 §2) : masqué pendant une recherche et en lecture seule. */
+  const carbTarget = $derived(carbTargetOf(summary.target_kcal, phase?.prot_target_g, phase?.fat_target_g));
+
   const suggestions = $derived.by(() => {
     if (readOnly || query.trim()) return [];
     const protTarget = phase?.prot_target_g;
+    const fatTarget = phase?.fat_target_g;
     return suggest({
       recipes: recipes.map((recipe) => ({ recipe, version: currents.get(recipe.id) })),
       remainingKcal: summary.remaining_kcal,
       remainingProt: protTarget === undefined ? null : protTarget - summary.macros.prot,
+      remainingFat: fatTarget === undefined ? null : fatTarget - summary.macros.fat,
       inMenu: new Set(Object.keys(blocksByRecipe)),
     });
   });
@@ -446,7 +451,7 @@
     <a class="btn primary" href={href('/phases')}>Créer une phase</a>
   </div>
 {:else}
-  <DayHero {summary} phaseName={phase?.name} protTarget={phase?.prot_target_g} fatTarget={phase?.fat_target_g} />
+  <DayHero {summary} phaseName={phase?.name} protTarget={phase?.prot_target_g} fatTarget={phase?.fat_target_g} {carbTarget} />
 
   {#if !day}
     <section class="card start">
@@ -546,12 +551,12 @@
       {#each suggestions as s (s.recipe_id)}
         {@const r = recipeById.get(s.recipe_id)}
         <li>
-          <button class="pick" disabled={busy} onclick={() => addSuggestion(s)} aria-label="Ajouter {fmtInt(s.blocks * 100)} kcal de {s.name}, {fmtInt(s.prot)} g de protéines">
+          <button class="pick" disabled={busy} onclick={() => addSuggestion(s)} aria-label="Ajouter {fmtInt(s.blocks * 100)} kcal de {s.name}, {fmtInt(s.prot)} g de protéines, {fmtInt(s.fat)} g de lipides">
             <span class="emoji" aria-hidden="true">{r ? CATEGORY_EMOJI[r.category] : '🍴'}</span>
             <span class="grow tpl-text">
               <span class="name">{s.name}</span>
               <span class="small muted num">
-                {fmtInt(s.prot)} g de protéines
+                P {fmtInt(s.prot)} g · L {fmtInt(s.fat)} g
                 {#if s.in_menu}<span class="tag">au menu</span>{/if}
               </span>
             </span>

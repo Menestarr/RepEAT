@@ -5,6 +5,7 @@
   import { parseNumber } from '../../domain/format';
   import { DEFAULT_TOLERANCE_KCAL, JOKER_EVERY, MAX_JOKERS, type DayResult } from '../../domain/progress';
   import type { Phase } from '../../domain/types';
+  import { carbTarget, validateMacroSplit } from '../../domain/macroTarget';
   import { TOLERANCE_CHOICES, validateFatTarget, validateKcalTarget, validateProtTarget } from '../../domain/validation';
   import { activePhase } from '../../domain/versions';
   import { onDestroy, untrack } from 'svelte';
@@ -71,12 +72,19 @@
   const target = $derived(parseNumber(form.target));
   const prot = $derived(parseNumber(form.prot));
   const fat = $derived(parseNumber(form.fat));
+  /** Glucides calculés (SPEC v1.9 §5 bis) : définis si protéines et lipides sont valides et tiennent dans les kcal. */
+  const carbs = $derived(
+    target !== null && prot !== null && fat !== null && validateProtTarget(prot) === null && validateFatTarget(fat) === null && !validateMacroSplit(target, prot, fat)
+      ? carbTarget(target, prot, fat)
+      : undefined,
+  );
   const errors = $derived(
     [
       !active && !form.name.trim() ? 'Le nom est requis.' : null,
       target === null ? 'La cible est requise.' : validateKcalTarget(target),
       prot !== null ? validateProtTarget(prot) : form.prot.trim() ? 'La cible de protéines doit être un nombre.' : null,
       fat !== null ? validateFatTarget(fat) : form.fat.trim() ? 'La cible de lipides doit être un nombre.' : null,
+      target !== null && validateKcalTarget(target) === null && (prot ?? 0) >= 0 && (fat ?? 0) >= 0 ? validateMacroSplit(target, prot ?? undefined, fat ?? undefined) : null,
     ].filter((e): e is string => !!e),
   );
 
@@ -259,6 +267,9 @@
         <input id="ofat" inputmode="numeric" bind:value={form.fat} placeholder="Facultatif" />
       </div>
     </div>
+    <p class="small muted carbs">
+      {#if carbs !== undefined}Glucides : {carbs} g, calculés pour compléter les kcal.{:else}Glucides : calculés pour compléter les kcal, une fois protéines et lipides renseignés.{/if}
+    </p>
     {#if tried && errors.length}
       <ul class="errors">
         {#each errors as e (e)}<li>{e}</li>{/each}
@@ -479,6 +490,9 @@
   }
   .since {
     margin: 0 0 0.75rem;
+  }
+  .carbs {
+    margin: 0.4rem 0 0;
   }
   .hint {
     margin: 0.6rem 0 0;

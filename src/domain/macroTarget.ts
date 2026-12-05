@@ -147,3 +147,18 @@ export function validateMacroTarget(t: MacroTarget): string | null {
   }
   return null;
 }
+
+/**
+ * Cible de glucides (g), jamais saisie (SPEC v1.9 §5 bis) : ce qui reste des kcal une fois
+ * protéines et lipides servis, arrondi au gramme. Sans cible de protéines ou de lipides :
+ * undefined. Jamais négative (une phase reçue qui dépasse ses kcal donne 0).
+ */
+export function carbTarget(kcal: number, prot?: number, fat?: number): number | undefined {
+  if (prot === undefined || fat === undefined) return undefined;
+  return Math.max(0, Math.round((kcal - KCAL_PER_G.prot * prot - KCAL_PER_G.fat * fat) / KCAL_PER_G.carb));
+}
+
+/** Les protéines et les lipides saisis ne peuvent pas apporter plus de kcal que la cible. */
+export function validateMacroSplit(kcal: number, prot?: number, fat?: number): string | null {
+  return KCAL_PER_G.prot * (prot ?? 0) + KCAL_PER_G.fat * (fat ?? 0) > kcal ? 'Protéines et lipides dépassent la cible de kcal.' : null;
+}

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RepeatDB } from '../src/data/db';
 import { createDexieRepos } from '../src/data/dexieRepos';
 import { DataError } from '../src/data/repos';
+import { carbTarget, validateMacroSplit } from '../src/domain/macroTarget';
 import { entityError } from '../src/domain/entities';
 import { TOLERANCE_CHOICES, validateFatTarget, validateTolerance } from '../src/domain/validation';
 
@@ -87,5 +88,24 @@ describe('v1.9 : journée future', () => {
     expect((await repos.days.update(past.id, { status: 'validated' })).status).toBe('validated');
     expect((await repos.days.update(past.id, { status: 'draft' })).status).toBe('draft');
     expect((await repos.days.update(today.id, { status: 'draft' })).status).toBe('draft');
+  });
+});
+
+describe('v1.9 : glucides calculés', () => {
+  it('carbTarget', () => {
+    expect(carbTarget(2000, 150, 60)).toBe(215);
+    expect(carbTarget(2000, 150)).toBeUndefined();
+    expect(carbTarget(2000, undefined, 60)).toBeUndefined();
+    expect(carbTarget(2000, 150, 200)).toBe(0);
+    expect(carbTarget(2001, 150, 60)).toBe(215);
+  });
+
+  it('validateMacroSplit', () => {
+    expect(validateMacroSplit(2000, 150, 60)).toBeNull();
+    expect(validateMacroSplit(1140, 150, 60)).toBeNull();
+    expect(validateMacroSplit(1139, 150, 60)).toBe('Protéines et lipides dépassent la cible de kcal.');
+    expect(validateMacroSplit(2000, 150, 200)).not.toBeNull();
+    expect(validateMacroSplit(500, 150)).not.toBeNull();
+    expect(validateMacroSplit(500)).toBeNull();
   });
 });

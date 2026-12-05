@@ -4,6 +4,7 @@
   import { DEFAULT_TOLERANCE_KCAL } from '../../domain/progress';
   import { fmtBlocks, fmtInt, parseNumber } from '../../domain/format';
   import type { Phase } from '../../domain/types';
+  import { validateMacroSplit } from '../../domain/macroTarget';
   import { TOLERANCE_CHOICES, validateFatTarget, validateKcalTarget, validateProtTarget } from '../../domain/validation';
   import { activePhase } from '../../domain/versions';
   import { href, replace, route } from '../router.svelte';
@@ -44,6 +45,7 @@
       target === null ? 'La cible est requise.' : validateKcalTarget(target),
       prot !== null ? validateProtTarget(prot) : form.prot.trim() ? 'La cible de protéines doit être un nombre.' : null,
       fat !== null ? validateFatTarget(fat) : form.fat.trim() ? 'La cible de lipides doit être un nombre.' : null,
+      target !== null && validateKcalTarget(target) === null && (prot ?? 0) >= 0 && (fat ?? 0) >= 0 ? validateMacroSplit(target, prot ?? undefined, fat ?? undefined) : null,
       !form.start ? 'La date de début est requise.' : null,
     ].filter((e): e is string => !!e),
   );
