@@ -25,15 +25,7 @@
   const visible = $derived(filterByQuery(foods, (f) => f.name, query));
 </script>
 
-<div class="spread">
-  <h1>Aliments</h1>
-  <span class="row">
-    {#if isSignedIn()}
-      <button type="button" onclick={() => (scanning = true)}><Icon name="scan" size={20} /> Scanner</button>
-    {/if}
-    <a class="btn primary" href={href('/aliment/new')}>Personnalisé</a>
-  </span>
-</div>
+<h1>Aliments</h1>
 
 <ScanSheet
   open={scanning}
@@ -49,7 +41,13 @@
 />
 
 <div class="card">
-  <FoodPicker label="Rechercher un aliment à ajouter" onpick={(f) => go(`/aliment/${f.id}`)} />
+  <FoodPicker label="Ajouter un aliment" onpick={(f) => go(`/aliment/${f.id}`)} />
+  <div class="actions" class:single={!isSignedIn()}>
+    {#if isSignedIn()}
+      <button type="button" onclick={() => (scanning = true)}><Icon name="scan" size={20} /> Scanner</button>
+    {/if}
+    <a class="btn" href={href('/aliment/new')}>+ Personnalisé</a>
+  </div>
 </div>
 
 <h2>Mes aliments</h2>
@@ -89,6 +87,18 @@
 {/if}
 
 <style>
+  .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem;
+    margin-top: 0.75rem;
+  }
+  .actions.single {
+    grid-template-columns: 1fr;
+  }
+  .actions > * {
+    justify-content: center;
+  }
   ul.card {
     padding: 0 1rem;
   }
