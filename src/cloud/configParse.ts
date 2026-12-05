@@ -27,7 +27,7 @@ export function readCloudConfig(env: Record<string, string | undefined>): CloudC
 }
 
 /**
- * Content Security Policy de l'app (SPEC v1.5 §3.9).
+ * Content Security Policy de l'app (SPEC v1.5 §3.9), en balise <meta> et en en-tête HTTP (`_headers`, Cloudflare Pages).
  * - wasm-unsafe-eval : décodeur de codes-barres (zxing-wasm), auto-hébergé ;
  * - worker-src blob: : workers créés à partir de blobs par certaines bibliothèques ;
  * - connect-src : l'origine Supabase seulement si elle est configurée ;
