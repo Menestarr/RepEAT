@@ -184,3 +184,8 @@ Voir `supabase/README.md` (déploiement possible par le workflow manuel `supabas
 ## 9. v1.5.1
 
 - Feuilles du bas : à l'ouverture, `showModal()` donnait le focus à la croix (premier élément focusable) et Safari iOS l'entourait de l'anneau de focus (`--accent`, caramel en mode sombre). Le focus initial va au titre de la feuille (`tabindex="-1"`, sans contour), sauf si le contenu a déjà pris le focus. L'anneau reste affiché à la navigation au clavier.
+
+## 10. v1.5.2
+
+- Connexion : supabase-js range toute réponse 5xx avec les échecs réseau (`AuthRetryableFetchError`). L'app affichait « Serveur injoignable » quand le serveur répondait mais échouait à envoyer l'e-mail (SMTP refusé). Seul le statut 0 donne désormais « Serveur injoignable » ; un 5xx affiche le statut et le message du serveur, avec un renvoi à la configuration SMTP si l'erreur concerne l'envoi de l'e-mail (`src/cloud/authMessage.ts`, testé).
+- Synchronisation : « Serveur injoignable ou indisponible » (les 5xx et 429 relancent aussi).
