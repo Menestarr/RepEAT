@@ -1,33 +1,20 @@
 <script lang="ts">
   /**
    * Section « Compte » de Réglages (SPEC v1.5 §3.2, §3.8, §3.9 ; v1.6 §3.3 : profil, foyer, sécurité).
-   * Montée seulement si le compte en ligne est configuré.
+   * Montée seulement connecté : sans session, l'app affiche l'écran de connexion (v1.7 §1).
    */
-  import {
-    deleteAccount,
-    eraseDeviceAndSync,
-    refreshSyncView,
-    sendCode,
-    signOut,
-    signOutOthers,
-    syncNow,
-    verifyCode,
-  } from '../../cloud/account';
+  import { deleteAccount, eraseDeviceAndSync, refreshSyncView, signOut, signOutOthers, syncNow } from '../../cloud/account';
   import { account, syncView } from '../../cloud/session.svelte';
   import { formatAgoFr, formatDayFr } from '../../domain/dates';
   import { confirmAction } from '../confirm.svelte';
-  import { attempt, errorText, notify } from '../toast.svelte';
+  import { attempt } from '../toast.svelte';
   import BottomSheet from './BottomSheet.svelte';
   import HouseholdPanel from './HouseholdPanel.svelte';
+  import PrivacyNote from './PrivacyNote.svelte';
   import ProfileForm from './ProfileForm.svelte';
 
   const DELETE_WORD = 'SUPPRIMER';
 
-  let email = $state('');
-  let code = $state('');
-  let codeSent = $state(false);
-  let busy = $state(false);
-  let error = $state('');
   let signOutOpen = $state(false);
   let eraseOnSignOut = $state(true);
   let deleteOpen = $state(false);
@@ -54,44 +41,6 @@
     return n === 1 ? '1 modification' : `${n} modifications`;
   }
 
-  async function run(fn: () => Promise<void>) {
-    busy = true;
-    error = '';
-    try {
-      await fn();
-    } catch (e) {
-      error = errorText(e);
-    } finally {
-      busy = false;
-    }
-  }
-
-  /**
-   * Passe à la saisie du code même si la demande échoue : le serveur peut avoir envoyé
-   * l'e-mail tout en répondant par une erreur (SMTP lent, délai entre deux demandes).
-   */
-  function askCode(e: SubmitEvent) {
-    e.preventDefault();
-    void run(async () => {
-      try {
-        await sendCode(email);
-      } finally {
-        codeSent = true;
-        code = '';
-      }
-    });
-  }
-
-  function login(e: SubmitEvent) {
-    e.preventDefault();
-    void run(async () => {
-      await verifyCode(email, code);
-      codeSent = false;
-      code = '';
-      notify('Connecté.');
-    });
-  }
-
   async function confirmSignOut() {
     signOutOpen = false;
     const erase = eraseOnSignOut;
@@ -101,14 +50,14 @@
   async function confirmDelete() {
     deleteOpen = false;
     deleteWord = '';
-    await attempt(deleteAccount, 'Compte supprimé. Les données restent sur cet appareil.');
+    await attempt(deleteAccount, 'Compte supprimé.');
   }
 
   async function eraseForThisAccount() {
     const ok = await confirmAction({
       title: 'Effacer les données de cet appareil ?',
       message:
-        'Les aliments, recettes, phases, journées et modèles de cet appareil seront effacés, puis remplacés par ceux du compte connecté. Faites un export complet avant si vous voulez les garder.',
+        'Les aliments, recettes, phases, journées et modèles de cet appareil seront effacés, puis remplacés par ceux du compte connecté. Pour les garder, annulez et reconnectez-vous avec le compte d’origine.',
       confirmLabel: 'Effacer et continuer',
     });
     if (ok) await attempt(eraseDeviceAndSync);
@@ -128,54 +77,7 @@
 <section class="card">
   <h2>Compte</h2>
 
-  {#if account.userId === null}
-    <p class="small muted">
-      Facultatif : un compte sauvegarde vos données en ligne et les synchronise entre vos appareils. Sans compte, l'app
-      fonctionne hors ligne comme avant.
-    </p>
-    {#if !codeSent}
-      <form onsubmit={askCode}>
-        <div class="field">
-          <label for="account-email">Adresse e-mail</label>
-          <input id="account-email" type="email" autocomplete="email" required bind:value={email} />
-        </div>
-        <div class="row wrap">
-          <button class="primary" type="submit" disabled={busy || !email.trim()}>Recevoir un code</button>
-          <button type="button" class="ghost" disabled={busy || !email.trim()} onclick={() => ((codeSent = true), (error = ''))}>
-            J'ai déjà un code
-          </button>
-        </div>
-      </form>
-    {:else}
-      <form onsubmit={login}>
-        <p class="small">
-          {#if error}
-            Si un e-mail est arrivé à <strong>{email}</strong> malgré l'erreur, saisissez son code.
-          {:else}
-            Code envoyé à <strong>{email}</strong>. Il expire au bout de quelques minutes.
-          {/if}
-        </p>
-        <div class="field">
-          <label for="account-code">Code à 6 chiffres</label>
-          <input
-            id="account-code"
-            inputmode="numeric"
-            autocomplete="one-time-code"
-            pattern={'[0-9]{6,10}'}
-            maxlength="10"
-            required
-            bind:value={code}
-          />
-        </div>
-        <div class="row wrap">
-          <button class="primary" type="submit" disabled={busy || code.trim().length < 6}>Se connecter</button>
-          <button type="button" class="ghost" disabled={busy} onclick={() => (codeSent = false)}>Changer d'adresse</button>
-          <button type="button" class="ghost" disabled={busy} onclick={() => run(() => sendCode(email))}>Renvoyer</button>
-        </div>
-      </form>
-    {/if}
-    {#if error}<p class="errors" role="alert">{error}</p>{/if}
-  {:else}
+  {#if account.userId !== null}
     <p class="identity">
       <strong>{account.email}</strong>
       {#if account.createdAt}<span class="small muted">Compte créé le {formatDayFr(account.createdAt)}</span>{/if}
@@ -195,8 +97,8 @@
       <p class="small" class:sync-error={!!syncView.error && !syncView.running} aria-live="polite">{status}</p>
       {#if syncView.rejected > 0}
         <p class="small muted">
-          {syncView.rejected} élément(s) importé(s) d'un fichier ne peuvent pas être synchronisés (format non pris en charge) ;
-          ils restent sur cet appareil.
+          {syncView.rejected} élément(s) ancien(s) ne peuvent pas être synchronisés (format non pris en charge) ; ils
+          restent sur cet appareil.
         </p>
       {/if}
       {#if syncView.invalid > 0}
@@ -216,18 +118,7 @@
     {/if}
   {/if}
 
-  <details>
-    <summary class="small">Données et confidentialité</summary>
-    <p class="small muted">
-      Avec un compte, sont stockés : votre adresse e-mail et les données de l'app (aliments, recettes, phases, journées,
-      modèles) et, si vous le renseignez, votre nom affiché, chez Supabase, dans l'Union européenne. Les membres d'un foyer
-      voient son catalogue et les noms affichés, jamais les adresses e-mail ni les données personnelles des autres. Les
-      brouillons et les réglages restent sur l'appareil. Vos
-      journées alimentaires sont des données de santé : elles ne servent qu'à la synchronisation, ne sont ni analysées ni
-      partagées. « Supprimer mon compte » efface immédiatement le compte et toutes ses données en ligne ; l'export complet
-      reste disponible à tout moment.
-    </p>
-  </details>
+  <PrivacyNote />
 </section>
 
 {#if account.userId !== null && !syncView.mismatch}
@@ -259,8 +150,8 @@
 
 <BottomSheet open={deleteOpen} title="Supprimer mon compte" onclose={() => (deleteOpen = false)}>
   <p class="warning" role="alert">
-    <span aria-hidden="true">⚠️</span> Le compte et toutes ses données en ligne seront supprimés définitivement. Les données
-    de cet appareil restent (pensez à l'export complet), mais ne seront plus synchronisées.
+    <span aria-hidden="true">⚠️</span> Le compte, toutes ses données en ligne et celles de cet appareil seront supprimés
+    définitivement. Si vous êtes seul dans votre foyer, son catalogue est supprimé aussi ; sinon il reste aux autres membres.
   </p>
   <div class="field">
     <label for="delete-word">Tapez {DELETE_WORD} pour confirmer</label>
@@ -273,12 +164,6 @@
 </BottomSheet>
 
 <style>
-  form {
-    margin-bottom: 0.5rem;
-  }
-  details {
-    margin-top: 1rem;
-  }
   h3 {
     margin-top: 1.25rem;
   }
@@ -287,12 +172,6 @@
     flex-direction: column;
     gap: 0.1rem;
     overflow-wrap: anywhere;
-  }
-  summary {
-    cursor: pointer;
-    min-height: var(--tap);
-    display: flex;
-    align-items: center;
   }
   .mismatch {
     padding: 0.75rem 0.9rem;

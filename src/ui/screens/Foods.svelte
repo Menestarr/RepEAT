@@ -49,7 +49,7 @@
 />
 
 <div class="card">
-  <FoodPicker label="Ajouter depuis Ciqual" onpick={(f) => go(`/aliment/${f.id}`)} />
+  <FoodPicker label="Rechercher un aliment à ajouter" onpick={(f) => go(`/aliment/${f.id}`)} />
 </div>
 
 <h2>Mes aliments</h2>

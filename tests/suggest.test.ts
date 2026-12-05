@@ -170,7 +170,7 @@ describe('cible de protéines de la phase (SPEC v1.5 §1)', () => {
 
     beforeEach(async () => {
       db = new RepeatDB(`prot-${crypto.randomUUID()}`);
-      repos = createDexieRepos(db, 'test');
+      repos = createDexieRepos(db);
       await db.open();
     });
 

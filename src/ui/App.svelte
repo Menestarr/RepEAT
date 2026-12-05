@@ -3,20 +3,19 @@
   import { useRegisterSW } from 'virtual:pwa-register/svelte';
   import { startCloud } from '../cloud/account';
   import { cloudEnabled } from '../cloud/config';
-  import { isSignedIn, syncView } from '../cloud/session.svelte';
+  import { account, syncView } from '../cloud/session.svelte';
   import { repos } from '../data';
-  import { daysSince } from '../domain/dates';
   import { mustInstallFirst, requestPersistentStorage } from '../platform';
-  import ImportPanel from './components/ImportPanel.svelte';
   import { href, replace, route } from './router.svelte';
   import ConfirmDialog from './components/ConfirmDialog.svelte';
-  import { data, editing } from './store.svelte';
+  import { editing } from './store.svelte';
   import { dismiss, toasts } from './toast.svelte';
   import Catalogue from './screens/Catalogue.svelte';
   import Day from './screens/Day.svelte';
   import FoodEdit from './screens/FoodEdit.svelte';
   import Foods from './screens/Foods.svelte';
   import InstallGate from './screens/InstallGate.svelte';
+  import LoginScreen from './screens/LoginScreen.svelte';
   import Icon, { type IconName } from './components/Icon.svelte';
   import Phases from './screens/Phases.svelte';
   import RecipeEdit from './screens/RecipeEdit.svelte';
@@ -27,15 +26,13 @@
 
   const { needRefresh, updateServiceWorker } = useRegisterSW({ immediate: true });
 
-  let empty = $state(false);
-  let restoreDismissed = $state(false);
-  let lastExport = $state<string | undefined>(undefined);
-  let reminderDismissed = $state(false);
+  // Compte obligatoire (SPEC v1.7 §1) : session enregistrée lue avant le premier rendu, synchronisation au démarrage.
+  // Sans configuration (serveur de dev, tests) : app locale, comme avant la v1.5.
+  if (!blocked) startCloud();
+  const needsLogin = $derived(cloudEnabled && account.userId === null);
 
   onMount(async () => {
     if (blocked) return;
-    // Compte facultatif (SPEC v1.5 §3) : session existante, synchronisation au démarrage.
-    startCloud();
     // Brouillons de recette de plus de 30 jours (SPEC v1.1 §6.4) ; un échec n'est pas bloquant.
     void repos().drafts.purge().catch(() => undefined);
     const s = await repos().settings.get();
@@ -44,21 +41,6 @@
       if (granted !== null) await repos().settings.set({ persist_granted: granted });
     }
   });
-
-  $effect(() => {
-    void data.rev;
-    if (blocked) return;
-    void repos()
-      .backup.isEmpty()
-      .then((e) => (empty = e));
-    void repos()
-      .settings.get()
-      .then((s) => (lastExport = s.last_full_export_at));
-  });
-
-  // Compte synchronisé depuis moins de 7 jours : il tient lieu de sauvegarde, pas de rappel d'export.
-  const syncedRecently = $derived(isSignedIn() && syncView.lastSuccessAt !== null && daysSince(syncView.lastSuccessAt) <= 7);
-  const needsBackup = $derived(!empty && !syncedRecently && (lastExport === undefined || daysSince(lastExport) > 7));
 
   const section = $derived(route.parts[0] ?? 'jour');
 
@@ -87,6 +69,10 @@
 
 {#if blocked}
   <InstallGate />
+{:else if cloudEnabled && !account.ready}
+  <!-- Lecture de la session enregistrée, synchrone : jamais visible. -->
+{:else if needsLogin}
+  <LoginScreen />
 {:else}
   <main class:sheet={section === 'feuille'}>
     {#if $needRefresh}
@@ -101,25 +87,10 @@
       </div>
     {/if}
 
-    {#if empty && !restoreDismissed && !isSignedIn()}
-      <div class="card restore">
-        <h2>Bienvenue</h2>
-        <p>La base est vide. Restaurez une sauvegarde (export complet) ou un catalogue partagé, ou commencez de zéro.</p>
-        {#if cloudEnabled}
-          <p>Vous avez un compte ? <a href={href('/reglages')}>Connectez-vous dans Réglages</a> pour retrouver vos données.</p>
-        {/if}
-        <ImportPanel />
-        <button class="ghost" onclick={() => (restoreDismissed = true)}>Commencer sans importer</button>
-      </div>
-    {:else if needsBackup && !reminderDismissed && section !== 'feuille'}
-      <div class="banner" role="status">
-        <span>
-          {lastExport ? 'Dernier export complet il y a plus de 7 jours.' : 'Aucun export complet pour l’instant.'}
-        </span>
-        <span class="row">
-          <button class="ghost" onclick={() => (reminderDismissed = true)}>Plus tard</button>
-          <a class="btn primary" href={href('/reglages')}>Sauvegarder</a>
-        </span>
+    {#if syncView.mismatch && section !== 'reglages'}
+      <div class="banner" role="alert">
+        <span>Cet appareil contient les données d'un autre compte : synchronisation en pause.</span>
+        <a class="btn primary" href={href('/reglages')}>Choisir</a>
       </div>
     {/if}
 
@@ -171,9 +142,6 @@
     max-width: 760px;
     margin: 0 auto;
     padding: calc(env(safe-area-inset-top, 0px) + 1rem) 1rem calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 1.5rem);
-  }
-  .restore {
-    border-color: var(--accent);
   }
   nav {
     position: fixed;

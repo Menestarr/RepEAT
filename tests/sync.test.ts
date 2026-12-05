@@ -7,7 +7,6 @@ import { RepeatDB } from '../src/data/db';
 import { createDexieRepos } from '../src/data/dexieRepos';
 import { OutboxError } from '../src/data/outbox';
 import { AccountMismatchError, type Repos } from '../src/data/repos';
-import { buildExport } from '../src/domain/exportFormat';
 import type { Food } from '../src/domain/types';
 import { FakeRemote } from './fakeRemote';
 import { food } from './helpers';
@@ -21,7 +20,7 @@ const opened: RepeatDB[] = [];
 
 async function device(): Promise<Device> {
   const db = new RepeatDB(`sync-${crypto.randomUUID()}`);
-  const repos = createDexieRepos(db, 'test');
+  const repos = createDexieRepos(db);
   await db.open();
   opened.push(db);
   const d: Device = { db, repos, changes: 0 };
@@ -35,6 +34,11 @@ const sync = (d: Device, remote: FakeRemote, user = USER) => syncOnce(d.repos.sy
 const pullOnly = async (d: Device, remote: FakeRemote) =>
   d.repos.sync.applyPulled(USER, USER, await remote.as(USER).pull(USER, await d.repos.sync.cursor(USER), 1000));
 
+/** Écriture directe en base (données anciennes, lot massif) : la file est alimentée par le middleware. */
+async function seedFoods(d: Device, foods: Food[]): Promise<void> {
+  await d.db.transaction('rw', ['foods', 'outbox'], () => d.db.foods.bulkPut(foods));
+}
+
 async function outboxKeys(d: Device): Promise<string[]> {
   return (await d.db.outbox.toArray()).map((r) => r.key).sort();
 }
@@ -45,7 +49,7 @@ afterEach(async () => {
 });
 
 describe("file d'envoi", () => {
-  it('chaque écriture des repositories entre dans la file, import compris', async () => {
+  it('chaque écriture des repositories entre dans la file, écriture directe comprise', async () => {
     const d = await device();
     const riz = await d.repos.foods.create(RIZ);
     const ciq = await d.repos.foods.fromCiqual({
@@ -73,16 +77,14 @@ describe("file d'envoi", () => {
 
     const other = await device();
     const imported = food({ id: crypto.randomUUID() });
-    await other.repos.backup.apply(
-      buildExport('catalog', { foods: [imported], recipes: [], recipeVersions: [], phases: [], days: [], templates: [], settings: {} }, 'test', ''),
-    );
+    await seedFoods(other, [imported]);
     expect(await outboxKeys(other)).toEqual([`foods:${imported.id}`]);
   });
 
   it('brouillons et réglages ne sont jamais mis en file', async () => {
     const d = await device();
     await d.repos.drafts.put({ id: 'dr1', name: 'X', category: 'plat', lines: [], updated_at: '2026-11-01T00:00:00.000Z' } as never);
-    await d.repos.settings.set({ last_full_export_at: '2026-11-01T00:00:00.000Z' });
+    await d.repos.settings.set({ persist_granted: true });
     await d.repos.drafts.remove('dr1');
     expect(await d.db.outbox.count()).toBe(0);
   });
@@ -305,13 +307,11 @@ describe('synchronisation', () => {
     expect(await a.repos.sync.cursor(USER)).toBe(remote.seq);
   });
 
-  it("entité non envoyable (identifiant non standard) : comptée, gardée localement, n'empêche pas l'envoi", async () => {
+  it("entité non envoyable (identifiant non standard, ancien import) : comptée, gardée localement, n'empêche pas l'envoi", async () => {
     const remote = new FakeRemote();
     const a = await device();
     const bad = food({ id: 'f-maison' });
-    await a.repos.backup.apply(
-      buildExport('catalog', { foods: [bad], recipes: [], recipeVersions: [], phases: [], days: [], templates: [], settings: {} }, 'test', ''),
-    );
+    await seedFoods(a, [bad]);
     const ok = await a.repos.foods.create(RIZ);
     await sync(a, remote);
     expect([...remote.rows.keys()]).toEqual([`${USER}:foods:${ok.id}`]);
@@ -335,9 +335,7 @@ describe('synchronisation', () => {
     const remote = new FakeRemote();
     const a = await device();
     const foods = Array.from({ length: 1201 }, (_, i) => food({ id: crypto.randomUUID(), name: `A${i}` }));
-    await a.repos.backup.apply(
-      buildExport('catalog', { foods, recipes: [], recipeVersions: [], phases: [], days: [], templates: [], settings: {} }, 'test', ''),
-    );
+    await seedFoods(a, foods);
     await sync(a, remote);
     expect(remote.pushes).toBe(3);
     const b = await device();

@@ -1,7 +1,7 @@
 /**
  * Normalisation d'une réponse Open Food Facts (API v2, produit par code-barres).
  * Module pur, sans API Deno : partagé par l'Edge Function, les tests (Vitest) et le
- * client (types de la réponse). SPEC v1.5 §4.1.
+ * client (types de la réponse). SPEC v1.5 §4.1, v1.7 §3.
  */
 
 /** Champs demandés à OFF (paramètre `fields`) : réponse courte, rien d'inutile en cache. */
@@ -32,8 +32,14 @@ export type OffProduct = {
   quantity?: string;
 };
 
-/** Réponse de l'Edge Function `off-product` (HTTP 200). */
-export type OffLookup = { found: true; product: OffProduct } | { found: false; barcode: string };
+/**
+ * Produit inconnu d'OFF mais saisi par des utilisateurs (base commune, SPEC v1.7 §3) : `proposed` tant qu'un seul
+ * compte l'a saisi, `confirmed` quand deux comptes au moins ont saisi des valeurs concordantes.
+ */
+export type CommunityInfo = { status: 'proposed' | 'confirmed'; scans: number };
+
+/** Réponse de l'Edge Function `off-product` (HTTP 200). `community` : produit de la base commune, pas d'OFF. */
+export type OffLookup = { found: true; product: OffProduct; community?: CommunityInfo } | { found: false; barcode: string };
 
 /** Erreur de l'Edge Function (HTTP 4xx/5xx) : code stable et message lisible en français. */
 export type OffErrorBody = { error: string; message: string };
@@ -106,4 +112,25 @@ export function offFoodName(p: Pick<OffProduct, 'name' | 'brand'>): string {
   if (!name) return brand ?? '';
   if (!brand || name.toLocaleLowerCase('fr').includes(brand.toLocaleLowerCase('fr'))) return name;
   return `${name} (${brand})`;
+}
+
+/** Ligne de `products` (base commune) → produit et origine. Nombres renvoyés en texte par PostgREST pour `numeric`. */
+export function productFromRow(row: Record<string, unknown>): { product: OffProduct; community?: CommunityInfo } | null {
+  const barcode = row.barcode;
+  if (!isBarcodeParam(barcode)) return null;
+  const product: OffProduct = {
+    barcode,
+    name: text(row.name),
+    brand: text(row.brand),
+    kcal_100g: round1(amount(row.kcal_100g)),
+    prot_100g: round1(amount(row.prot_100g)),
+    carb_100g: round1(amount(row.carb_100g)),
+    fat_100g: round1(amount(row.fat_100g)),
+    per: row.per === '100ml' ? '100ml' : '100g',
+  };
+  const quantity = text(row.quantity);
+  if (quantity) product.quantity = quantity;
+  if (row.source !== 'user') return { product };
+  const scans = typeof row.scan_count === 'number' && Number.isInteger(row.scan_count) ? row.scan_count : 0;
+  return { product, community: { status: row.status === 'confirmed' ? 'confirmed' : 'proposed', scans } };
 }

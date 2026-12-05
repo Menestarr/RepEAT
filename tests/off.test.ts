@@ -138,7 +138,7 @@ describe('aliments Open Food Facts (repository)', () => {
 
   beforeEach(async () => {
     db = new RepeatDB(`off-${++n}`);
-    repos = createDexieRepos(db, 'test');
+    repos = createDexieRepos(db);
     await db.open();
   });
   afterEach(async () => {

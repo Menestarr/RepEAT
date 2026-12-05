@@ -5,8 +5,7 @@
 import type { CiqualFood } from '../ciqual/format';
 import type { GenericFood } from '../generic/foods';
 import type { OffProduct } from '../../supabase/functions/off-product/normalize';
-import type { EntityTables, ExportFile, ExportType } from '../domain/exportFormat';
-import type { MergePlan } from '../domain/merge';
+import type { EntityTables } from '../domain/entities';
 import type { FoodDraft } from '../domain/validation';
 import type { SyncedTable } from './db';
 import type {
@@ -43,9 +42,10 @@ export interface FoodRepo {
   /**
    * Crée l'aliment d'un produit Open Food Facts avec les valeurs vérifiées par l'utilisateur
    * (`edits`) ; les valeurs absentes d'OFF sont signalées (missing_flags). Code déjà présent :
-   * l'aliment existant est renvoyé, désarchivé si besoin.
+   * l'aliment existant est renvoyé, désarchivé si besoin. `source` : 'custom' pour un produit de la base commune
+   * saisi par des utilisateurs (SPEC v1.7 §3), pas par Open Food Facts.
    */
-  fromOff(product: OffProduct, edits: FoodDraft): Promise<Food>;
+  fromOff(product: OffProduct, edits: FoodDraft, source?: 'off' | 'custom'): Promise<Food>;
   update(id: string, patch: Partial<FoodDraft> & { archived?: boolean }): Promise<Food>;
   /** Recettes dont la version courante utilise cet aliment avec un instantané différent de ses valeurs actuelles. */
   outdatedRecipes(foodId: string): Promise<Recipe[]>;
@@ -130,15 +130,6 @@ export interface SettingsRepo {
   set(patch: Partial<Settings>): Promise<void>;
 }
 
-export interface BackupRepo {
-  isEmpty(): Promise<boolean>;
-  exportData(type: ExportType): Promise<ExportFile>;
-  /** Aperçu de la fusion sans rien écrire. */
-  preview(file: ExportFile): Promise<MergePlan>;
-  /** Fusion dans une seule transaction (le plan est recalculé à l'intérieur). */
-  apply(file: ExportFile): Promise<MergePlan>;
-}
-
 /** Entité locale prête à l'envoi. `stamp` : son contenu au moment de la lecture (acquittement). */
 export type SyncChange = { table: SyncedTable; id: string; data: EntityTables[SyncedTable][number]; stamp: string };
 
@@ -172,6 +163,8 @@ export type SyncStatus = {
  */
 export interface SyncRepo {
   status(): Promise<SyncStatus>;
+  /** Au moins une entité (même supprimée) sur l'appareil. */
+  hasData(): Promise<boolean>;
   /**
    * Rattache l'appareil au compte. Première liaison avec des données : tout entre dans la file d'envoi.
    * `mismatch` : les données appartiennent à un autre compte, rien n'est modifié.
@@ -198,8 +191,6 @@ export interface SyncRepo {
   recordResult(result: { ok: true; at: string } | { ok: false; error: string }): Promise<void>;
   /** Efface les données de l'appareil (entités, brouillons, file, état). Les réglages restent. */
   eraseAll(): Promise<void>;
-  /** Détache l'appareil du compte (compte supprimé) : données gardées, file et curseur vidés. */
-  forget(): Promise<void>;
 }
 
 export class AccountMismatchError extends Error {}
@@ -212,7 +203,6 @@ export type Repos = {
   days: DayRepo;
   templates: TemplateRepo;
   settings: SettingsRepo;
-  backup: BackupRepo;
   sync: SyncRepo;
   /** Notifié après chaque écriture réussie. Renvoie la fonction de désabonnement. */
   onChange(cb: () => void): () => void;

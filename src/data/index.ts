@@ -10,6 +10,6 @@ let instance: Repos | null = null;
 
 /** Repositories de l'application (base IndexedDB « repeat »). */
 export function repos(): Repos {
-  instance ??= createDexieRepos(new RepeatDB(), __APP_VERSION__);
+  instance ??= createDexieRepos(new RepeatDB());
   return instance;
 }
