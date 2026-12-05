@@ -19,7 +19,16 @@ import {
 } from '../domain/types';
 import { indicativeFields, unitDefaultsFor } from '../domain/unitDefaults';
 import { DEFAULT_UNIT_STEP, hasUnitWeight } from '../domain/units';
-import { defaultDensity, validateBlocks, validateFood, validateKcalTarget, validateLines, validateProtTarget, validateTolerance } from '../domain/validation';
+import {
+  defaultDensity,
+  validateBlocks,
+  validateFatTarget,
+  validateFood,
+  validateKcalTarget,
+  validateLines,
+  validateProtTarget,
+  validateTolerance,
+} from '../domain/validation';
 import { byRecentUse } from '../domain/templates';
 import { currentVersion, sameLines, sortVersions } from '../domain/versions';
 import type { RepeatDB } from './db';
@@ -456,11 +465,13 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
       async create(p) {
         fail(validateKcalTarget(p.kcal_target));
         if (p.prot_target_g !== undefined) fail(validateProtTarget(p.prot_target_g));
+        if (p.fat_target_g !== undefined) fail(validateFatTarget(p.fat_target_g));
         if (p.tolerance_kcal !== undefined) fail(validateTolerance(p.tolerance_kcal));
         if (!p.name.trim()) throw new DataError('Le nom de la phase est requis.');
         const now = nowIso();
         const phase: Phase = { id: newId(), name: p.name.trim(), kcal_target: p.kcal_target, start_date: p.start_date, created_at: now, updated_at: now };
         if (p.prot_target_g !== undefined) phase.prot_target_g = p.prot_target_g;
+        if (p.fat_target_g !== undefined) phase.fat_target_g = p.fat_target_g;
         if (p.tolerance_kcal !== undefined) phase.tolerance_kcal = p.tolerance_kcal;
         return write('phase', ['phases'], async () => {
           await db.phases.add(phase);
@@ -470,12 +481,14 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
       async update(id, patch) {
         if (patch.kcal_target !== undefined) fail(validateKcalTarget(patch.kcal_target));
         if (patch.prot_target_g !== undefined) fail(validateProtTarget(patch.prot_target_g));
+        if (patch.fat_target_g !== undefined) fail(validateFatTarget(patch.fat_target_g));
         if (patch.tolerance_kcal !== undefined) fail(validateTolerance(patch.tolerance_kcal));
         return write('phase', ['phases'], async () => {
           const cur = await mustGet(db.phases.get(id), 'Phase');
           const next: Phase = { ...cur, ...patch, updated_at: nowIso() };
           // Cible effacée : clé retirée, même JSON qu'une phase qui n'en a jamais eu.
           if (next.prot_target_g === undefined) delete next.prot_target_g;
+          if (next.fat_target_g === undefined) delete next.fat_target_g;
           if (next.tolerance_kcal === undefined) delete next.tolerance_kcal;
           await db.phases.put(next);
           return next;

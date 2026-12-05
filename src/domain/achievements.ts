@@ -60,12 +60,12 @@ const def = (
 
 export const ACHIEVEMENTS: readonly AchievementDef[] = [
   def('first-success', 'regularite', '🌱', 'Premier pas', 'Ta première journée réussie.'),
-  def('streak-3', 'regularite', '🔥', 'Lancé', 'Une série de 3 journées réussies.', 3),
-  def('streak-7', 'regularite', '📅', 'Une semaine', 'Une série de 7 journées réussies.', 7),
-  def('streak-14', 'regularite', '💪', 'Deux semaines', 'Une série de 14 journées réussies.', 14),
-  def('streak-30', 'regularite', '🌟', 'Un mois', 'Une série de 30 journées réussies.', 30),
-  def('streak-60', 'regularite', '🏔️', 'Deux mois', 'Une série de 60 journées réussies.', 60),
-  def('streak-100', 'regularite', '👑', 'Cent jours', 'Une série de 100 journées réussies.', 100),
+  def('streak-3', 'regularite', '🔥', 'Lancé', 'Une série de 3 jours.', 3),
+  def('streak-7', 'regularite', '📅', 'Une semaine', 'Une série de 7 jours.', 7),
+  def('streak-14', 'regularite', '💪', 'Deux semaines', 'Une série de 14 jours.', 14),
+  def('streak-30', 'regularite', '🌟', 'Un mois', 'Une série de 30 jours.', 30),
+  def('streak-60', 'regularite', '🏔️', 'Deux mois', 'Une série de 60 jours.', 60),
+  def('streak-100', 'regularite', '👑', 'Cent jours', 'Une série de 100 jours.', 100),
   def('total-50', 'regularite', '🎯', '50 journées', '50 journées réussies au total.', 50),
   def('total-200', 'regularite', '🏆', '200 journées', '200 journées réussies au total.', 200),
   def('joker-saved', 'regularite', '🃏', 'Sauvé par le joker', 'Un joker a protégé ta série.'),
@@ -196,7 +196,7 @@ export function computeAchievements(input: AchievementInput): AchievementState[]
   const foods = live(input.foods);
   const firstFood = (pred: (f: Food) => boolean): string | undefined => min(foods.filter(pred).map((f) => localDate(f.created_at)));
 
-  const streakAt = (n: number): string | undefined => progress.days.find((r) => r.outcome === 'success' && r.streak >= n)?.date;
+  const streakAt = (n: number): string | undefined => progress.days.find((r) => (r.outcome === 'success' || r.outcome === 'joker') && r.streak >= n)?.date;
 
   const results: Record<string, Result> = {
     'first-success': { earned: successes[0] },

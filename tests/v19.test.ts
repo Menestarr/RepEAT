@@ -4,7 +4,7 @@ import { RepeatDB } from '../src/data/db';
 import { createDexieRepos } from '../src/data/dexieRepos';
 import { DataError } from '../src/data/repos';
 import { entityError } from '../src/domain/entities';
-import { TOLERANCE_CHOICES, validateTolerance } from '../src/domain/validation';
+import { TOLERANCE_CHOICES, validateFatTarget, validateTolerance } from '../src/domain/validation';
 
 const mk = () => createDexieRepos(new RepeatDB(`v19-${crypto.randomUUID()}`));
 const base = { name: 'Sèche', kcal_target: 1900, start_date: '2026-11-01' };
@@ -40,6 +40,34 @@ describe('v1.9 : marge de réussite', () => {
     await expect(repos.phases.update(p.id, { tolerance_kcal: 400 })).rejects.toThrow(DataError);
     const q = await repos.phases.create(base);
     expect('tolerance_kcal' in q).toBe(false);
+  });
+});
+
+describe('v1.9 : cible de lipides', () => {
+  it('validateFatTarget', () => {
+    for (const n of [0, 5, 70, 100]) expect(validateFatTarget(n)).toBeNull();
+    for (const n of [-5, 3, 72.5, NaN, Infinity]) expect(validateFatTarget(n)).not.toBeNull();
+  });
+
+  it('entityError sur fat_target_g', () => {
+    const ph = { id: 'p1', ...base, created_at: '2026-11-01T10:00:00.000Z', updated_at: '2026-11-01T10:00:00.000Z' };
+    expect(entityError('phases', { ...ph, fat_target_g: 70 })).toBeNull();
+    expect(entityError('phases', { ...ph, fat_target_g: 0 })).toBeNull();
+    expect(entityError('phases', { ...ph, fat_target_g: -5 })).not.toBeNull();
+    expect(entityError('phases', { ...ph, fat_target_g: '70' })).not.toBeNull();
+  });
+
+  it('repo : création, modification, retrait (clé supprimée)', async () => {
+    const repos = mk();
+    const p = await repos.phases.create({ ...base, fat_target_g: 70 });
+    expect(p.fat_target_g).toBe(70);
+    expect((await repos.phases.update(p.id, { fat_target_g: 60 })).fat_target_g).toBe(60);
+    expect((await repos.phases.update(p.id, { name: 'Autre' })).fat_target_g).toBe(60);
+    const cleared = await repos.phases.update(p.id, { fat_target_g: undefined });
+    expect('fat_target_g' in cleared).toBe(false);
+    expect('fat_target_g' in (await repos.phases.list())[0]!).toBe(false);
+    await expect(repos.phases.create({ ...base, fat_target_g: -5 })).rejects.toThrow(DataError);
+    expect('fat_target_g' in (await repos.phases.create(base))).toBe(false);
   });
 });
 

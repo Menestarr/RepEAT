@@ -31,13 +31,15 @@ Pour chaque date du **début** (première journée validée, toutes dates confon
 
 ### 2.2 Série
 
-- Série en cours = nombre de journées `success` depuis la dernière cassure. Une journée `joker` relie sans compter.
+- Série en cours = nombre de journées `success` ou `joker` depuis la dernière cassure. Un jour couvert par un joker est un
+  jour OK pour la série, quelles que soient ses kcal (validé hors marge, brouillon ou absent).
 - Une journée `missed` non couverte casse la série (retour à 0).
 - Meilleure série = maximum atteint par la série en cours sur tout l'historique.
 
 ### 2.3 Jokers
 
-- Chaque **semaine réussie**, soit 7 journées `success` dans la série en cours (jokers non comptés), rapporte 1 joker.
+- Chaque **semaine réussie**, soit 7 journées `success` dans la série en cours (jours `joker` non comptés : seules les
+  vraies réussites rapportent un joker), rapporte 1 joker.
 - Réserve plafonnée à 2 jokers (`MAX_JOKERS`) : au-delà, le joker gagné est perdu. Raison : sans plafond, une longue série
   rendrait la règle inopérante pendant des semaines.
 - Consommation automatique : la première journée `missed` avec un joker en réserve devient `joker`.
@@ -46,10 +48,13 @@ Pour chaque date du **début** (première journée validée, toutes dates confon
 
 ## 3. Objectif
 
+- L'objectif d'une phase : cible de kcal, de protéines (v1.5, facultative) et de **lipides** (`Phase.fat_target_g?: number`,
+  grammes, multiple de 5, facultative ; même règles que les protéines). Seules les kcal décident de la réussite d'une journée ;
+  protéines et lipides sont des repères (en-tête de l'écran Jour, succès Protéines).
+- `DayHero` : avec une cible de lipides, la ligne des lipides affiche « L x / cible g » et le reste, en vert à ±5 g, comme les protéines.
 - `Phase.tolerance_kcal?: number` : marge de réussite en kcal, multiple de 50, de 0 à 300. Absent : 100 kcal
   (`DEFAULT_TOLERANCE_KCAL`). Validée à la réception (`entities.ts`), à la création et à la modification (`validation.ts`).
-- Symétrique : en dessous comme au-dessus de la cible. Une marge asymétrique (prise de masse : seul le manque compte) est
-  envisageable plus tard, par phase.
+- Symétrique : en dessous comme au-dessus de la cible (décision produit, prise de masse comprise).
 - Formulaire de phase : champ « Marge de réussite » (liste : 0, 50, 100, 150, 200, 300 kcal ; défaut 100).
 - Champ ignoré par une app v1.8 : la phase reste valide, la marge est conservée tant que cette app ne la modifie pas
   (`PhaseRepo.update` réécrit l'objet par décomposition).
@@ -109,8 +114,9 @@ Succès verrouillé à compteur : progression `valeur / objectif` affichée (ex.
      Calendrier des 5 dernières semaines (lundi à dimanche) : pastille par date, `success` pleine (couleur `--ok`), `joker`
      contour + 🃏, `missed` neutre (`--surface-2`, jamais de rouge), `pending` anneau, avant le début ou futur : vide. Appui sur
      une date : `#/jour?date=…`. Légende.
-  2. **Objectif** : phase active (nom, kcal, protéines, marge) ; « Modifier » vers `#/phases?modifier=<id>` (formulaire pré-rempli),
-     « Gérer les phases ». Sans phase : invitation à en créer une.
+  2. **Objectif** : réglage sur place de la phase active : kcal, protéines, lipides, marge (« Enregistrer » modifie la phase ;
+     les journées en brouillon suivent, les validées gardent leur cible de kcal). Nom et date de la phase affichés ; « Gérer les
+     phases » vers `#/phases` (nouvelle phase, historique). Sans phase : même formulaire avec un nom, crée une phase qui commence aujourd'hui.
   3. **Succès** : par groupe, cartes en grille (émoji, titre, description, date d'obtention ou progression). Verrouillés en grisé.
      Compteur « N / total ».
 - Accessibilité : calendrier en liste de dates avec libellé (« lundi 30 novembre : réussie ») ; animations limitées, coupées
@@ -119,7 +125,7 @@ Succès verrouillé à compteur : progression `valeur / objectif` affichée (ex.
 ## 6. Hors v1.9
 
 - Liste de courses depuis les journées prévues.
-- Marge asymétrique, objectifs autres que les kcal.
+- Réussite sur les protéines ou les lipides (seules les kcal comptent).
 - Succès et séries partagés dans le foyer (exigerait une table serveur d'agrégats, opt-in, RLS).
 
 ## 7. Tests

@@ -110,10 +110,10 @@ describe('régularité', () => {
     expect(s.get('streak-7').progress).toEqual({ value: 3, goal: 7 });
   });
 
-  it('une série reliée par un joker atteint le seuil à la bonne date', () => {
-    // 7 réussies, 1 jour manqué couvert, puis 7 : série 14 au 2026-11-15
+  it('une série avec un joker (compté) atteint le seuil à la bonne date', () => {
+    // 7 réussies, 1 jour manqué couvert, puis 7 : série de 14 (joker compris) au 2026-11-14
     const days = [...run('2026-11-01', 7), ...run('2026-11-09', 7)];
-    expect(states({ days, today: '2026-11-15' }).get('streak-14').earned_on).toBe('2026-11-15');
+    expect(states({ days, today: '2026-11-15' }).get('streak-14').earned_on).toBe('2026-11-14');
   });
 
   it('total-50 et total-200 : N-ième journée réussie, séries cassées comprises', () => {

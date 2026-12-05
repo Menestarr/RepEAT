@@ -205,23 +205,34 @@ describe('computeProgress : série et jokers', () => {
     const p = computeProgress(days, [], '2026-10-29');
     expect(p.days[21]!.outcome).toBe('joker');
     expect(p.jokers).toBe(2);
-    expect(p.current).toBe(28);
+    expect(p.current).toBe(29);
   });
 
-  it('joker consommé par la première journée manquée : relie sans compter', () => {
+  it('joker consommé par la première journée manquée : compte dans la série mais pas vers le prochain joker', () => {
     const days = [...run('2026-11-01', 7), ...run('2026-11-09', 2)];
     const p = computeProgress(days, [], '2026-11-10');
-    expect(p.days[7]).toMatchObject({ date: '2026-11-08', outcome: 'joker', streak: 7 });
+    expect(p.days[7]).toMatchObject({ date: '2026-11-08', outcome: 'joker', streak: 8 });
     expect(p.jokers).toBe(0);
-    expect(p.current).toBe(9);
-    expect(p.best).toBe(9);
+    expect(p.current).toBe(10);
+    expect(p.best).toBe(10);
     expect(p.toNextJoker).toBe(5);
   });
 
   it('un joker couvre aussi une journée validée hors marge ou sans journée', () => {
     const p = computeProgress([...run('2026-11-01', 7), ko('2026-11-08'), ok('2026-11-09')], [], '2026-11-09');
     expect(p.days[7]!.outcome).toBe('joker');
-    expect(p.current).toBe(8);
+    expect(p.current).toBe(9);
+  });
+
+  it('une journée joker incrémente streak, current et best, mais pas le compteur vers le prochain joker', () => {
+    const p = computeProgress(run('2026-11-01', 7), [], '2026-11-08');
+    expect(p.toNextJoker).toBe(JOKER_EVERY);
+    const q = computeProgress([...run('2026-11-01', 7), ko('2026-11-08')], [], '2026-11-08');
+    expect(q.days[7]).toMatchObject({ outcome: 'joker', streak: 8 });
+    expect(q.current).toBe(8);
+    expect(q.best).toBe(8);
+    expect(q.jokers).toBe(0);
+    expect(q.toNextJoker).toBe(JOKER_EVERY);
   });
 
   it('deux jokers puis troisième manquée : cassure, réserve et compteur remis à 0', () => {
@@ -231,7 +242,7 @@ describe('computeProgress : série et jokers', () => {
     expect(p.days.slice(14, 17).map((r) => r.outcome)).toEqual(['joker', 'joker', 'missed']);
     expect(p.days[16]!.streak).toBe(0);
     expect(p.current).toBe(1);
-    expect(p.best).toBe(14);
+    expect(p.best).toBe(16);
     expect(p.jokers).toBe(0);
     expect(p.toNextJoker).toBe(6);
   });

@@ -101,8 +101,12 @@ export function computeProgress(days: Day[], phases: Phase[], today: string): Pr
       }
     } else if (res.outcome === 'missed') {
       if (jokers > 0) {
+        // Jour couvert par un joker : un jour OK pour la série, quelles que soient les kcal ;
+        // il ne compte pas pour le joker suivant (seules les vraies réussites en rapportent).
         jokers--;
         res.outcome = 'joker';
+        streak++;
+        best = Math.max(best, streak);
       } else {
         streak = 0;
         sinceJoker = 0;

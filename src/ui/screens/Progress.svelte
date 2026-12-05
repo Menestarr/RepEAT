@@ -2,13 +2,16 @@
   import { repos } from '../../data';
   import { ACHIEVEMENT_GROUPS } from '../../domain/achievements';
   import { addDays, formatDateFr, todayLocal } from '../../domain/dates';
-  import { fmtInt } from '../../domain/format';
+  import { parseNumber } from '../../domain/format';
   import { DEFAULT_TOLERANCE_KCAL, JOKER_EVERY, MAX_JOKERS, type DayResult } from '../../domain/progress';
   import type { Phase } from '../../domain/types';
+  import { TOLERANCE_CHOICES, validateFatTarget, validateKcalTarget, validateProtTarget } from '../../domain/validation';
   import { activePhase } from '../../domain/versions';
+  import { onDestroy, untrack } from 'svelte';
   import { href } from '../router.svelte';
   import { markAllSeen, progressState } from '../progress.svelte';
-  import { data } from '../store.svelte';
+  import { data, editing } from '../store.svelte';
+  import { attempt } from '../toast.svelte';
 
   let phases = $state<Phase[]>([]);
   $effect(() => {
@@ -21,6 +24,80 @@
   const today = $derived(todayLocal());
   const progress = $derived(progressState.progress);
   const active = $derived(activePhase(phases, today));
+
+  // Formulaire de l'objectif : phase active, ou création s'il n'y en a pas.
+  type ObjForm = { name: string; target: string; prot: string; fat: string; tol: string };
+  const EMPTY_FORM: ObjForm = { name: '', target: '', prot: '', fat: '', tol: String(DEFAULT_TOLERANCE_KCAL) };
+  const formOf = (p: Phase | undefined): ObjForm =>
+    p
+      ? {
+          name: p.name,
+          target: String(p.kcal_target),
+          prot: p.prot_target_g === undefined ? '' : String(p.prot_target_g),
+          fat: p.fat_target_g === undefined ? '' : String(p.fat_target_g),
+          tol: String(p.tolerance_kcal ?? DEFAULT_TOLERANCE_KCAL),
+        }
+      : EMPTY_FORM;
+  let form = $state<ObjForm>({ ...EMPTY_FORM });
+  let tried = $state(false);
+  let saving = $state(false);
+  let syncedKey: string | null = null;
+  let snapshot: ObjForm = EMPTY_FORM;
+  const same = (a: ObjForm, b: ObjForm) => (Object.keys(a) as (keyof ObjForm)[]).every((k) => a[k].trim() === b[k].trim());
+
+  const baseline = $derived(formOf(active));
+  const dirty = $derived(
+    (Object.keys(baseline) as (keyof ObjForm)[]).some((k) => (k === 'name' && active ? false : form[k].trim() !== baseline[k])),
+  );
+
+  // Recharge le formulaire quand la phase (id ou updated_at) change, sans écraser une saisie en cours.
+  $effect(() => {
+    const key = active ? `${active.id}|${active.updated_at}` : 'none';
+    const b = baseline;
+    untrack(() => {
+      if (key === syncedKey) return;
+      // Saisie en cours (différente de la dernière version chargée et de la nouvelle) : on la garde.
+      if (!same(form, snapshot) && !same(form, b)) return;
+      form = { ...b };
+      snapshot = b;
+      syncedKey = key;
+    });
+  });
+  $effect(() => {
+    editing.dirty = dirty;
+  });
+  onDestroy(() => (editing.dirty = false));
+
+  const target = $derived(parseNumber(form.target));
+  const prot = $derived(parseNumber(form.prot));
+  const fat = $derived(parseNumber(form.fat));
+  const errors = $derived(
+    [
+      !active && !form.name.trim() ? 'Le nom est requis.' : null,
+      target === null ? 'La cible est requise.' : validateKcalTarget(target),
+      prot !== null ? validateProtTarget(prot) : form.prot.trim() ? 'La cible de protéines doit être un nombre.' : null,
+      fat !== null ? validateFatTarget(fat) : form.fat.trim() ? 'La cible de lipides doit être un nombre.' : null,
+    ].filter((e): e is string => !!e),
+  );
+
+  async function submit(e: SubmitEvent) {
+    e.preventDefault();
+    tried = true;
+    if (errors.length || target === null || saving) return;
+    saving = true;
+    // prot_target_g / fat_target_g à undefined : retire la cible.
+    const common = { kcal_target: target, prot_target_g: prot ?? undefined, fat_target_g: fat ?? undefined, tolerance_kcal: Number(form.tol) };
+    const a = active;
+    const ok = a
+      ? await attempt(() => repos().phases.update(a.id, common), 'Objectif enregistré.')
+      : await attempt(() => repos().phases.create({ name: form.name.trim(), start_date: todayLocal(), ...common }), 'Objectif enregistré.');
+    saving = false;
+    if (ok) {
+      tried = false;
+      editing.dirty = false;
+    }
+  }
+
   const hasStarted = $derived(progress?.start !== undefined);
 
   const byDate = $derived(new Map((progress?.days ?? []).map((d) => [d.date, d])));
@@ -151,22 +228,50 @@
   <h2 id="h-objectif">Objectif</h2>
   {#if active}
     <p class="phase-name">{active.name}</p>
-    <ul class="facts num">
-      <li><strong>{fmtInt(active.kcal_target)}</strong> kcal par jour</li>
-      <li>
-        {#if active.prot_target_g !== undefined}<strong>{fmtInt(active.prot_target_g)}</strong> g de protéines{:else}<span class="muted">Pas de cible de protéines</span>{/if}
-      </li>
-      <li>Marge de réussite : <strong>± {fmtInt(active.tolerance_kcal ?? DEFAULT_TOLERANCE_KCAL)}</strong> kcal</li>
-    </ul>
-    <p class="small muted">Depuis le {formatDateFr(active.start_date)}</p>
+    <p class="small muted since">Depuis le {formatDateFr(active.start_date)}</p>
+  {:else}
+    <p>Fixe ton objectif pour savoir si une journée est réussie : une cible de kcal, des protéines et des lipides si tu veux.</p>
+  {/if}
+  <form onsubmit={submit} novalidate>
+    {#if !active}
+      <div class="field">
+        <label for="onom">Nom</label>
+        <input id="onom" bind:value={form.name} placeholder="Sèche, maintien…" autocomplete="off" />
+      </div>
+    {/if}
+    <div class="grid2">
+      <div class="field">
+        <label for="otarget">Cible (kcal)</label>
+        <input id="otarget" inputmode="numeric" bind:value={form.target} placeholder="Multiple de 50" />
+      </div>
+      <div class="field">
+        <label for="otol">Marge de réussite</label>
+        <select id="otol" bind:value={form.tol}>
+          {#each TOLERANCE_CHOICES as t (t)}<option value={String(t)}>± {t} kcal</option>{/each}
+        </select>
+      </div>
+      <div class="field">
+        <label for="oprot">Protéines (g/jour)</label>
+        <input id="oprot" inputmode="numeric" bind:value={form.prot} placeholder="Facultatif" />
+      </div>
+      <div class="field">
+        <label for="ofat">Lipides (g/jour)</label>
+        <input id="ofat" inputmode="numeric" bind:value={form.fat} placeholder="Facultatif" />
+      </div>
+    </div>
+    {#if tried && errors.length}
+      <ul class="errors">
+        {#each errors as e (e)}<li>{e}</li>{/each}
+      </ul>
+    {/if}
     <div class="row wrap">
-      <a class="btn" href={href('/phases?modifier=' + active.id)}>Modifier</a>
+      <button class="primary" type="submit" disabled={saving || (!!active && !dirty)}>{active ? 'Enregistrer' : 'Créer'}</button>
       <a class="btn ghost" href={href('/phases')}>Gérer les phases</a>
     </div>
-  {:else}
-    <p>Fixe ton objectif pour savoir si une journée est réussie : une cible de kcal, des protéines si tu veux.</p>
-    <a class="btn primary" href={href('/phases')}>Créer une phase</a>
-  {/if}
+    {#if active}
+      <p class="small muted hint">Les journées en brouillon suivent l'objectif ; les journées validées gardent leur cible.</p>
+    {/if}
+  </form>
 </section>
 
 <section aria-labelledby="h-succes">
@@ -369,12 +474,14 @@
     font-weight: 650;
     margin: 0 0 0.4rem;
   }
-  .facts {
-    list-style: none;
-    margin: 0 0 0.4rem;
-    padding: 0;
-    display: grid;
-    gap: 0.15rem;
+  .phase-name {
+    margin-bottom: 0;
+  }
+  .since {
+    margin: 0 0 0.75rem;
+  }
+  .hint {
+    margin: 0.6rem 0 0;
   }
   .row.wrap {
     margin-top: 0.5rem;

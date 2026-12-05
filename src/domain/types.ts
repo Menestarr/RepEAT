@@ -122,6 +122,8 @@ export type Phase = {
   start_date: string;
   /** Cible de protéines de la journée en grammes (v1.5). Absent : pas de cible. */
   prot_target_g?: number;
+  /** Cible de lipides de la journée en grammes, multiple de 5 (SPEC v1.9 §3). Absent : pas de cible. */
+  fat_target_g?: number;
   /** Marge de réussite en kcal, multiple de 50, 0 à 300 (SPEC v1.9 §3). Absent : DEFAULT_TOLERANCE_KCAL. */
   tolerance_kcal?: number;
 } & Timestamps;

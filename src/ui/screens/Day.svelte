@@ -446,7 +446,7 @@
     <a class="btn primary" href={href('/phases')}>Créer une phase</a>
   </div>
 {:else}
-  <DayHero {summary} phaseName={phase?.name} protTarget={phase?.prot_target_g} />
+  <DayHero {summary} phaseName={phase?.name} protTarget={phase?.prot_target_g} fatTarget={phase?.fat_target_g} />
 
   {#if !day}
     <section class="card start">
