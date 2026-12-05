@@ -47,7 +47,7 @@ begin
 end
 $$;
 
--- Requête de récupération servie par l'index (user_id, seq).
+-- Requête de récupération servie par l'index (owner_id, seq).
 reset role;
 set local enable_seqscan = off;
 do $$
@@ -56,10 +56,10 @@ declare
   line text;
 begin
   for line in execute $q$explain select kind, id, data, seq from public.entities
-    where user_id = '00000000-0000-4000-8000-00000000000a' and seq > 0 order by seq limit 1000$q$ loop
+    where owner_id = '00000000-0000-4000-8000-00000000000a' and seq > 0 order by seq limit 1000$q$ loop
     plan := plan || line || E'\n';
   end loop;
-  perform tests.check(plan like '%entities_user_seq%', 'index entities_user_seq utilisé : ' || plan);
+  perform tests.check(plan like '%entities_owner_seq%', 'index entities_owner_seq utilisé : ' || plan);
 end
 $$;
 

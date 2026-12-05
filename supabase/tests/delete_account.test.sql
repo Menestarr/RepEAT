@@ -9,7 +9,7 @@ select tests.act_as('bob');
 select public.push_entities(jsonb_build_array(
   tests.entity('foods', '40000000-0000-4000-8000-000000000002', '2026-01-01T00:00:00.000Z')));
 reset role;
-insert into public.api_usage (user_id) select id from tests.ids;
+insert into public.api_usage (user_id) select id from tests.ids where name in ('alice', 'bob');
 
 select tests.act_as('alice');
 select public.delete_account();
@@ -29,7 +29,7 @@ select set_config('request.jwt.claims', '{"role": "authenticated"}', true);
 select tests.expect_error('select public.delete_account()', '28000');
 select tests.expect_error($$select public.push_entities('[]')$$, '28000');
 reset role;
-select tests.check((select count(*) from auth.users) = 1, 'bob existe toujours');
+select tests.check((select count(*) from auth.users) = 3, 'bob existe toujours');
 
 -- Fonctions : search_path fixé, droits d'exécution explicites.
 select tests.check(

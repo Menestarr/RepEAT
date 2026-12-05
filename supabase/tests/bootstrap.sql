@@ -1,5 +1,6 @@
 -- Simulation minimale de ce que Supabase fournit avant nos migrations :
--- rôles de l'API, schéma auth (auth.users, auth.uid()), outils d'assertion des tests.
+-- rôles de l'API, schéma auth (auth.users, auth.uid()), pgcrypto dans le schéma extensions,
+-- outils d'assertion des tests.
 -- Jamais appliqué à un vrai projet.
 
 do $$
@@ -30,6 +31,11 @@ $$;
 
 grant usage on schema public to anon, authenticated, service_role;
 
+-- Comme sur Supabase : extensions installées dans leur propre schéma.
+create schema extensions;
+grant usage on schema extensions to anon, authenticated, service_role;
+create extension pgcrypto with schema extensions;
+
 -- ---------- Outils de test ----------
 
 create schema tests;
@@ -38,7 +44,9 @@ grant usage on schema tests to anon, authenticated, service_role;
 create table tests.ids (name text primary key, id uuid not null);
 insert into tests.ids values
   ('alice', '00000000-0000-4000-8000-00000000000a'),
-  ('bob', '00000000-0000-4000-8000-00000000000b');
+  ('bob', '00000000-0000-4000-8000-00000000000b'),
+  ('carol', '00000000-0000-4000-8000-00000000000c'),
+  ('dave', '00000000-0000-4000-8000-00000000000d');
 insert into auth.users select id, name || '@example.test' from tests.ids;
 grant select on tests.ids to anon, authenticated, service_role;
 

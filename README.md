@@ -1,7 +1,7 @@
 # RepEAT
 Planifie tes repas par blocs de 100 kcal et obtiens les grammes à peser. PWA hors ligne, sans compte, pensée pour la prise de masse et la sèche.
 
-Spécification : [SPEC.md](SPEC.md), [SPEC-v1.1.md](SPEC-v1.1.md), [SPEC-v1.2.md](SPEC-v1.2.md), [SPEC-v1.3.md](SPEC-v1.3.md), [SPEC-v1.4.md](SPEC-v1.4.md), [SPEC-v1.5.md](SPEC-v1.5.md).
+Spécification : [SPEC.md](SPEC.md), [SPEC-v1.1.md](SPEC-v1.1.md), [SPEC-v1.2.md](SPEC-v1.2.md), [SPEC-v1.3.md](SPEC-v1.3.md), [SPEC-v1.4.md](SPEC-v1.4.md), [SPEC-v1.5.md](SPEC-v1.5.md), [SPEC-v1.6.md](SPEC-v1.6.md).
 
 ## Développement
 
@@ -38,7 +38,7 @@ Données : Anses. 2025. Table de composition nutritionnelle des aliments Ciqual.
 ```
 src/domain/    calculs, validation, fusion d'import, format d'export (TS pur, testé)
 src/data/      Dexie et repositories : seul accès aux données depuis l'UI ; file d'envoi de la synchronisation
-src/cloud/     compte facultatif (Supabase) : connexion par code, moteur de synchronisation
+src/cloud/     compte facultatif (Supabase) : connexion par code, moteur de synchronisation, foyer (catalogue partagé)
 src/ciqual/    format, normalisation, chargement du JSON, moteur de recherche commun
 src/generic/   aliments génériques embarqués (hors Ciqual)
 src/off/       code-barres : scan (chargé à la demande, WASM auto-hébergé), appel du proxy Open Food Facts

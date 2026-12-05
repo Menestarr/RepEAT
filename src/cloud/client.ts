@@ -13,3 +13,10 @@ export function supabase(): SupabaseClient | null {
     : null;
   return client;
 }
+
+/** Client Supabase, pour les actions qui n'existent qu'avec un compte en ligne configuré. */
+export function requireSupabase(): SupabaseClient {
+  const c = supabase();
+  if (!c) throw new Error('Compte en ligne non configuré.');
+  return c;
+}

@@ -2,7 +2,7 @@ import type { Session } from '@supabase/supabase-js';
 import { AccountMismatchError, repos } from '../data';
 import { nowIso } from '../domain/dates';
 import { authMessage } from './authMessage';
-import { supabase } from './client';
+import { requireSupabase as client, supabase } from './client';
 import { syncOnce } from './engine';
 import { SyncError } from './remote';
 import { createScheduler, type Scheduler } from './scheduler';
@@ -14,12 +14,6 @@ const SILENT_NETWORK_FAILURES = 3;
 
 let scheduler: Scheduler | null = null;
 let started = false;
-
-function client() {
-  const c = supabase();
-  if (!c) throw new Error('Compte en ligne non configuré.');
-  return c;
-}
 
 export async function refreshSyncView(): Promise<void> {
   const s = await repos().sync.status();
@@ -43,6 +37,7 @@ function startScheduler(userId: string): void {
         syncView.mismatch = false;
         syncView.error = null;
         syncView.invalid = report.invalid.length;
+        account.household = report.household;
         if (report.invalid.length > 0) console.warn('Lignes du compte ignorées :', report.invalid);
       } finally {
         syncView.running = false;
@@ -75,8 +70,10 @@ async function stopScheduler(): Promise<void> {
 async function onSession(session: Session | null): Promise<void> {
   const userId = session?.user.id ?? null;
   account.email = session?.user.email ?? null;
+  account.createdAt = session?.user.created_at ?? null;
   if (userId === account.userId) return; // renouvellement du jeton
   account.userId = userId;
+  account.household = undefined;
   syncView.mismatch = false;
   await stopScheduler();
   if (userId) startScheduler(userId);
@@ -125,8 +122,7 @@ export async function signOut(erase: boolean): Promise<void> {
   await stopScheduler();
   const { error } = await client().auth.signOut({ scope: 'local' });
   if (error) console.warn('Déconnexion :', error.message);
-  account.userId = null;
-  account.email = null;
+  clearAccount();
   syncView.mismatch = false;
   if (erase) await repos().sync.eraseAll();
   await refreshSyncView();
@@ -152,7 +148,19 @@ export async function deleteAccount(): Promise<void> {
   await repos().sync.forget();
   // Session déjà invalide côté serveur : seule la copie locale est effacée.
   await client().auth.signOut({ scope: 'local' });
+  clearAccount();
+  await refreshSyncView();
+}
+
+/** Ferme les sessions des autres appareils ; celle-ci reste ouverte (SPEC v1.6 §3.3). */
+export async function signOutOthers(): Promise<void> {
+  const { error } = await client().auth.signOut({ scope: 'others' });
+  if (error) throw new Error(authMessage(error));
+}
+
+function clearAccount(): void {
   account.userId = null;
   account.email = null;
-  await refreshSyncView();
+  account.createdAt = null;
+  account.household = undefined;
 }

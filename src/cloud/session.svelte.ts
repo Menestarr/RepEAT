@@ -1,8 +1,17 @@
+import type { Household } from './remote';
+
 /**
  * État du compte partagé par l'UI. Alimenté par la couche de synchronisation (src/cloud/account.ts).
  * `isSignedIn()` conditionne les fonctions en ligne (scan de code-barres, section Compte).
  */
-export const account = $state<{ email: string | null; userId: string | null }>({ email: null, userId: null });
+export const account = $state<{
+  email: string | null;
+  userId: string | null;
+  /** Date de création du compte (ISO). */
+  createdAt: string | null;
+  /** Foyer lu à la dernière synchronisation ou action ; undefined : pas encore connu. */
+  household: Household | null | undefined;
+}>({ email: null, userId: null, createdAt: null, household: undefined });
 
 export function isSignedIn(): boolean {
   return account.userId !== null;

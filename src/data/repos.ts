@@ -156,7 +156,8 @@ export type PullResult = {
 export type SyncStatus = {
   /** Compte auquel les données de l'appareil sont rattachées. */
   userId: string | null;
-  cursor: number;
+  /** Dernier foyer connu du compte (SPEC v1.6 §3.1). */
+  householdId: string | null;
   lastSuccessAt: string | null;
   lastError: string | null;
   /** Modifications locales pas encore envoyées. */
@@ -176,12 +177,24 @@ export interface SyncRepo {
    * `mismatch` : les données appartiennent à un autre compte, rien n'est modifié.
    */
   link(userId: string): Promise<'linked' | 'mismatch'>;
+  /**
+   * Foyer du compte, tel que renvoyé par le serveur (SPEC v1.6 §3.2). S'il diffère du dernier connu :
+   * tout le catalogue local entre dans la file (il change de propriétaire), le curseur de l'ancien foyer est oublié,
+   * celui du nouveau part de 0. Renvoie true en cas de changement.
+   */
+  setHousehold(userId: string, householdId: string | null): Promise<boolean>;
+  /** Curseur de récupération d'un propriétaire (utilisateur ou foyer). */
+  cursor(owner: string): Promise<number>;
   /** Prochain lot de la file d'envoi. Les entités impossibles à envoyer en sortent et sont comptées. */
   nextBatch(limit: number): Promise<SyncChange[]>;
   /** Envoi confirmé : retire de la file les entités inchangées depuis la lecture. */
   ack(changes: SyncChange[]): Promise<void>;
-  /** Applique un lot reçu et avance le curseur, en une transaction. Lève AccountMismatchError si l'appareil a changé de compte. */
-  applyPulled(userId: string, rows: PulledRow[]): Promise<PullResult>;
+  /**
+   * Applique un lot reçu d'un propriétaire et avance son curseur, en une transaction. Lève AccountMismatchError
+   * si l'appareil a changé de compte. Ignore le catalogue personnel pendant l'appartenance à un foyer (copies périmées),
+   * et tout le lot si le propriétaire n'est plus ni l'utilisateur ni son foyer.
+   */
+  applyPulled(userId: string, owner: string, rows: PulledRow[]): Promise<PullResult>;
   recordResult(result: { ok: true; at: string } | { ok: false; error: string }): Promise<void>;
   /** Efface les données de l'appareil (entités, brouillons, file, état). Les réglages restent. */
   eraseAll(): Promise<void>;

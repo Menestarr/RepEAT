@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { PulledRow } from '../data';
-import { CLOCK_AHEAD_MESSAGE, SyncError, type RemoteStore } from './remote';
+import { CLOCK_AHEAD_MESSAGE, SyncError, type Household, type RemoteStore } from './remote';
 
 type PostgrestFailure = { error: { code?: string; message: string } | null; status: number };
 
@@ -8,6 +8,7 @@ type PostgrestFailure = { error: { code?: string; message: string } | null; stat
 function toSyncError({ error, status }: PostgrestFailure): SyncError | null {
   if (!error) return null;
   if (error.code === 'RPE01') return new SyncError('clock', CLOCK_AHEAD_MESSAGE);
+  if (error.code === 'RPE03') return new SyncError('household', 'Vous ne faites plus partie de ce foyer.');
   if (status === 0 || status === 429 || status >= 500) return new SyncError('network', 'Serveur injoignable.');
   if (status === 401 || error.code === 'PGRST301' || error.code === 'PGRST303') {
     return new SyncError('auth', 'Session expirée, reconnectez-vous.');
@@ -15,22 +16,39 @@ function toSyncError({ error, status }: PostgrestFailure): SyncError | null {
   return new SyncError('server', `Refus du serveur : ${error.message}`);
 }
 
+/** Réponse de my_household() : { id, name, role } ou null. Toute autre forme est une erreur (§3.2 : on ne devine pas). */
+export function parseHousehold(data: unknown): Household | null {
+  if (data === null) return null;
+  const h = data as Partial<Household> | undefined;
+  if (typeof h?.id === 'string' && typeof h.name === 'string' && (h.role === 'owner' || h.role === 'member')) {
+    return { id: h.id, name: h.name, role: h.role };
+  }
+  throw new SyncError('server', 'Réponse du serveur inattendue (foyer).');
+}
+
 /**
- * Envoi par la fonction push_entities (RLS, verrou par utilisateur, LWW côté serveur).
- * Récupération par une simple lecture de la table : RLS filtre les lignes de l'utilisateur,
- * l'index (user_id, seq) sert le curseur, aucune fonction supplémentaire à maintenir.
+ * Envoi par la fonction push_entities (RLS, verrou par propriétaire, LWW côté serveur).
+ * Récupération par une simple lecture de la table, propriétaire par propriétaire : RLS filtre,
+ * l'index (owner_id, seq) sert le curseur.
  */
 export function createSupabaseRemote(client: SupabaseClient): RemoteStore {
   return {
+    async household() {
+      const res = await client.rpc('my_household');
+      const err = toSyncError(res);
+      if (err) throw err;
+      return parseHousehold(res.data);
+    },
     async push(changes) {
       const res = await client.rpc('push_entities', { changes });
       const err = toSyncError(res);
       if (err) throw err;
     },
-    async pull(after, limit) {
+    async pull(owner, after, limit) {
       const res = await client
         .from('entities')
         .select('kind, id, data, seq')
+        .eq('owner_id', owner)
         .gt('seq', after)
         .order('seq', { ascending: true })
         .limit(limit);
