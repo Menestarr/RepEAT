@@ -10,7 +10,7 @@
   import { searchGeneric, type GenericFood } from '../../generic/foods';
   import { fmtInt } from '../../domain/format';
   import type { Food } from '../../domain/types';
-  import { isSignedIn } from '../../cloud/session.svelte';
+  import { onlineReady } from '../../cloud/session.svelte';
   import type { CommunityResult } from '../../off/community';
   import { attempt, errorText, notify } from '../toast.svelte';
   import BottomSheet from './BottomSheet.svelte';
@@ -51,7 +51,7 @@
 
   /** Base commune : silencieuse en cas d'échec (hors ligne, serveur), les autres résultats suffisent. */
   async function searchCommunity(q: string, known: Set<string>): Promise<CommunityResult[]> {
-    if (!isSignedIn() || !navigator.onLine) return [];
+    if (!onlineReady() || !navigator.onLine) return [];
     try {
       const [{ searchProducts }, { supabase }] = await Promise.all([import('../../off/community'), import('../../cloud/client')]);
       const client = supabase();
@@ -125,8 +125,8 @@
 <div class="picker">
   <label for="food-q">{label}</label>
   <div class="row">
-    <input id="food-q" class="grow" type="search" placeholder={isSignedIn() ? 'Mes aliments, produits scannés, Ciqual' : 'Mes aliments et Ciqual'} bind:value={query} autocomplete="off" autocorrect="off" spellcheck="false" />
-    {#if scan && isSignedIn()}
+    <input id="food-q" class="grow" type="search" placeholder={onlineReady() ? 'Mes aliments, produits scannés, Ciqual' : 'Mes aliments et Ciqual'} bind:value={query} autocomplete="off" autocorrect="off" spellcheck="false" />
+    {#if scan && onlineReady()}
       <button type="button" onclick={() => (scanning = true)}><Icon name="scan" size={20} /> Scanner</button>
     {/if}
   </div>

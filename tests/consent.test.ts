@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { authMessage } from '../src/cloud/authMessage';
-import { acceptConsent, cachedConsent, consentKey, resolveConsent, storageConsentCache, type ConsentRpc } from '../src/cloud/consent';
+import { acceptConsent, cachedConsent, consentKey, consentRetryDelayMs, resolveConsent, storageConsentCache, type ConsentRpc } from '../src/cloud/consent';
 import { PRIVACY_UNSET, PRIVACY_VERSION, readPrivacyController } from '../src/cloud/privacy';
 import { contentSecurityPolicy, readCloudConfig } from '../src/cloud/configParse';
 import { loadTurnstile, resetTurnstileLoader, TURNSTILE_LOAD_ERROR, TURNSTILE_SCRIPT_URL } from '../src/cloud/turnstile';
@@ -98,6 +98,12 @@ describe('consentement : décision', () => {
     const cache = storageConsentCache(() => ({ getItem: broken, setItem: broken, removeItem: broken }));
     expect(await resolveConsent(cache, fakeRpc(V).rpc, USER, V)).toEqual({ state: 'ok' });
     expect(() => cache.clear(USER)).not.toThrow();
+  });
+});
+
+describe('consentement : nouvel essai en mode local', () => {
+  it('30 s, doublé à chaque échec, plafonné à 10 min', () => {
+    expect([1, 2, 3, 4, 5, 6, 50].map(consentRetryDelayMs)).toEqual([30_000, 60_000, 120_000, 240_000, 480_000, 600_000, 600_000]);
   });
 });
 

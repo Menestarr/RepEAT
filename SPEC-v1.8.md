@@ -19,7 +19,8 @@ offre gratuite de Supabase. Pas de chiffrement de bout en bout : RLS, chiffremen
 
 ## 2. App
 
-- **Consentement explicite** aux données de santé après la connexion, avant l'app et avant toute synchronisation.
+- **Consentement explicite** aux données de santé après la connexion, avant toute synchronisation (et avant l'app quand le
+  serveur répond qu'il manque ; vérification impossible : mode local, §6).
   Version de la politique : `PRIVACY_VERSION` (src/cloud/privacy.ts) ; la changer redemande le consentement à tous.
   Refus : déconnexion ou suppression du compte.
 - **Politique de confidentialité** complète, `#/confidentialite`, lisible sans compte.
@@ -89,3 +90,17 @@ Pas à pas : [supabase/README.md](supabase/README.md) §9 (déménagement, `APP_
 - Base commune des produits sans modération : deux comptes peuvent confirmer un produit fantaisiste (correction au tableau de bord).
 - GitHub Pages (tant que `APP_URL` est vide) n'envoie aucun en-tête : pas de protection contre l'intégration dans un cadre.
 - Les workflows planifiés d'un dépôt public sont désactivés après 60 jours sans activité : surveiller *Backup*.
+
+## 6. v1.8.1 : mode local quand le consentement ne peut pas être vérifié
+
+Incident : app v1.8.0 en ligne avant la migration 4 (workflow *Supabase* manuel non relancé) ; `my_privacy_consent()`
+absente (`PGRST202`), app fermée pour tous les comptes sans consentement en cache. Même blocage au premier lancement hors ligne.
+
+- Vérification impossible (hors ligne, délai de 10 s dépassé, erreur serveur, fonction absente) : état `error`, l'app s'ouvre
+  en **mode local**. Rien n'est envoyé au serveur : ni synchronisation, ni scan, ni base commune, ni profil, ni foyer
+  (`onlineReady()`). Bandeau dans l'app, détail et bouton *Réessayer* dans Réglages → Compte.
+- Nouvel essai automatique : 30 s, doublé à chaque échec, 10 min au plus ; aussi au retour au premier plan et du réseau.
+- Résultat `ok` : la synchronisation démarre. Résultat `required` : écran de consentement, après l'enregistrement de la saisie
+  en cours s'il y en a une. Les données saisies en mode local ne partent qu'après le consentement.
+- Le déploiement du serveur reste manuel (jeton à durée courte, §4.2.7) : l'ordre *migration, puis app* reste à respecter,
+  ce mode évite seulement le blocage quand il ne l'est pas.

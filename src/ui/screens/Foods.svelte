@@ -3,7 +3,7 @@
   import { filterByQuery } from '../../ciqual/search';
   import { fmtInt } from '../../domain/format';
   import type { Food } from '../../domain/types';
-  import { isSignedIn } from '../../cloud/session.svelte';
+  import { onlineReady } from '../../cloud/session.svelte';
   import FoodPicker from '../components/FoodPicker.svelte';
   import Icon from '../components/Icon.svelte';
   import ScanSheet from '../components/ScanSheet.svelte';
@@ -42,8 +42,8 @@
 
 <div class="card">
   <FoodPicker label="Ajouter un aliment" onpick={(f) => go(`/aliment/${f.id}`)} />
-  <div class="actions" class:single={!isSignedIn()}>
-    {#if isSignedIn()}
+  <div class="actions" class:single={!onlineReady()}>
+    {#if onlineReady()}
       <button type="button" onclick={() => (scanning = true)}><Icon name="scan" size={20} /> Scanner</button>
     {/if}
     <a class="btn" href={href('/aliment/new')}>+ Personnalisé</a>

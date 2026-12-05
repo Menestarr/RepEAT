@@ -3,7 +3,7 @@ import type { Household } from './remote';
 
 /**
  * État du compte partagé par l'UI. Alimenté par la couche de synchronisation (src/cloud/account.ts).
- * `isSignedIn()` conditionne les fonctions en ligne (scan de code-barres, section Compte).
+ * `onlineReady()` conditionne les fonctions en ligne (scan de code-barres, base commune).
  */
 export const account = $state<{
   email: string | null;
@@ -14,14 +14,18 @@ export const account = $state<{
   household: Household | null | undefined;
   /** Session enregistrée lue au démarrage : l'app sait quel écran afficher (SPEC v1.7 §1). */
   ready: boolean;
-  /** Consentement à la politique de confidentialité (v1.8) : l'app et la synchronisation attendent `ok`. */
+  /** Consentement à la politique de confidentialité (v1.8) : la synchronisation et les fonctions en ligne attendent `ok`. */
   consent: ConsentState;
   /** Détail technique quand `consent` vaut `error`. */
   consentError: string | null;
 }>({ email: null, userId: null, createdAt: null, household: undefined, ready: false, consent: 'unknown', consentError: null });
 
-export function isSignedIn(): boolean {
-  return account.userId !== null;
+/**
+ * Fonctions en ligne permises (scan, base commune) : connecté et consentement vérifié.
+ * Consentement non vérifié (v1.8.1) : mode local, rien n'est envoyé au serveur.
+ */
+export function onlineReady(): boolean {
+  return account.userId !== null && account.consent === 'ok';
 }
 
 /** État de la synchronisation affiché dans Réglages (SPEC v1.5 §3.2). */

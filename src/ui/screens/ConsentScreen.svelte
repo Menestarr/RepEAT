@@ -1,9 +1,10 @@
 <script lang="ts">
   /**
    * Consentement explicite aux données de santé (RGPD art. 9.2.a), v1.8 : bloque l'app et la synchronisation
-   * tant que la version courante de la politique n'est pas acceptée. États : voir `account.consent`.
+   * tant que la version courante de la politique n'est pas acceptée. États : voir `account.consent` ; `error`
+   * (vérification impossible) n'affiche pas cet écran : l'app s'ouvre en mode local (v1.8.1).
    */
-  import { acceptPrivacy, checkConsent, deleteAccount, signOut } from '../../cloud/account';
+  import { acceptPrivacy, deleteAccount, signOut } from '../../cloud/account';
   import { account } from '../../cloud/session.svelte';
   import { confirmAction } from '../confirm.svelte';
   import { href } from '../router.svelte';
@@ -44,16 +45,6 @@
   {#if account.consent === 'unknown'}
     <section class="card" aria-busy="true">
       <p class="muted" role="status">Vérification de votre consentement…</p>
-    </section>
-  {:else if account.consent === 'error'}
-    <section class="card">
-      <h2>Vérification impossible</h2>
-      <p class="small">La vérification de votre consentement a échoué. L'app reste fermée tant qu'elle n'a pas abouti.</p>
-      {#if account.consentError}<p class="errors small" role="alert">{account.consentError}</p>{/if}
-      <div class="row wrap">
-        <button class="primary" disabled={busy} onclick={() => run(checkConsent)}>Réessayer</button>
-        <button class="ghost" disabled={busy} onclick={() => attempt(() => signOut(false))}>Se déconnecter</button>
-      </div>
     </section>
   {:else}
     <section class="card">

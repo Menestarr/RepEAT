@@ -16,10 +16,19 @@ export type ConsentCache = {
   clear(userId: string): void;
 };
 
-/** `unknown` : vérification en cours ; `required` : à demander ; `ok` : consenti ; `error` : serveur injoignable ou fonction absente. */
+/**
+ * `unknown` : vérification en cours ; `required` : à demander ; `ok` : consenti ;
+ * `error` : vérification impossible (hors ligne, serveur indisponible ou pas à jour) : app ouverte en mode local,
+ * sans synchronisation ni fonction en ligne, nouvel essai automatique (SPEC v1.8.1).
+ */
 export type ConsentState = 'unknown' | 'required' | 'ok' | 'error';
 
 export type ConsentDecision = { state: 'ok' | 'required' } | { state: 'error'; message: string };
+
+/** Délai avant le n-ième nouvel essai automatique (n >= 1) : 30 s, doublé à chaque échec, 10 min au plus. */
+export function consentRetryDelayMs(failures: number): number {
+  return Math.min(30_000 * 2 ** Math.max(0, failures - 1), 600_000);
+}
 
 export function consentKey(userId: string): string {
   return `repeat-privacy-consent:${userId}`;

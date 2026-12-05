@@ -4,7 +4,15 @@ import { nowIso } from '../domain/dates';
 import { authMessage } from './authMessage';
 import { requireSupabase as client, supabase } from './client';
 import { cloudConfig } from './config';
-import { acceptConsent, cachedConsent, resolveConsent, storageConsentCache, type ConsentDecision, type ConsentRpc } from './consent';
+import {
+  acceptConsent,
+  cachedConsent,
+  consentRetryDelayMs,
+  resolveConsent,
+  storageConsentCache,
+  type ConsentDecision,
+  type ConsentRpc,
+} from './consent';
 import { PRIVACY_VERSION } from './privacy';
 import { syncOnce } from './engine';
 import { SyncError } from './remote';
@@ -15,29 +23,39 @@ import { createSupabaseRemote } from './supabaseRemote';
 
 /** Échecs réseau consécutifs avant d'afficher une erreur (§3.7 : pas de message pour une coupure passagère). */
 const SILENT_NETWORK_FAILURES = 3;
+/** Délai maximal d'une vérification du consentement : l'écran « Vérification… » ne reste jamais affiché. */
+const CONSENT_TIMEOUT_MS = 10_000;
 
 let scheduler: Scheduler | null = null;
 let started = false;
 const consentCache = storageConsentCache();
+/** Vérification du consentement en cours (une seule à la fois) et nouvel essai programmé après un échec. */
+let consentCheck: { userId: string; done: Promise<void> } | null = null;
+let consentRetry: ReturnType<typeof setTimeout> | null = null;
+let consentFailures = 0;
 
 /** RPC du contrat serveur v1.8 : `my_privacy_consent()` et `accept_privacy(version)`. */
 function consentRpc(): ConsentRpc {
-  const fail = (e: { code?: string; message: string }): Error =>
+  const fail = (e: { code?: string; message: string }, status: number): Error =>
     new Error(
-      // PGRST202 : fonction absente du schéma (déploiement du serveur en retard).
-      e.code === 'PGRST202'
-        ? "Le serveur n'est pas encore à jour (fonction de consentement absente). Réessayez plus tard."
-        : `Vérification du consentement impossible : ${e.message}`,
+      // status 0 : pas de réponse (hors ligne, délai dépassé). PGRST202 : fonction absente du schéma (serveur en retard).
+      status === 0
+        ? 'Serveur injoignable (hors ligne ou délai dépassé).'
+        : e.code === 'PGRST202'
+          ? "Le serveur n'est pas encore à jour (fonction de consentement absente)."
+          : `Vérification du consentement impossible : ${e.message}`,
     );
   return {
     async accepted() {
-      const { data, error } = await client().rpc('my_privacy_consent');
-      if (error) throw fail(error);
+      const { data, error, status } = await client()
+        .rpc('my_privacy_consent')
+        .abortSignal(AbortSignal.timeout(CONSENT_TIMEOUT_MS));
+      if (error) throw fail(error, status);
       return typeof data === 'string' ? data : null;
     },
     async accept(version) {
-      const { error } = await client().rpc('accept_privacy', { version });
-      if (error) throw fail(error);
+      const { error, status } = await client().rpc('accept_privacy', { version });
+      if (error) throw fail(error, status);
     },
   };
 }
@@ -107,6 +125,7 @@ async function setUser(user: StoredUser | null): Promise<void> {
   account.userId = user?.id ?? null;
   account.household = undefined;
   account.consentError = null;
+  cancelConsentRetry();
   // Cache lu sans attendre : pas d'écran de consentement qui clignote pour qui a déjà accepté.
   account.consent = user && cachedConsent(consentCache, user.id, PRIVACY_VERSION) ? 'ok' : 'unknown';
   syncView.mismatch = false;
@@ -114,19 +133,50 @@ async function setUser(user: StoredUser | null): Promise<void> {
   if (user && account.userId === user.id) await checkConsent();
 }
 
+function cancelConsentRetry(): void {
+  if (consentRetry) clearTimeout(consentRetry);
+  consentRetry = null;
+  consentFailures = 0;
+}
+
 function applyConsent(userId: string, d: ConsentDecision): void {
   if (account.userId !== userId) return; // autre utilisateur ou déconnexion entre-temps
   account.consent = d.state;
   account.consentError = d.state === 'error' ? d.message : null;
-  if (d.state === 'ok') startScheduler(userId);
+  if (d.state !== 'error') {
+    cancelConsentRetry();
+    if (d.state === 'ok') startScheduler(userId);
+    return;
+  }
+  // Mode local (v1.8.1) : app ouverte, rien n'est envoyé ; nouvel essai avec délai croissant.
+  if (consentRetry) clearTimeout(consentRetry);
+  consentFailures++;
+  consentRetry = setTimeout(() => {
+    consentRetry = null;
+    void checkConsent();
+  }, consentRetryDelayMs(consentFailures));
 }
 
-/** Établit le consentement du compte connecté (cache, sinon serveur) ; la synchronisation démarre s'il est donné. */
-export async function checkConsent(): Promise<void> {
+/**
+ * Établit le consentement du compte connecté (cache, sinon serveur) ; la synchronisation démarre s'il est donné.
+ * Échec : état `error` (mode local) sans repasser par `unknown`, pour que l'app ouverte ne se referme pas.
+ */
+export function checkConsent(): Promise<void> {
   const userId = account.userId;
-  if (!userId) return;
-  if (account.consent !== 'ok') account.consent = 'unknown';
-  applyConsent(userId, await resolveConsent(consentCache, consentRpc(), userId, PRIVACY_VERSION));
+  if (!userId) return Promise.resolve();
+  if (consentCheck?.userId === userId) return consentCheck.done;
+  const done: Promise<void> = resolveConsent(consentCache, consentRpc(), userId, PRIVACY_VERSION)
+    .then((d) => applyConsent(userId, d))
+    .finally(() => {
+      if (consentCheck?.done === done) consentCheck = null;
+    });
+  consentCheck = { userId, done };
+  return done;
+}
+
+/** Retour au premier plan ou du réseau : le consentement non vérifié est revérifié tout de suite. */
+function retryConsentNow(): void {
+  if (account.consent === 'error') void checkConsent();
 }
 
 /** Enregistre le consentement donné à l'écran de consentement ; lève une erreur lisible si le serveur refuse. */
@@ -167,10 +217,13 @@ export function startCloud(): void {
     void refreshSyncView();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') void scheduler?.now();
+    if (document.visibilityState !== 'visible') return;
+    retryConsentNow();
+    void scheduler?.now();
   });
   window.addEventListener('online', () => {
     syncView.online = true;
+    retryConsentNow();
     void scheduler?.now();
   });
   window.addEventListener('offline', () => (syncView.online = false));
@@ -239,6 +292,7 @@ export async function signOutOthers(): Promise<void> {
 }
 
 function clearAccount(): void {
+  cancelConsentRetry();
   account.userId = null;
   account.email = null;
   account.createdAt = null;

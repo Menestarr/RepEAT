@@ -2,8 +2,9 @@
   /**
    * Section « Compte » de Réglages (SPEC v1.5 §3.2, §3.8, §3.9 ; v1.6 §3.3 : profil, foyer, sécurité).
    * Montée seulement connecté : sans session, l'app affiche l'écran de connexion (v1.7 §1).
+   * Consentement non vérifié (v1.8.1) : mode local, ni synchronisation, ni profil, ni foyer.
    */
-  import { deleteAccount, eraseDeviceAndSync, refreshSyncView, signOut, signOutOthers, syncNow } from '../../cloud/account';
+  import { checkConsent, deleteAccount, eraseDeviceAndSync, refreshSyncView, signOut, signOutOthers, syncNow } from '../../cloud/account';
   import { account, syncView } from '../../cloud/session.svelte';
   import { formatAgoFr, formatDayFr } from '../../domain/dates';
   import { confirmAction } from '../confirm.svelte';
@@ -19,6 +20,7 @@
   let eraseOnSignOut = $state(true);
   let deleteOpen = $state(false);
   let deleteWord = $state('');
+  let checking = $state(false);
   /** Rafraîchit « il y a x min ». */
   let tick = $state(Date.now());
 
@@ -39,6 +41,15 @@
 
   function changes(n: number): string {
     return n === 1 ? '1 modification' : `${n} modifications`;
+  }
+
+  async function retryConsent() {
+    checking = true;
+    try {
+      await checkConsent();
+    } finally {
+      checking = false;
+    }
   }
 
   async function confirmSignOut() {
@@ -83,7 +94,21 @@
       {#if account.createdAt}<span class="small muted">Compte créé le {formatDayFr(account.createdAt)}</span>{/if}
     </p>
 
-    {#if syncView.mismatch}
+    {#if account.consent !== 'ok'}
+      <div class="notice" role="status">
+        <p>
+          Mode local : votre consentement n'a pas pu être vérifié. Vos données restent sur cet appareil ; rien n'est
+          synchronisé ni sauvegardé en ligne. Nouvel essai automatique.
+        </p>
+        {#if account.consentError}<p class="small">{account.consentError}</p>{/if}
+        <div class="row wrap">
+          <button class="primary" disabled={checking} onclick={retryConsent}>{checking ? 'Vérification…' : 'Réessayer'}</button>
+          <button onclick={() => (signOutOpen = true)}>Se déconnecter</button>
+        </div>
+      </div>
+      <h3>Sécurité</h3>
+      <button class="ghost danger-text" onclick={() => (deleteOpen = true)}>Supprimer mon compte</button>
+    {:else if syncView.mismatch}
       <div class="mismatch" role="alert">
         <p>
           Cet appareil contient les données d'un autre compte. Elles ne seront jamais mélangées avec celles de ce compte.
@@ -121,7 +146,7 @@
   <PrivacyNote />
 </section>
 
-{#if account.userId !== null && !syncView.mismatch}
+{#if account.userId !== null && account.consent === 'ok' && !syncView.mismatch}
   <HouseholdPanel />
 {/if}
 
@@ -173,7 +198,8 @@
     gap: 0.1rem;
     overflow-wrap: anywhere;
   }
-  .mismatch {
+  .mismatch,
+  .notice {
     padding: 0.75rem 0.9rem;
     border-radius: var(--radius-sm);
     background: var(--warn-soft);

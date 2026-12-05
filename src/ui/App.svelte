@@ -32,8 +32,14 @@
   // Sans configuration (serveur de dev, tests) : app locale, comme avant la v1.5.
   if (!blocked) startCloud();
   const needsLogin = $derived(cloudEnabled && account.userId === null);
-  // Consentement aux données de santé (v1.8) : ni app ni synchronisation avant `ok`.
-  const needsConsent = $derived(cloudEnabled && account.userId !== null && account.consent !== 'ok');
+  // Consentement aux données de santé (v1.8) : demandé avant l'app quand le serveur répond qu'il manque.
+  // Vérification impossible (`error`, v1.8.1) : app ouverte en mode local, sans synchronisation ni fonction en ligne.
+  // Consentement redevenu requis pendant une saisie : l'écran attend l'enregistrement (rien n'est perdu).
+  const needsConsent = $derived(
+    cloudEnabled &&
+      account.userId !== null &&
+      (account.consent === 'unknown' || (account.consent === 'required' && !editing.dirty)),
+  );
 
   onMount(async () => {
     if (blocked) return;
@@ -96,6 +102,13 @@
             {editing.dirty ? 'Enregistrez d’abord' : 'Mettre à jour'}
           </button>
         </span>
+      </div>
+    {/if}
+
+    {#if cloudEnabled && account.consent === 'error' && section !== 'reglages'}
+      <div class="banner" role="status">
+        <span>Mode local : consentement non vérifié, rien n'est synchronisé ni sauvegardé en ligne.</span>
+        <a class="btn" href={href('/reglages')}>Détails</a>
       </div>
     {/if}
 
