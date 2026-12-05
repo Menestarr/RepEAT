@@ -94,6 +94,7 @@
     Données nutritionnelles : {CIQUAL_ATTRIBUTION}. <a href={CIQUAL_DOI} target="_blank" rel="noopener">{CIQUAL_DOI}</a>.
     {CIQUAL_LICENSE}.
   </p>
+  <p class="small"><a href={href('/confidentialite')}>Politique de confidentialité</a></p>
   {#if cloudEnabled}
     <p class="small">
       {OFF_ATTRIBUTION}.

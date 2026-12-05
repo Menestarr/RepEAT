@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest';
+import { authMessage } from '../src/cloud/authMessage';
+import { acceptConsent, cachedConsent, consentKey, resolveConsent, storageConsentCache, type ConsentRpc } from '../src/cloud/consent';
+import { PRIVACY_UNSET, PRIVACY_VERSION, readPrivacyController } from '../src/cloud/privacy';
+import { loadTurnstile, readTurnstileSiteKey, resetTurnstileLoader, TURNSTILE_LOAD_ERROR, TURNSTILE_SCRIPT_URL } from '../src/cloud/turnstile';
+
+const USER = '00000000-0000-4000-8000-00000000000a';
+const V = PRIVACY_VERSION;
+
+function memoryStorage() {
+  const m = new Map<string, string>();
+  return {
+    m,
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => void m.set(k, v),
+    removeItem: (k: string) => void m.delete(k),
+  };
+}
+
+function fakeRpc(accepted: string | null | Error) {
+  const calls = { accepted: 0, accept: [] as string[] };
+  const rpc: ConsentRpc = {
+    async accepted() {
+      calls.accepted++;
+      if (accepted instanceof Error) throw accepted;
+      return accepted;
+    },
+    async accept(version) {
+      calls.accept.push(version);
+      if (accepted instanceof Error) throw accepted;
+    },
+  };
+  return { rpc, calls };
+}
+
+describe('consentement : décision', () => {
+  it('cache à la version courante : accepté sans appel serveur', async () => {
+    const st = memoryStorage();
+    st.setItem(consentKey(USER), V);
+    const { rpc, calls } = fakeRpc(null);
+    expect(await resolveConsent(storageConsentCache(() => st), rpc, USER, V)).toEqual({ state: 'ok' });
+    expect(calls.accepted).toBe(0);
+  });
+
+  it('sans cache, serveur à la version courante : accepté et mis en cache', async () => {
+    const st = memoryStorage();
+    const cache = storageConsentCache(() => st);
+    expect(await resolveConsent(cache, fakeRpc(V).rpc, USER, V)).toEqual({ state: 'ok' });
+    expect(cachedConsent(cache, USER, V)).toBe(true);
+  });
+
+  it('serveur sans consentement ou à une ancienne version : à demander, rien en cache', async () => {
+    for (const accepted of [null, '2020-01-01']) {
+      const st = memoryStorage();
+      const cache = storageConsentCache(() => st);
+      expect(await resolveConsent(cache, fakeRpc(accepted).rpc, USER, V)).toEqual({ state: 'required' });
+      expect(st.m.size).toBe(0);
+    }
+  });
+
+  it('cache à une ancienne version : le serveur est interrogé', async () => {
+    const st = memoryStorage();
+    st.setItem(consentKey(USER), '2020-01-01');
+    const { rpc, calls } = fakeRpc(null);
+    expect(await resolveConsent(storageConsentCache(() => st), rpc, USER, V)).toEqual({ state: 'required' });
+    expect(calls.accepted).toBe(1);
+  });
+
+  it('échec du serveur : erreur, jamais accepté', async () => {
+    const d = await resolveConsent(storageConsentCache(() => memoryStorage()), fakeRpc(new Error('PGRST202')).rpc, USER, V);
+    expect(d).toEqual({ state: 'error', message: 'PGRST202' });
+  });
+
+  it('le cache est propre à chaque utilisateur', () => {
+    const st = memoryStorage();
+    st.setItem(consentKey(USER), V);
+    const cache = storageConsentCache(() => st);
+    expect(cachedConsent(cache, '00000000-0000-4000-8000-00000000000b', V)).toBe(false);
+  });
+
+  it("acceptation : serveur d'abord, cache ensuite ; échec serveur : pas de cache", async () => {
+    const st = memoryStorage();
+    const cache = storageConsentCache(() => st);
+    const ko = fakeRpc(new Error('réseau'));
+    await expect(acceptConsent(cache, ko.rpc, USER, V)).rejects.toThrow('réseau');
+    expect(st.m.size).toBe(0);
+    const ok = fakeRpc(null);
+    await acceptConsent(cache, ok.rpc, USER, V);
+    expect(ok.calls.accept).toEqual([V]);
+    expect(st.getItem(consentKey(USER))).toBe(V);
+  });
+
+  it('stockage inaccessible : pas de cache, pas de plantage', async () => {
+    const broken = () => {
+      throw new Error('denied');
+    };
+    const cache = storageConsentCache(() => ({ getItem: broken, setItem: broken, removeItem: broken }));
+    expect(await resolveConsent(cache, fakeRpc(V).rpc, USER, V)).toEqual({ state: 'ok' });
+    expect(() => cache.clear(USER)).not.toThrow();
+  });
+});
+
+describe('confidentialité : configuration', () => {
+  it('responsable absent : mention de développement', () => {
+    expect(readPrivacyController({})).toEqual({ name: PRIVACY_UNSET, contact: PRIVACY_UNSET });
+    expect(readPrivacyController({ VITE_PRIVACY_CONTROLLER: ' Jean ', VITE_PRIVACY_CONTACT: 'a@b.fr' })).toEqual({ name: 'Jean', contact: 'a@b.fr' });
+  });
+});
+
+describe('Turnstile', () => {
+  it('clé absente ou vide : null', () => {
+    expect(readTurnstileSiteKey({})).toBeNull();
+    expect(readTurnstileSiteKey({ VITE_TURNSTILE_SITE_KEY: '  ' })).toBeNull();
+    expect(readTurnstileSiteKey({ VITE_TURNSTILE_SITE_KEY: ' 1x00 ' })).toBe('1x00');
+  });
+
+  function env() {
+    const script: { src?: string; async?: boolean; onload?: () => void; onerror?: () => void } = {};
+    const win: { turnstile?: unknown } = {};
+    let appended = 0;
+    const doc = {
+      createElement: () => script as unknown as HTMLScriptElement,
+      head: { appendChild: () => void appended++ },
+    };
+    return { script, win: win as { turnstile?: never }, raw: win, doc, appended: () => appended };
+  }
+
+  it('charge le script une seule fois', async () => {
+    resetTurnstileLoader();
+    const e = env();
+    const a = loadTurnstile(e);
+    const b = loadTurnstile(e);
+    expect(e.appended()).toBe(1);
+    expect(e.script.src).toBe(TURNSTILE_SCRIPT_URL);
+    e.raw.turnstile = { render: () => 'w', reset: () => undefined, remove: () => undefined };
+    e.script.onload?.();
+    expect(await a).toBe(await b);
+  });
+
+  it('échec de chargement : message clair, nouvel essai possible', async () => {
+    resetTurnstileLoader();
+    const e = env();
+    const p = loadTurnstile(e);
+    e.script.onerror?.();
+    await expect(p).rejects.toThrow(TURNSTILE_LOAD_ERROR);
+    loadTurnstile(e).catch(() => undefined);
+    expect(e.appended()).toBe(2);
+  });
+
+  it('erreur captcha de Supabase : message dédié', () => {
+    expect(authMessage({ name: 'AuthApiError', status: 400, message: 'captcha verification process failed', code: 'captcha_failed' })).toContain('anti-robots');
+  });
+});
