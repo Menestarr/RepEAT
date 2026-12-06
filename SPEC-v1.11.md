@@ -184,3 +184,7 @@ Nouvelle version de la politique (`PRIVACY_VERSION = '2026-12-10'`) :
 - Rappel matinal « rien de prévu aujourd'hui ».
 - Copie locale des journées partagées (vues Foyer hors ligne).
 - Rayons et quantités d'achat (paquet de 500 g) dans la liste de courses.
+
+## Suite
+
+v1.12 : [SPEC-v1.12.md](SPEC-v1.12.md).

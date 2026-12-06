@@ -58,7 +58,7 @@ type Period = { id; start_date?: string } & Timestamps;
 ## 5. Limites
 
 - Pas de synchronisation avec Flo : chaque nouveau cycle se saisit à la main.
-- Pas de lien entre les repères et les recettes (pas de badge ni de tri des suggestions par phase).
+- Pas de lien entre les repères et les recettes (pas de badge ni de tri des suggestions par phase). Levée en v1.12.
 - Phases estimées par calendrier, sans mesure (température, tests d'ovulation).
 
 ## Suite
