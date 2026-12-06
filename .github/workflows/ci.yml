@@ -120,7 +120,7 @@ jobs:
             if [ -z "${!v}" ]; then echo "::error::Secret ou variable manquant : $v"; missing=1; fi
           done
           exit $missing
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: app-dist
           path: dist
