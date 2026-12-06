@@ -1,10 +1,11 @@
 /**
- * Suggestions pour combler le reste de la journée (SPEC v1.5 §2.2).
+ * Suggestions pour combler le reste de la journée (SPEC v1.5 §2.2, v1.10 §5 bis).
  *
  * Pour chaque recette, on essaie toutes les portions en demi-blocs qui tiennent dans
  * le reste de kcal, sans dépasser la recette entière, et on garde celle dont l'écart
  * (en kcal) est le plus faible : kcal non comblées, plus les protéines manquantes ou
- * en trop, converties en kcal.
+ * en trop, plus les lipides manquants ou en trop, convertis en kcal. Les glucides n'ont
+ * pas de terme : kcal, protéines et lipides tenus, ils le sont aussi.
  */
 import { BLOCK_KCAL, versionTotals } from './calc';
 import { HALF_BLOCK_KCAL, wholeRecipeBlocks } from './dayInput';
@@ -23,6 +24,18 @@ export const MISSING_PROT_WEIGHT = 4;
  */
 export const EXCESS_PROT_WEIGHT = 2;
 
+/**
+ * Poids d'un gramme de lipides manquant : 9 kcal, ce qu'il aurait apporté (Atwater).
+ */
+export const MISSING_FAT_WEIGHT = 9;
+
+/**
+ * Poids d'un gramme de lipides en trop : le même que manquant. Contrairement aux
+ * protéines, la cible de lipides se vise : un gramme de trop apporte 9 kcal qui
+ * déséquilibrent la journée autant qu'un gramme manquant.
+ */
+export const EXCESS_FAT_WEIGHT = 9;
+
 export const MAX_SUGGESTIONS = 3;
 
 const EPS = 1e-9;
@@ -34,6 +47,8 @@ export type SuggestInput = {
   remainingKcal: number;
   /** Rp : protéines restantes en g (cible − total), null sans cible de protéines. */
   remainingProt: number | null;
+  /** Rl : lipides restants en g (cible − total), null sans cible de lipides. */
+  remainingFat: number | null;
   /** Recettes déjà au menu (recipe_id). */
   inMenu: ReadonlySet<string>;
   limit?: number;
@@ -46,17 +61,29 @@ export type Suggestion = {
   blocks: number;
   /** Protéines apportées par la portion (g), aux proportions de la recette. */
   prot: number;
+  /** Lipides apportés par la portion (g), aux proportions de la recette. */
+  fat: number;
   /** Écart restant, en kcal : plus il est faible, meilleure est la suggestion. */
   score: number;
   in_menu: boolean;
 };
 
-export function suggestionScore(remainingKcal: number, remainingProt: number | null, blocks: number, prot: number): number {
-  const left = remainingKcal - blocks * BLOCK_KCAL;
-  if (remainingProt === null) return left;
-  const missing = Math.max(0, remainingProt - prot);
-  const excess = Math.max(0, prot - remainingProt);
-  return left + MISSING_PROT_WEIGHT * missing + EXCESS_PROT_WEIGHT * excess;
+export function suggestionScore(
+  remainingKcal: number,
+  remainingProt: number | null,
+  blocks: number,
+  prot: number,
+  remainingFat: number | null = null,
+  fat = 0,
+): number {
+  let score = remainingKcal - blocks * BLOCK_KCAL;
+  if (remainingProt !== null) {
+    score += MISSING_PROT_WEIGHT * Math.max(0, remainingProt - prot) + EXCESS_PROT_WEIGHT * Math.max(0, prot - remainingProt);
+  }
+  if (remainingFat !== null) {
+    score += MISSING_FAT_WEIGHT * Math.max(0, remainingFat - fat) + EXCESS_FAT_WEIGHT * Math.max(0, fat - remainingFat);
+  }
+  return score;
 }
 
 function compare(a: Suggestion, b: Suggestion): number {
@@ -66,7 +93,7 @@ function compare(a: Suggestion, b: Suggestion): number {
 }
 
 export function suggest(input: SuggestInput): Suggestion[] {
-  const { remainingKcal: R, remainingProt: Rp, inMenu } = input;
+  const { remainingKcal: R, remainingProt: Rp, remainingFat: Rl, inMenu } = input;
   const fitHalves = Math.floor(R / HALF_BLOCK_KCAL + EPS);
   if (fitHalves < 1) return [];
   const out: Suggestion[] = [];
@@ -76,6 +103,7 @@ export function suggest(input: SuggestInput): Suggestion[] {
     if (!(totals.kcal > 0)) continue;
     // p(b) = b × 100 × P_kcal_ratio / 4, avec P_kcal_ratio = 4 × prot / kcal.
     const protPerKcal = totals.prot / totals.kcal;
+    const fatPerKcal = totals.fat / totals.kcal;
     // Plafond : la recette entière. Sinon, le score décroissant avec b (moins de 0,5 g de
     // protéines par kcal), chaque suggestion comblerait tout le reste d'un seul plat.
     const maxHalves = Math.min(fitHalves, wholeRecipeBlocks(version) * 2);
@@ -83,10 +111,11 @@ export function suggest(input: SuggestInput): Suggestion[] {
     for (let h = 1; h <= maxHalves; h++) {
       const blocks = h / 2;
       const prot = blocks * BLOCK_KCAL * protPerKcal;
-      const score = suggestionScore(R, Rp, blocks, prot);
+      const fat = blocks * BLOCK_KCAL * fatPerKcal;
+      const score = suggestionScore(R, Rp, blocks, prot, Rl, fat);
       // Candidats en b croissant : à égalité, le premier (plus petit b) est gardé.
       if (!best || score < best.score - EPS) {
-        best = { recipe_id: recipe.id, name: recipe.name, blocks, prot, score, in_menu: inMenu.has(recipe.id) };
+        best = { recipe_id: recipe.id, name: recipe.name, blocks, prot, fat, score, in_menu: inMenu.has(recipe.id) };
       }
     }
     if (best) out.push(best);

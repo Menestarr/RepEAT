@@ -8,6 +8,7 @@
   import { mustInstallFirst, requestPersistentStorage } from '../platform';
   import { href, replace, route } from './router.svelte';
   import ConfirmDialog from './components/ConfirmDialog.svelte';
+  import { progressState } from './progress.svelte';
   import { editing } from './store.svelte';
   import { dismiss, toasts } from './toast.svelte';
   import Catalogue from './screens/Catalogue.svelte';
@@ -19,6 +20,7 @@
   import InstallGate from './screens/InstallGate.svelte';
   import LoginScreen from './screens/LoginScreen.svelte';
   import Icon, { type IconName } from './components/Icon.svelte';
+  import Progress from './screens/Progress.svelte';
   import Phases from './screens/Phases.svelte';
   import PrivacyPolicy from './screens/PrivacyPolicy.svelte';
   import RecipeEdit from './screens/RecipeEdit.svelte';
@@ -62,6 +64,7 @@
     { id: 'jour', label: 'Jour' },
     { id: 'catalogue', label: 'Recettes' },
     { id: 'aliments', label: 'Aliments' },
+    { id: 'progres', label: 'Progrès' },
     { id: 'reglages', label: 'Réglages' },
   ];
 
@@ -69,7 +72,8 @@
     if (id === 'jour') return section === 'jour' || section === 'feuille';
     if (id === 'catalogue') return section === 'catalogue' || section === 'recette';
     if (id === 'aliments') return section === 'aliments' || section === 'aliment';
-    if (id === 'reglages') return section === 'reglages' || section === 'phases' || section === 'cycle' || section === 'confidentialite';
+    if (id === 'reglages') return section === 'reglages' || section === 'cycle' || section === 'confidentialite';
+    if (id === 'progres') return section === 'progres' || section === 'phases';
     return section === id;
   }
 </script>
@@ -123,6 +127,8 @@
       {#key route.parts[1]}
         <FoodEdit id={route.parts[1] ?? 'new'} />
       {/key}
+    {:else if section === 'progres'}
+      <Progress />
     {:else if section === 'phases'}
       <Phases />
     {:else if section === 'cycle'}
@@ -139,7 +145,12 @@
   <nav aria-label="Navigation principale">
     {#each nav as n (n.id)}
       <a href={href('/' + n.id)} class:active={activeNav(n.id)} aria-current={activeNav(n.id) ? 'page' : undefined}>
-        <span class="icon"><Icon name={n.id} /></span>
+        <span class="icon">
+          <Icon name={n.id} />
+          {#if n.id === 'progres' && progressState.unseenIds.length > 0}
+            <span class="dot" aria-hidden="true"></span><span class="sr-only">nouveau succès</span>
+          {/if}
+        </span>
         <span>{n.label}</span>
       </a>
     {/each}
@@ -190,6 +201,20 @@
     padding: 2px 14px;
     border-radius: 999px;
     transition: background 0.15s;
+  }
+  nav a .icon {
+    position: relative;
+  }
+  nav a .dot {
+    position: absolute;
+    top: 0;
+    right: 10px;
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    background: var(--c-prot);
+    border: 2px solid var(--surface);
+    box-sizing: content-box;
   }
   nav a.active {
     color: var(--accent);

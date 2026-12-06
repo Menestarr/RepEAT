@@ -60,3 +60,7 @@ type Period = { id; start_date?: string } & Timestamps;
 - Pas de synchronisation avec Flo : chaque nouveau cycle se saisit à la main.
 - Pas de lien entre les repères et les recettes (pas de badge ni de tri des suggestions par phase).
 - Phases estimées par calendrier, sans mesure (température, tests d'ovulation).
+
+## Suite
+
+v1.10 : [SPEC-v1.10.md](SPEC-v1.10.md).

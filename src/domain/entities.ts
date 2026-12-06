@@ -3,6 +3,7 @@ import { validateCycleLength } from './cycle';
 import type { CycleSettings, Day, Food, Period, Phase, Recipe, RecipeVersion, Template } from './types';
 import { CATEGORIES, MACRO_ROLES } from './types';
 import { UNITS } from './units';
+import { validateTolerance } from './validation';
 
 /**
  * Entités synchronisées et leur validation structurelle (SPEC v1.5 §3.5) : toute ligne reçue du compte
@@ -155,6 +156,12 @@ function checkPhase(c: Checker, o: Obj) {
   c.date(o, 'start_date');
   c.num(o, 'prot_target_g', { optional: true });
   if (typeof o.prot_target_g === 'number' && o.prot_target_g < 0) throw c.err('« prot_target_g » doit être positif ou nul.');
+  c.num(o, 'fat_target_g', { optional: true });
+  if (typeof o.fat_target_g === 'number' && o.fat_target_g < 0) throw c.err('« fat_target_g » doit être positif ou nul.');
+  c.num(o, 'tolerance_kcal', { optional: true });
+  if (typeof o.tolerance_kcal === 'number' && validateTolerance(o.tolerance_kcal)) {
+    throw c.err('« tolerance_kcal » doit être un multiple de 50 compris entre 0 et 300.');
+  }
   c.timestamps(o);
 }
 

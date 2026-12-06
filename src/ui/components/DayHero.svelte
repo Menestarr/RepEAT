@@ -2,16 +2,16 @@
   /**
    * En-tête de la journée (SPEC v1.3 §2) : un chiffre héros (kcal restantes) dans un
    * anneau de progression, puis la répartition P/G/L. Les blocs restent visibles, en petit.
-   * Avec une cible de protéines (SPEC v1.5 §1), la ligne des protéines indique le reste.
+   * Avec une cible de protéines (SPEC v1.5 §1) ou de lipides (SPEC v1.10 §3), ou de glucides calculée (§5 bis), la ligne correspondante indique le reste.
    */
   import type { DaySummary } from '../../domain/calc';
   import { fmtBlocks, fmtInt, fmtSigned } from '../../domain/format';
   import { KCAL_PER_G } from '../../domain/macroTarget';
 
-  let { summary, phaseName, protTarget }: { summary: DaySummary; phaseName?: string; protTarget?: number } = $props();
+  let { summary, phaseName, protTarget, fatTarget, carbTarget }: { summary: DaySummary; phaseName?: string; protTarget?: number; fatTarget?: number; carbTarget?: number } = $props();
 
-  /** Cible de protéines tenue à ± PROT_OK_G près : affichée en vert. */
-  const PROT_OK_G = 5;
+  /** Cible de macro (protéines, glucides, lipides) tenue à ± MACRO_OK_G près : affichée en vert. */
+  const MACRO_OK_G = 5;
 
   const R = 52;
   const C = 2 * Math.PI * R;
@@ -27,6 +27,18 @@
   const macroTotal = $derived(macroKcal.prot + macroKcal.carb + macroKcal.fat);
   const pct = (k: number) => (macroTotal > 0 ? (k / macroTotal) * 100 : 0);
 </script>
+
+{#snippet macro(letter: string, label: string, color: string, value: number, target: number | undefined)}
+  {#if target !== undefined}
+    {@const left = Math.round(target - value)}
+    <li class:ok={Math.abs(left) <= MACRO_OK_G}>
+      <i style="background: {color}"></i><b>{letter} {fmtInt(value)} / {fmtInt(target)} g</b>
+      <span class="left">{left > 0 ? `encore ${fmtInt(left)} g` : left < 0 ? `+${fmtInt(-left)} g` : 'pile'}</span>
+    </li>
+  {:else}
+    <li><i style="background: {color}"></i><b>{fmtInt(value)} g</b> {label}</li>
+  {/if}
+{/snippet}
 
 <section class="hero card" class:done={summary.done} class:over aria-live="polite">
   <div class="ring">
@@ -66,17 +78,9 @@
       {/if}
     </div>
     <ul class="legend num">
-      {#if protTarget !== undefined}
-        {@const protLeft = Math.round(protTarget - summary.macros.prot)}
-        <li class:ok={Math.abs(protLeft) <= PROT_OK_G}>
-          <i style="background: var(--c-prot)"></i><b>P {fmtInt(summary.macros.prot)} / {fmtInt(protTarget)} g</b>
-          {protLeft > 0 ? `encore ${fmtInt(protLeft)} g` : protLeft < 0 ? `+${fmtInt(-protLeft)} g` : 'pile'}
-        </li>
-      {:else}
-        <li><i style="background: var(--c-prot)"></i><b>{fmtInt(summary.macros.prot)} g</b> protéines</li>
-      {/if}
-      <li><i style="background: var(--c-carb)"></i><b>{fmtInt(summary.macros.carb)} g</b> glucides</li>
-      <li><i style="background: var(--c-fat)"></i><b>{fmtInt(summary.macros.fat)} g</b> lipides</li>
+      {@render macro('P', 'protéines', 'var(--c-prot)', summary.macros.prot, protTarget)}
+      {@render macro('G', 'glucides', 'var(--c-carb)', summary.macros.carb, carbTarget)}
+      {@render macro('L', 'lipides', 'var(--c-fat)', summary.macros.fat, fatTarget)}
     </ul>
     {#if phaseName}<span class="phase">{phaseName}</span>{/if}
   </div>
@@ -181,6 +185,10 @@
   }
   .legend b {
     color: var(--text);
+  }
+  /* Le reste passe à la ligne d'un bloc, jamais coupé (« encore » / « 203 g »). */
+  .legend .left {
+    white-space: nowrap;
   }
   .legend .ok,
   .legend .ok b {

@@ -4,7 +4,7 @@ import { RepeatDB } from '../src/data/db';
 import { createDexieRepos } from '../src/data/dexieRepos';
 import { DataError, type Repos } from '../src/data/repos';
 import { versionTotals } from '../src/domain/calc';
-import { EXCESS_PROT_WEIGHT, MISSING_PROT_WEIGHT, suggest, suggestionScore, type SuggestInput } from '../src/domain/suggest';
+import { EXCESS_FAT_WEIGHT, EXCESS_PROT_WEIGHT, MISSING_FAT_WEIGHT, MISSING_PROT_WEIGHT, suggest, suggestionScore, type SuggestInput } from '../src/domain/suggest';
 import type { FoodSnapshot, RecipeVersion } from '../src/domain/types';
 import { validateProtTarget } from '../src/domain/validation';
 import { line, recipe, version } from './helpers';
@@ -24,8 +24,35 @@ function entry(id: string, name: string, version: RecipeVersion | undefined, p: 
 }
 
 function run(p: Partial<SuggestInput> & Pick<SuggestInput, 'recipes' | 'remainingKcal'>) {
-  return suggest({ remainingProt: null, inMenu: new Set(), ...p });
+  return suggest({ remainingProt: null, remainingFat: null, inMenu: new Set(), ...p });
 }
+
+describe('score lipides (SPEC v1.10 §5 bis)', () => {
+  it('manque et excès de lipides, 9 kcal par gramme dans les deux sens', () => {
+    expect(suggestionScore(500, null, 3, 30, 20, 20)).toBe(200);
+    expect(suggestionScore(500, null, 3, 30, 20, 12)).toBe(200 + MISSING_FAT_WEIGHT * 8);
+    expect(suggestionScore(500, null, 3, 30, 20, 27)).toBe(200 + EXCESS_FAT_WEIGHT * 7);
+    expect(MISSING_FAT_WEIGHT).toBe(EXCESS_FAT_WEIGHT);
+  });
+
+  it('remainingFat null : comportement inchangé', () => {
+    expect(suggestionScore(500, 40, 3, 30, null, 99)).toBe(suggestionScore(500, 40, 3, 30));
+    const recipes = [entry('a', 'Poulet', POULET), entry('b', 'Pâtes', PATES)];
+    expect(run({ recipes, remainingKcal: 500, remainingProt: 40 })).toEqual(run({ recipes, remainingKcal: 500, remainingProt: 40, remainingFat: null }));
+  });
+
+  it('à kcal et protéines égales, la recette qui tient les lipides passe devant', () => {
+    const MAIGRE = v({ name: 'Maigre', kcal_100g: 200, prot_100g: 20, carb_100g: 10, fat_100g: 6 }, 300); // 600 kcal
+    const GRAS = v({ name: 'Gras', kcal_100g: 200, prot_100g: 20, carb_100g: 0, fat_100g: 10.5 }, 300); // 600 kcal
+    const recipes = [entry('g', 'Aaa gras', GRAS), entry('m', 'Zzz maigre', MAIGRE)];
+    // Sans cible de lipides : égalité, ordre alphabétique.
+    expect(run({ recipes, remainingKcal: 600, remainingProt: 60 }).map((s) => s.name)).toEqual(['Aaa gras', 'Zzz maigre']);
+    const list = run({ recipes, remainingKcal: 600, remainingProt: 60, remainingFat: 18 });
+    expect(list.map((s) => s.name)).toEqual(['Zzz maigre', 'Aaa gras']);
+    expect(list[0]!.fat).toBeCloseTo(18);
+    expect(list[1]!.fat).toBeCloseTo(31.5);
+  });
+});
 
 describe('score', () => {
   it('kcal laissées + 4 × protéines manquantes + 2 × protéines en trop', () => {

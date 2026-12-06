@@ -15,11 +15,14 @@
     type RecipeVersion,
     type Template,
   } from '../../domain/types';
+  import { carbTarget as carbTargetOf } from '../../domain/macroTarget';
   import { suggest, type Suggestion } from '../../domain/suggest';
+  import { canValidate } from '../../domain/progress';
   import { activePhase } from '../../domain/versions';
   import { currentPath, go, href, replace, route } from '../router.svelte';
   import { templateKcal } from '../../domain/templates';
   import { withoutParam, withParam, withReturn } from '../paths';
+  import { announceValidation } from '../progress.svelte';
   import { data } from '../store.svelte';
   import { CATEGORY_EMOJI } from '../categoryStyle';
   import BottomSheet from '../components/BottomSheet.svelte';
@@ -141,13 +144,17 @@
   });
 
   /** « Pour compléter » (SPEC v1.5 §2) : masqué pendant une recherche et en lecture seule. */
+  const carbTarget = $derived(carbTargetOf(summary.target_kcal, phase?.prot_target_g, phase?.fat_target_g));
+
   const suggestions = $derived.by(() => {
     if (readOnly || query.trim()) return [];
     const protTarget = phase?.prot_target_g;
+    const fatTarget = phase?.fat_target_g;
     return suggest({
       recipes: recipes.map((recipe) => ({ recipe, version: currents.get(recipe.id) })),
       remainingKcal: summary.remaining_kcal,
       remainingProt: protTarget === undefined ? null : protTarget - summary.macros.prot,
+      remainingFat: fatTarget === undefined ? null : fatTarget - summary.macros.fat,
       inMenu: new Set(Object.keys(blocksByRecipe)),
     });
   });
@@ -389,7 +396,11 @@
   }
 
   async function setStatus(status: Day['status']) {
-    if (day) await attempt(() => repos().days.update(day!.id, { status }), status === 'validated' ? 'Journée validée.' : 'Journée rouverte.');
+    if (!day) return;
+    const ok = await attempt(() => repos().days.update(day!.id, { status }));
+    if (!ok) return;
+    if (status === 'validated') await announceValidation(day.date);
+    else notify('Journée rouverte.');
   }
 
   async function resetDay() {
@@ -454,7 +465,7 @@
     <a class="btn primary" href={href('/phases')}>Créer une phase</a>
   </div>
 {:else}
-  <DayHero {summary} phaseName={phase?.name} protTarget={phase?.prot_target_g} />
+  <DayHero {summary} phaseName={phase?.name} protTarget={phase?.prot_target_g} fatTarget={phase?.fat_target_g} {carbTarget} />
 
   {#if cycle}
     <CycleCard {date} starts={cycle.starts} cycleLength={cycle.length} />
@@ -521,9 +532,12 @@
         {#if readOnly}
           <button onclick={() => setStatus('draft')}>Rouvrir la journée</button>
         {:else}
-          <button onclick={() => setStatus('validated')}>✓ Valider la journée</button>
+          <button disabled={!canValidate(date, todayLocal())} onclick={() => setStatus('validated')}>✓ Valider la journée</button>
         {/if}
       </div>
+      {#if !readOnly && !canValidate(date, todayLocal())}
+        <p class="small muted validate-hint">Tu pourras la valider le jour venu.</p>
+      {/if}
       <div class="more">
         {#if showTemplateForm}
           <form class="row" onsubmit={saveTemplate}>
@@ -555,12 +569,12 @@
       {#each suggestions as s (s.recipe_id)}
         {@const r = recipeById.get(s.recipe_id)}
         <li>
-          <button class="pick" disabled={busy} onclick={() => addSuggestion(s)} aria-label="Ajouter {fmtInt(s.blocks * 100)} kcal de {s.name}, {fmtInt(s.prot)} g de protéines">
+          <button class="pick" disabled={busy} onclick={() => addSuggestion(s)} aria-label="Ajouter {fmtInt(s.blocks * 100)} kcal de {s.name}, {fmtInt(s.prot)} g de protéines, {fmtInt(s.fat)} g de lipides">
             <span class="emoji" aria-hidden="true">{r ? CATEGORY_EMOJI[r.category] : '🍴'}</span>
             <span class="grow tpl-text">
               <span class="name">{s.name}</span>
               <span class="small muted num">
-                {fmtInt(s.prot)} g de protéines
+                P {fmtInt(s.prot)} g · L {fmtInt(s.fat)} g
                 {#if s.in_menu}<span class="tag">au menu</span>{/if}
               </span>
             </span>
@@ -888,6 +902,10 @@
     grid-template-columns: 1fr 1fr;
     gap: 0.6rem;
     margin-top: 0.75rem;
+  }
+  .validate-hint {
+    margin: 0.4rem 0 0;
+    text-align: right;
   }
   .more {
     display: flex;

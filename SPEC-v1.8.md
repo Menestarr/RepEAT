@@ -89,3 +89,7 @@ Pas à pas : [supabase/README.md](supabase/README.md) §9 (déménagement, `APP_
 - Base commune des produits sans modération : deux comptes peuvent confirmer un produit fantaisiste (correction au tableau de bord).
 - GitHub Pages (tant que `APP_URL` est vide) n'envoie aucun en-tête : pas de protection contre l'intégration dans un cadre.
 - Les workflows planifiés d'un dépôt public sont désactivés après 60 jours sans activité : surveiller *Backup*.
+
+## Suite
+
+v1.9 : [SPEC-v1.9.md](SPEC-v1.9.md).

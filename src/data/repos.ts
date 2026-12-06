@@ -103,9 +103,9 @@ export interface DraftRepo {
 
 export interface PhaseRepo {
   list(): Promise<Phase[]>;
-  create(p: { name: string; kcal_target: number; start_date: string; prot_target_g?: number }): Promise<Phase>;
-  /** `prot_target_g` présent à undefined : la cible de protéines est retirée. */
-  update(id: string, patch: Partial<Pick<Phase, 'name' | 'kcal_target' | 'start_date' | 'prot_target_g'>>): Promise<Phase>;
+  create(p: { name: string; kcal_target: number; start_date: string; prot_target_g?: number; fat_target_g?: number; tolerance_kcal?: number }): Promise<Phase>;
+  /** `prot_target_g`, `fat_target_g` ou `tolerance_kcal` présent à undefined : le champ est retiré. */
+  update(id: string, patch: Partial<Pick<Phase, 'name' | 'kcal_target' | 'start_date' | 'prot_target_g' | 'fat_target_g' | 'tolerance_kcal'>>): Promise<Phase>;
   remove(id: string): Promise<void>;
 }
 

@@ -53,11 +53,6 @@
 {/if}
 
 <section class="card">
-  <h2>Cible</h2>
-  <a class="btn" href={href('/phases')}>Gérer les phases</a>
-</section>
-
-<section class="card">
   <h2>Cycle menstruel</h2>
   <p class="small muted">Phase du cycle et aliments conseillés sur l'écran Jour.</p>
   <a class="btn" href={href('/cycle')}>{cycleEnabled ? 'Gérer le cycle' : 'Activer'}</a>

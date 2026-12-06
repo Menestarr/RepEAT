@@ -122,6 +122,10 @@ export type Phase = {
   start_date: string;
   /** Cible de protéines de la journée en grammes (v1.5). Absent : pas de cible. */
   prot_target_g?: number;
+  /** Cible de lipides de la journée en grammes, multiple de 5 (SPEC v1.10 §3). Absent : pas de cible. */
+  fat_target_g?: number;
+  /** Marge de réussite en kcal, multiple de 50, 0 à 300 (SPEC v1.10 §3). Absent : DEFAULT_TOLERANCE_KCAL. */
+  tolerance_kcal?: number;
 } & Timestamps;
 
 export type DayEntry = {
@@ -171,6 +175,8 @@ export type Period = {
 
 export type Settings = {
   persist_granted?: boolean;
+  /** Succès déjà vus ou annoncés sur cet appareil (SPEC v1.10 §4.1). Absent : jamais calculé ici. */
+  seen_achievements?: string[];
   ciqual_version: string;
 };
 
