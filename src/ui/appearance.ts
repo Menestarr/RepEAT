@@ -15,17 +15,23 @@ export const THEMES: readonly { id: Theme; label: string; emoji: string }[] = [
 
 /** `swatch` : couleur de la pastille de choix (variante claire de l'accent, app.css). */
 export const ACCENTS: readonly { id: Accent; label: string; swatch: string }[] = [
-  { id: 'caramel', label: 'Caramel', swatch: '#a8551b' },
+  { id: 'caramel', label: 'Caramel', swatch: '#a0511a' },
   { id: 'cacao', label: 'Cacao', swatch: '#6b3a1f' },
   { id: 'framboise', label: 'Framboise', swatch: '#b0284f' },
-  { id: 'pistache', label: 'Pistache', swatch: '#4f7a2a' },
+  { id: 'pistache', label: 'Pistache', swatch: '#456c25' },
   { id: 'myrtille', label: 'Myrtille', swatch: '#3f55a8' },
 ];
 
 export const DEFAULT_APPEARANCE: Appearance = { theme: 'auto', accent: 'caramel' };
 
-/** Couleur de la barre d'état (meta theme-color) : le fond de l'app (app.css, --bg). */
-export const THEME_COLOR: Readonly<Record<'light' | 'dark', string>> = { light: '#fbf6f0', dark: '#17100c' };
+/** Couleur de la barre d'état (meta theme-color) : le fond de l'app par accent (app.css, --bg-l / --bg-d). */
+export const THEME_COLOR: Readonly<Record<Accent, Readonly<Record<'light' | 'dark', string>>>> = {
+  caramel: { light: '#fbf6f0', dark: '#17100c' },
+  cacao: { light: '#efe1d3', dark: '#120b07' },
+  framboise: { light: '#f9e8ee', dark: '#170b0f' },
+  pistache: { light: '#e9f2dd', dark: '#0e140a' },
+  myrtille: { light: '#e7ecf9', dark: '#0c0f1a' },
+};
 
 const KEY = 'repeat.appearance';
 
@@ -72,6 +78,6 @@ export function applyAppearance(a: Appearance, doc: Document = document): void {
   // index.html : une meta theme-color par schéma (media). Thème forcé : les deux prennent sa couleur.
   for (const meta of doc.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
     const scheme = meta.media.includes('dark') ? 'dark' : 'light';
-    meta.content = THEME_COLOR[a.theme === 'auto' ? scheme : a.theme];
+    meta.content = THEME_COLOR[a.accent][a.theme === 'auto' ? scheme : a.theme];
   }
 }

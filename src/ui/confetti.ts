@@ -17,7 +17,7 @@ export function confetti(): void {
   running = true;
 
   const css = getComputedStyle(document.documentElement);
-  const colors = ['--accent', '--c-prot', '--c-carb', '--c-fat', '--ok'].map((v) => css.getPropertyValue(v).trim() || '#a8551b');
+  const colors = ['--accent', '--c-prot', '--c-carb', '--c-fat', '--ok'].map((v) => css.getPropertyValue(v).trim() || '#a0511a');
 
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
