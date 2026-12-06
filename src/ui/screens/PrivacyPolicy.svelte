@@ -38,6 +38,14 @@
     </li>
     <li>Votre nom affiché, facultatif, et votre appartenance à un foyer.</li>
     <li>
+      Si vous partagez vos journées avec votre foyer : la date de votre consentement à ce partage. Vos journées ne sont
+      pas copiées : les membres qui partagent aussi les leurs les lisent en ligne, sans votre objectif calorique.
+    </li>
+    <li>
+      Si vous activez le rappel de validation : l'adresse d'abonnement aux notifications fournie par votre navigateur,
+      ses clés de chiffrement, l'heure du rappel, votre fuseau horaire et la date du dernier rappel envoyé.
+    </li>
+    <li>
       Les produits issus de vos scans de codes-barres et ceux que vous proposez : ils entrent dans une base commune à tous
       les comptes, sans lien affiché avec vous.
     </li>
@@ -60,6 +68,15 @@
       Afficher la phase de votre cycle et des repères alimentaires adaptés : votre consentement explicite distinct
       (art. 9.2.a), demandé à l'activation du suivi (Réglages, Cycle menstruel). Facultatif : l'app fonctionne sans.
     </li>
+    <li>
+      Partager vos journées alimentaires avec les membres de votre foyer : votre consentement explicite distinct
+      (art. 9.2.a), donné dans Réglages, Foyer. Facultatif et réciproque : seuls les membres qui partagent aussi leurs
+      journées voient les vôtres, et vous ne voyez les leurs que si vous partagez.
+    </li>
+    <li>
+      Vous rappeler de valider votre journée : exécution du contrat (art. 6.1.b), à votre demande (Réglages, Rappel).
+      La notification ne contient aucune donnée de santé.
+    </li>
     <li>Garantir la sécurité et prévenir les abus : intérêt légitime (art. 6.1.f).</li>
   </ul>
   <p>Pas de publicité, pas de revente, pas d'analyse ni de profilage.</p>
@@ -72,6 +89,14 @@
     <li>Cloudflare : hébergement de l'app{turnstileSiteKey ? ' et protection anti-robots Turnstile à la demande de code' : ''}.</li>
     <li>Un prestataire d'envoi d'e-mails (SMTP) : il transmet le code de connexion.</li>
     <li>GitHub : stockage des sauvegardes chiffrées.</li>
+    <li>
+      Les membres de votre foyer qui partagent aussi leurs journées, si vous avez activé le partage : vos journées
+      alimentaires (recettes, quantités, moments de repas, statut), jamais votre objectif calorique ni votre cycle.
+    </li>
+    <li>
+      Le service de notifications de votre navigateur (Apple, Google ou Mozilla selon l'appareil), si vous activez le
+      rappel : il reçoit un message chiffré de bout en bout, qu'il ne peut pas lire, sans donnée de santé.
+    </li>
     <li>
       Open Food Facts reçoit uniquement des codes-barres, par l'intermédiaire du serveur, jamais d'identifiant ni
       d'information sur vous.
@@ -86,6 +111,14 @@
     <li>
       Données du cycle : jusqu'au retrait du consentement ou à la suppression du compte. Au retrait, les dates et la
       durée du cycle sont effacées du compte ; seules restent la date du consentement et celle du retrait.
+    </li>
+    <li>
+      Partage des journées : jusqu'à son retrait, la sortie du foyer ou la suppression du compte. Au retrait, les autres
+      membres n'ont plus accès à vos journées.
+    </li>
+    <li>
+      Abonnement au rappel : jusqu'à sa désactivation, son expiration signalée par le service de notifications ou la
+      suppression du compte.
     </li>
     <li>Sauvegardes chiffrées : 30 jours au plus.</li>
     <li>Essais de code et limites de débit : 1 heure.</li>
@@ -119,6 +152,8 @@
     <li>Portabilité et copie de vos données : sur demande au contact ci-dessus.</li>
     <li>Retrait du consentement : supprimez votre compte ou écrivez au contact ci-dessus.</li>
     <li>Retrait du consentement au suivi du cycle : Réglages, Cycle menstruel, « Désactiver et effacer ».</li>
+    <li>Retrait du consentement au partage des journées : Réglages, Foyer, « Arrêter de partager mes journées ».</li>
+    <li>Arrêt du rappel : Réglages, Rappel, « Désactiver ».</li>
     <li>
       Réclamation auprès de la CNIL :
       <a href="https://www.cnil.fr" target="_blank" rel="noopener">cnil.fr</a>.

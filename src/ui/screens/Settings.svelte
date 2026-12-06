@@ -8,6 +8,7 @@
   import { confirmAction } from '../confirm.svelte';
   import { isStoragePersisted, requestPersistentStorage } from '../../platform';
   import AccountPanel from '../components/AccountPanel.svelte';
+  import ReminderCard from '../components/ReminderCard.svelte';
   import { href } from '../router.svelte';
   import { data } from '../store.svelte';
   import { attempt, notify } from '../toast.svelte';
@@ -50,6 +51,7 @@
 
 {#if cloudEnabled}
   <AccountPanel />
+  <ReminderCard />
 {/if}
 
 <section class="card">

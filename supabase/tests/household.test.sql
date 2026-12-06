@@ -154,10 +154,11 @@ select tests.check(
 select tests.check(
   (select array_agg(proname::text order by proname) from pg_proc
    where pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', oid, 'execute'))
-  = array['accept_privacy', 'create_household', 'create_invite', 'delete_account', 'fold_text', 'has_unsafe_chars',
-          'household_members', 'join_household', 'leave_household', 'my_household', 'my_household_id',
-          'my_privacy_consent', 'note_product', 'propose_product', 'push_entities',
-          'remove_member', 'rename_household', 'search_products'],
+  = array['accept_privacy', 'create_household', 'create_invite', 'delete_account', 'delete_push_subscription',
+          'fold_text', 'has_unsafe_chars', 'household_day_sharing', 'household_members', 'household_shared_days',
+          'join_household', 'leave_household', 'my_household', 'my_household_id', 'my_privacy_consent',
+          'my_push_subscription', 'note_product', 'propose_product', 'push_entities', 'remove_member',
+          'rename_household', 'save_push_subscription', 'search_products', 'set_day_sharing'],
   'authenticated : seulement les fonctions de l''API');
 select tests.check(
   not exists (select from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'

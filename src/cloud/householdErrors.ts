@@ -1,6 +1,7 @@
 /**
  * Messages des refus du serveur pour le foyer et le profil, par SQLSTATE
- * (codes définis dans supabase/migrations/20261206000000_households.sql ; RPE14, espace plein, dans 20261208000000_hardening.sql).
+ * (codes définis dans supabase/migrations/20261206000000_households.sql ; RPE14, espace plein, dans 20261208000000_hardening.sql ;
+ * RPE15 à RPE17 dans 20261210000000_sharing_reminders.sql).
  */
 const MESSAGES: Record<string, string> = {
   RPE02: 'Vous faites déjà partie d’un foyer. Quittez-le avant d’en rejoindre ou d’en créer un autre.',
@@ -12,6 +13,12 @@ const MESSAGES: Record<string, string> = {
   RPE10: 'Ce membre ne peut pas être retiré.',
   RPE11: 'Nom invalide : de 1 à 40 caractères.',
   RPE14: 'Espace du compte plein : supprimez des données ou contactez l’administrateur.',
+  // Migration 6 (SPEC v1.11).
+  RPE15: 'Période invalide : 31 jours au plus.',
+  RPE16: 'Abonnement aux notifications refusé par le serveur.',
+  RPE17: 'Trop d’appareils abonnés au rappel (10 au plus). Désactivez-le sur un ancien appareil.',
+  // Fonction absente : migration du serveur pas encore appliquée.
+  PGRST202: 'Indisponible pour le moment.',
   // Contrainte de la table profiles (écriture directe).
   '23514': 'Nom invalide : de 1 à 40 caractères.',
 };

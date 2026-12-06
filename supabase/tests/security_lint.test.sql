@@ -45,7 +45,11 @@ insert into allowed_funcs values
   ('has_unsafe_chars(text)'), ('household_members()'), ('join_household(text)'), ('leave_household()'),
   ('my_household()'), ('my_household_id()'), ('my_privacy_consent()'), ('note_product(text)'),
   ('propose_product(text,text,text,numeric,numeric,numeric,numeric,text)'), ('push_entities(jsonb)'),
-  ('remove_member(uuid)'), ('rename_household(text)'), ('search_products(text)');
+  ('remove_member(uuid)'), ('rename_household(text)'), ('search_products(text)'),
+  -- Migration 6 (v1.11).
+  ('set_day_sharing(boolean,text)'), ('household_day_sharing()'), ('household_shared_days(date,date)'),
+  ('save_push_subscription(text,text,text,time without time zone,text)'), ('delete_push_subscription(text)'),
+  ('my_push_subscription(text)');
 
 select pg_temp.lint('fonction exécutable par authenticated hors liste', (select string_agg(sig, ', ') from funcs
   where has_function_privilege('authenticated', oid, 'execute')

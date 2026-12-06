@@ -1,7 +1,7 @@
 # RepEAT
 Planifie tes repas par blocs de 100 kcal et obtiens les grammes à peser. PWA hors ligne une fois connecté (compte par code e-mail), pensée pour la prise de masse et la sèche.
 
-Spécification : [SPEC.md](SPEC.md), [SPEC-v1.1.md](SPEC-v1.1.md), [SPEC-v1.2.md](SPEC-v1.2.md), [SPEC-v1.3.md](SPEC-v1.3.md), [SPEC-v1.4.md](SPEC-v1.4.md), [SPEC-v1.5.md](SPEC-v1.5.md), [SPEC-v1.6.md](SPEC-v1.6.md), [SPEC-v1.7.md](SPEC-v1.7.md), [SPEC-v1.8.md](SPEC-v1.8.md) (sécurité, actions du propriétaire §4), [SPEC-v1.9.md](SPEC-v1.9.md) (cycle menstruel), [SPEC-v1.10.md](SPEC-v1.10.md) (séries, jokers, succès).
+Spécification : [SPEC.md](SPEC.md), [SPEC-v1.1.md](SPEC-v1.1.md), [SPEC-v1.2.md](SPEC-v1.2.md), [SPEC-v1.3.md](SPEC-v1.3.md), [SPEC-v1.4.md](SPEC-v1.4.md), [SPEC-v1.5.md](SPEC-v1.5.md), [SPEC-v1.6.md](SPEC-v1.6.md), [SPEC-v1.7.md](SPEC-v1.7.md), [SPEC-v1.8.md](SPEC-v1.8.md) (sécurité, actions du propriétaire §4), [SPEC-v1.9.md](SPEC-v1.9.md) (cycle menstruel), [SPEC-v1.10.md](SPEC-v1.10.md) (séries, jokers, succès), [SPEC-v1.11.md](SPEC-v1.11.md) (moments de repas, liste de courses, journées partagées du foyer, rappel).
 
 ## Développement
 
@@ -16,6 +16,7 @@ npm test
 npm run test:db      # tests SQL de supabase/ (Postgres 16 local, ignorés s'il est absent)
 npm run build        # dist/, service worker compris ; exige VITE_SUPABASE_URL et VITE_SUPABASE_PUBLISHABLE_KEY (.env.local)
 npm run preview      # sert dist/ sur http://localhost:4173/RepEAT/
+npm run vapid        # paire de clés VAPID du rappel de validation (supabase/README.md, migration 6)
 ```
 
 Le chemin de base est `/RepEAT/` (GitHub Pages). Pour un autre hébergement : `BASE_PATH=/ npm run build`.

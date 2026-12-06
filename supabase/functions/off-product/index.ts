@@ -12,7 +12,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
 import { isBarcodeParam, normalizeOff, OFF_FIELDS, productFromRow, type OffErrorBody, type OffLookup } from './normalize.ts';
 
-const APP_VERSION = '1.8.0';
+const APP_VERSION = '1.11.0';
 const OFF_TIMEOUT_MS = 8_000;
 const HOURLY_LIMIT = 30;
 const HOUR_MS = 3_600_000;

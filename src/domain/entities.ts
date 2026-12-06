@@ -4,6 +4,7 @@ import type { CycleSettings, Day, Food, Period, Phase, Recipe, RecipeVersion, Te
 import { CATEGORIES, MACRO_ROLES } from './types';
 import { UNITS } from './units';
 import { validateTolerance } from './validation';
+import { MEAL_IDS } from './meals';
 
 /**
  * Entités synchronisées et leur validation structurelle (SPEC v1.5 §3.5) : toute ligne reçue du compte
@@ -150,6 +151,11 @@ function checkMacros(c: Checker, e: Obj) {
   }
 }
 
+/** Moment de repas optionnel d'une entrée (v1.11). */
+function checkMeal(c: Checker, e: Obj) {
+  if (e.meal !== undefined) c.oneOf(e, 'meal', MEAL_IDS);
+}
+
 function checkPhase(c: Checker, o: Obj) {
   c.str(o, 'name');
   c.num(o, 'kcal_target');
@@ -174,6 +180,7 @@ function checkDay(c: Checker, o: Obj) {
     c.str(e, 'recipe_version_id');
     c.num(e, 'blocks');
     checkMacros(c, e);
+    checkMeal(c, e);
   }
   c.timestamps(o);
 }
@@ -185,6 +192,7 @@ function checkTemplate(c: Checker, o: Obj) {
     c.str(e, 'recipe_id');
     c.num(e, 'blocks');
     checkMacros(c, e);
+    checkMeal(c, e);
   }
   c.str(o, 'last_used_at', true);
   c.timestamps(o);
