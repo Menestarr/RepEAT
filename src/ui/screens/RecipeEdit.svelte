@@ -406,13 +406,13 @@
     <div class="card">
       <h2>Totaux</h2>
       <p class="num">
-        <strong>{fmtInt(totals.kcal)} kcal</strong> · <strong>{fmt1(totals.kcal / 100)} blocs</strong><br />
+        <strong>{fmtInt(totals.kcal)} kcal</strong><br />
         <span class="muted small">
           <Macros values={totals} fmt={fmt1} />
         </span>
       </p>
       {#if per.length > 0}
-        <h3>Pour 1 bloc (100 kcal)</h3>
+        <h3>Pour 100 kcal</h3>
         <PortionTable lines={per} />
       {/if}
     </div>

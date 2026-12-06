@@ -7,7 +7,7 @@
   import { formatParts, hintFor } from '../../domain/amountFormat';
   import { aggregate, portion } from '../../domain/calc';
   import { formatDateFr } from '../../domain/dates';
-  import { fmtBlocks, fmtInt, fmtSigned } from '../../domain/format';
+  import { fmtInt, fmtSigned } from '../../domain/format';
   import { entryKey, groupByMeal } from '../../domain/meals';
   import { latestByDate } from '../../domain/progress';
   import { sharedSheet, type PersonEntries, type SharedSheet } from '../../domain/shopping';
@@ -177,7 +177,7 @@
           </table>
           {#each r.parts as p (p.personId)}
             <details class="part">
-              <summary class="num"><strong>{p.personName}</strong> · {fmtBlocks(p.blocks)} bl · {fmtInt(p.blocks * 100)} kcal</summary>
+              <summary class="num"><strong>{p.personName}</strong> · {fmtInt(p.blocks * 100)} kcal</summary>
               <PortionTable lines={p.portion.lines} compact />
             </details>
           {/each}
@@ -217,7 +217,7 @@
       <section class="card">
         <div class="spread">
           <h2>{i.name}</h2>
-          <span class="badge num">{fmtBlocks(i.blocks)} bl · {fmtInt(i.blocks * 100)} kcal</span>
+          <span class="badge num">{fmtInt(i.blocks * 100)} kcal</span>
         </div>
         {#if i.macros}
           <p class="small muted num">Macros réglées : <Macros values={p.macros} /></p>

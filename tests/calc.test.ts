@@ -199,12 +199,10 @@ describe('aggregate (quantités arrondies, par unité)', () => {
 
 describe('daySummary', () => {
   const v = version([line({ quantity: 100 })]);
-  it('reste en blocs et en kcal', () => {
+  it('reste en kcal', () => {
     const s = daySummary([{ version: v, blocks: 12.5 }, { version: v, blocks: 3 }], 1900);
     expect(s.total_kcal).toBe(1550);
     expect(s.remaining_kcal).toBe(350);
-    expect(s.remaining_blocks).toBe(3.5);
-    expect(s.target_blocks).toBe(19);
     expect(s.done).toBe(false);
   });
   it('vert quand le reste vaut 0', () => {
@@ -213,11 +211,11 @@ describe('daySummary', () => {
   });
   it('dépassement : reste négatif', () => {
     const s = daySummary([{ version: v, blocks: 20 }], 1950);
-    expect(s.remaining_blocks).toBe(-0.5);
+    expect(s.remaining_kcal).toBe(-50);
   });
   it('journée vide', () => {
     const s = daySummary([], 2000);
     expect(s.total_kcal).toBe(0);
-    expect(s.remaining_blocks).toBe(20);
+    expect(s.remaining_kcal).toBe(2000);
   });
 });

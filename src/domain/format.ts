@@ -12,10 +12,6 @@ export function fmt1(n: number): string {
   return nf1.format(r === 0 ? 0 : r);
 }
 
-export function fmtBlocks(n: number): string {
-  return nf1.format(n);
-}
-
 export function fmtSigned(n: number): string {
   const r = Math.round(n);
   if (r === 0) return '0';

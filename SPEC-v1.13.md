@@ -59,3 +59,11 @@ Suite de [SPEC-v1.12.md](SPEC-v1.12.md). Serveur : inchangé. Dexie : inchangé.
 
 - Après la validation d'une journée réussie ou un succès débloqué, et à l'ouverture de Progrès avec des succès non vus.
 - Canvas temporaire (1,8 s), sans bibliothèque, `pointer-events: none`. Rien si `prefers-reduced-motion: reduce`.
+
+## 6. v1.13.2 : blocs masqués
+
+- Plus aucun affichage en blocs : en-tête du Jour (reste la mention « arrondis ± N kcal » si non nulle), champ kcal, détail
+  d'une recette en lecture seule, messages de validation, Phases (« Soit N blocs par jour »), modèles (Réglages, en kcal),
+  Fiche, Recettes, édition de recette (« Pour 100 kcal »), écran de connexion.
+- Modèle inchangé : stockage en blocs, multiples de 0,5. La saisie reste arrondie à 50 kcal, avec le message
+  « Arrondi à N kcal. » ; − / + au pas de 50 kcal.

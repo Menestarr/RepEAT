@@ -11,8 +11,8 @@ export function isMultipleOf(n: number, step: number): boolean {
 }
 
 export function validateBlocks(n: number): string | null {
-  if (!Number.isFinite(n) || n <= 0) return 'Le nombre de blocs doit être strictement positif.';
-  if (!isMultipleOf(n, 0.5)) return 'Le nombre de blocs doit être un multiple de 0,5.';
+  if (!Number.isFinite(n) || n <= 0) return 'Les kcal d\'une recette du jour doivent être strictement positives.';
+  if (!isMultipleOf(n, 0.5)) return 'Les kcal d\'une recette du jour doivent être un multiple de 50.';
   return null;
 }
 

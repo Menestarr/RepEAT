@@ -1,13 +1,13 @@
 <script lang="ts">
   /**
    * Champ kcal éditable de la composition du jour (SPEC v1.1 §6 bis).
-   * Affiche les kcal et, en dessous, les blocs. Un appui sélectionne la valeur pour la
+   * Affiche les kcal (les blocs restent internes, v1.13.2). Un appui sélectionne la valeur pour la
    * remplacer ; validation par OK / Entrée / perte du focus, Échap annule.
    * L'interprétation de la saisie (arrondi au demi-bloc, 0 = retirer) est dans
    * domain/dayInput.ts ; ce composant ne fait que la transmettre.
    */
   import { parseKcalInput, type KcalInput } from '../../domain/dayInput';
-  import { fmtBlocks, fmtInt } from '../../domain/format';
+  import { fmtInt } from '../../domain/format';
 
   let {
     blocks,
@@ -90,7 +90,6 @@
     />
     <span class="small muted">kcal</span>
   </span>
-  {#if blocks > 0}<span class="small muted num">{fmtBlocks(blocks)} bloc{blocks >= 2 ? 's' : ''}</span>{/if}
 </div>
 
 <style>

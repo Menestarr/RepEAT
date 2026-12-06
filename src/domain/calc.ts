@@ -236,11 +236,8 @@ export type DaySummary = {
   target_kcal: number;
   total_kcal: number;
   remaining_kcal: number;
-  target_blocks: number;
-  total_blocks: number;
-  remaining_blocks: number;
   macros: Macros;
-  /** Écart total d'arrondi, informatif : le reste en blocs n'en tient pas compte. */
+  /** Écart total d'arrondi, informatif : le reste n'en tient pas compte. */
   delta_kcal: number;
   done: boolean;
 };
@@ -261,9 +258,6 @@ export function daySummary(items: DayItem[], targetKcal: number): DaySummary {
     target_kcal: targetKcal,
     total_kcal: total,
     remaining_kcal: remaining,
-    target_blocks: targetKcal / BLOCK_KCAL,
-    total_blocks: blocks,
-    remaining_blocks: remaining / BLOCK_KCAL,
     macros,
     delta_kcal: delta,
     done: Math.abs(remaining) < 1e-9,

@@ -4,7 +4,7 @@
   import { versionTotals } from '../../domain/calc';
   import { formatAgoFr } from '../../domain/dates';
   import { draftLabel, untitledLabels } from '../../domain/drafts';
-  import { fmt1, fmtInt } from '../../domain/format';
+  import { fmtInt } from '../../domain/format';
   import { CATEGORIES, type Recipe, type RecipeDraft, type RecipeVersion } from '../../domain/types';
   import { CATEGORY_EMOJI } from '../categoryStyle';
   import { href } from '../router.svelte';
@@ -85,7 +85,7 @@
             {#if drafted.has(r.id)}<span class="badge warn">brouillon</span>{/if}
           </span>
           {#if t}
-            <span class="small muted num">{fmtInt(t.kcal)} kcal · {fmt1(t.kcal / 100)} blocs</span>
+            <span class="small muted num">{fmtInt(t.kcal)} kcal</span>
           {/if}
         </a>
       </li>
