@@ -1,7 +1,7 @@
 <script lang="ts">
   import { repos } from '../../data';
   import { adjustableRoles, daySummary, naturalTarget, portion } from '../../domain/calc';
-  import { addDays, formatDateFr, isIsoDate, todayLocal } from '../../domain/dates';
+  import { addDays, dayHeadingFr, isIsoDate, todayLocal } from '../../domain/dates';
   import { fillRemaining, wholeRecipeBlocks, type KcalInput } from '../../domain/dayInput';
   import { fmtBlocks, fmtInt } from '../../domain/format';
   import { filterByQuery } from '../../ciqual/search';
@@ -418,6 +418,9 @@
     }
   }
 
+  const isToday = $derived(date === todayLocal());
+  const heading = $derived(dayHeadingFr(date, todayLocal()));
+
   function goDate(d: string) {
     go(d === todayLocal() ? '/jour' : `/jour?date=${d}`);
   }
@@ -430,13 +433,18 @@
 
 <header class="datebar">
   <button class="round ghost" aria-label="Jour précédent" onclick={() => goDate(addDays(date, -1))}>‹</button>
-  <div class="grow center">
-    <h1>{date === todayLocal() ? "Aujourd'hui" : formatDateFr(date)}</h1>
-    {#if date === todayLocal()}
-      <p class="small muted sub">{formatDateFr(date)}</p>
-    {:else}
-      <button class="ghost small today" onclick={() => goDate(todayLocal())}>Revenir à aujourd'hui</button>
-    {/if}
+  <div class="grow center heading">
+    <p class="eyebrow" class:placeholder={!heading.relative} aria-hidden={!heading.relative}>{heading.relative ?? '·'}</p>
+    <h1>{heading.title}</h1>
+    <!-- Emplacement réservé même aujourd'hui : les flèches ne sautent pas d'un jour à l'autre. -->
+    <button
+      class="ghost small today"
+      class:placeholder={isToday}
+      disabled={isToday}
+      aria-hidden={isToday}
+      tabindex={isToday ? -1 : undefined}
+      onclick={() => goDate(todayLocal())}>Revenir à aujourd'hui</button
+    >
   </div>
   <button class="round ghost" aria-label="Jour suivant" onclick={() => goDate(addDays(date, 1))}>›</button>
 </header>
@@ -689,22 +697,35 @@
     gap: 0.25rem;
     margin-bottom: 0.75rem;
   }
+  .heading {
+    min-width: 0;
+  }
   .datebar h1 {
     margin: 0;
-    text-transform: capitalize;
-    font-size: 1.7rem;
+    font-size: clamp(1.45rem, 7.6vw, 1.9rem);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .eyebrow {
+    margin: 0 0 0.15rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
   }
   .datebar .round {
     font-size: 1.6rem;
     color: var(--muted);
   }
-  .sub {
-    margin: 0;
-    text-transform: capitalize;
-  }
   .today {
     min-height: 32px;
     color: var(--accent);
+  }
+  .eyebrow.placeholder,
+  .today.placeholder {
+    visibility: hidden;
   }
   .center {
     text-align: center;
