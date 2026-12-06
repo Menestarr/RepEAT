@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { PulledRow } from '../data';
-import { CLOCK_AHEAD_MESSAGE, SyncError, type Household, type RemoteStore } from './remote';
+import { CLOCK_AHEAD_MESSAGE, SERVER_OUTDATED_MESSAGE, SyncError, type Household, type RemoteStore } from './remote';
 
 const QUOTA_MESSAGE = 'Espace du compte plein : supprimez des données ou contactez l’administrateur.';
 
@@ -13,6 +13,11 @@ export function toSyncError({ error, status }: PostgrestFailure): SyncError | nu
   if (error.code === 'RPE03') return new SyncError('household', 'Vous ne faites plus partie de ce foyer.');
   // Pas de nouvel essai automatique : seul libérer de la place ou l'administrateur y change quelque chose.
   if (error.code === 'RPE14') return new SyncError('server', QUOTA_MESSAGE);
+  // Type d'entité inconnu du serveur (contrainte entities_kind) ou fonction absente : migration non appliquée.
+  // Pas de nouvel essai en boucle : l'envoi repart à la synchronisation suivante, une fois le serveur à jour.
+  if ((error.code === '23514' && error.message.includes('entities_kind')) || error.code === 'PGRST202') {
+    return new SyncError('server', SERVER_OUTDATED_MESSAGE);
+  }
   if (status === 0 || status === 429 || status >= 500) return new SyncError('network', 'Serveur injoignable.');
   if (status === 401 || error.code === 'PGRST301' || error.code === 'PGRST303') {
     return new SyncError('auth', 'Session expirée, reconnectez-vous.');

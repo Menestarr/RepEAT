@@ -1,3 +1,5 @@
+import { SERVER_OUTDATED_MESSAGE } from './remote';
+
 /**
  * Messages des refus du serveur pour le foyer et le profil, par SQLSTATE
  * (codes définis dans supabase/migrations/20261206000000_households.sql ; RPE14, espace plein, dans 20261208000000_hardening.sql ;
@@ -18,7 +20,7 @@ const MESSAGES: Record<string, string> = {
   RPE16: 'Abonnement aux notifications refusé par le serveur.',
   RPE17: 'Trop d’appareils abonnés au rappel (10 au plus). Désactivez-le sur un ancien appareil.',
   // Fonction absente : migration du serveur pas encore appliquée.
-  PGRST202: 'Indisponible pour le moment.',
+  PGRST202: SERVER_OUTDATED_MESSAGE,
   // Contrainte de la table profiles (écriture directe).
   '23514': 'Nom invalide : de 1 à 40 caractères.',
 };

@@ -2,11 +2,17 @@ name: Supabase
 
 # Mise en service et mises à jour du serveur (SPEC-v1.5.md §7, supabase/README.md) :
 # tables et règles d'accès, fonctions off-product et send-reminders (v1.11), secrets des fonctions.
-# Lancement manuel (onglet Actions → Supabase → Run workflow), depuis main seulement :
-# les secrets ne sont jamais lus par une branche.
+# Lancement automatique à chaque push sur main touchant supabase/ ou ce fichier (une migration fusionnée sans
+# déploiement casse la synchronisation : v1.13.1), ou manuel (onglet Actions → Supabase → Run workflow).
+# Depuis main seulement : les secrets ne sont jamais lus par une branche.
 # Ne règle pas l'authentification (longueur du code, modèles d'e-mail) : à faire dans le tableau de bord.
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/**'
+      - '.github/workflows/supabase.yml'
   workflow_dispatch:
 
 permissions:

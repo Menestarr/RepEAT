@@ -56,7 +56,8 @@ Il ne règle pas l'authentification (étape 3 : longueur du code et modèles d'e
    - `OFF_CONTACT` : contact placé dans le User-Agent envoyé à Open Food Facts (adresse e-mail ou site ; visible d'Open Food Facts).
    - Rappel de validation (facultatif, tout ou rien, voir « Migration 6 ») : `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`,
      `REMINDERS_SECRET`, plus la **variable** `VITE_VAPID_PUBLIC_KEY`.
-3. Onglet *Actions* → *Supabase* → *Run workflow* (branche `main`). Il applique les migrations, déploie `off-product` et pose
+3. Le workflow part tout seul à chaque push sur `main` qui touche `supabase/` ou le workflow lui-même (v1.13.1) ; sinon,
+   onglet *Actions* → *Supabase* → *Run workflow* (branche `main`). Il applique les migrations, déploie `off-product` et pose
    `OFF_CONTACT` et `ALLOWED_ORIGINS` (origine de la variable `APP_URL` si elle est renseignée, sinon `https://<propriétaire>.github.io`). Rejouable sans risque : seules les migrations
    nouvelles sont appliquées.
 4. Jeton expiré ou plus nécessaire : le révoquer sur la même page Supabase et supprimer le secret GitHub. L'app en ligne n'en dépend pas.
@@ -183,9 +184,10 @@ requise, iOS 16.4 et plus).
 ([SPEC-v1.9.md](../SPEC-v1.9.md) §3). Types personnels : le déclencheur refuse déjà de les placer dans un foyer (`RPE09`).
 Aucune fonction ni aucun droit ajouté.
 
-**Ordre** : lancer le workflow *Supabase* juste après la fusion sur `main`. Tant que la migration manque, un compte qui
-active le suivi du cycle voit sa synchronisation refusée (violation de `entities_kind`) ; rien n'est perdu, l'envoi
-repart à la synchronisation suivante (app rouverte, nouvelle modification) une fois la migration appliquée.
+**Ordre** : le workflow *Supabase* l'applique dès la fusion sur `main` (lancement automatique depuis la v1.13.1). Tant
+que la migration manque, un compte qui active le suivi du cycle voit sa synchronisation refusée (violation de
+`entities_kind`, affichée « Le serveur n'est pas à jour… » depuis la v1.13.1) ; rien n'est perdu, l'envoi repart à la
+synchronisation suivante (app rouverte, nouvelle modification) une fois la migration appliquée.
 
 ## 3. Authentification par code à usage unique
 

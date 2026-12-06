@@ -44,4 +44,8 @@ export class SyncError extends Error {
   }
 }
 
+/** Migration du serveur pas encore appliquée (type d'entité refusé, fonction absente). */
+export const SERVER_OUTDATED_MESSAGE =
+  "Le serveur n'est pas encore à jour pour cette version de l'app. Vos données restent sur l'appareil, l'envoi reprendra après sa mise à jour.";
+
 export const CLOCK_AHEAD_MESSAGE = "L'horloge de l'appareil est en avance, corrigez l'heure puis réessayez.";
