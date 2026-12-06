@@ -1,5 +1,5 @@
 /**
- * Confettis (SPEC v1.12 §5) : journée réussie, succès débloqué. Canvas temporaire, sans bibliothèque,
+ * Confettis (SPEC v1.13 §5) : journée réussie, succès débloqué. Canvas temporaire, sans bibliothèque,
  * jamais bloquant (pointer-events: none) ; rien si l'utilisateur a réduit les animations.
  */
 

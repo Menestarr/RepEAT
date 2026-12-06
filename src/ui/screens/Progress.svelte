@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Progrès (SPEC v1.10 §5, compacté en v1.12 §3) : série et calendrier, résumé de l'objectif (édition dans Phases),
+   * Progrès (SPEC v1.10 §5, compacté en v1.13 §3) : série et calendrier, résumé de l'objectif (édition dans Phases),
    * succès en grille, détail au toucher.
    */
   import { repos } from '../../data';

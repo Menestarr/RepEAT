@@ -1,5 +1,5 @@
 :root {
-  /* Palette chocolat (v1.12) : crème, cacao ; accent au choix (Réglages, appearance.ts). */
+  /* Palette chocolat (v1.13) : crème, cacao ; accent au choix (Réglages, appearance.ts). */
   --bg: #fbf6f0;
   --surface: #fffcf8;
   --surface-2: #f3e7da;
@@ -169,7 +169,7 @@ button,
   min-width: var(--tap);
   padding: 0 1rem;
   border-radius: var(--radius-sm);
-  /* Bouton tonal par défaut (v1.12) : un seul bouton plein (.primary) par écran. */
+  /* Bouton tonal par défaut (v1.13) : un seul bouton plein (.primary) par écran. */
   border: 1px solid transparent;
   background: var(--surface-2);
   color: var(--text);
@@ -274,7 +274,7 @@ label.check {
   margin-bottom: 1rem;
 }
 
-/* État vide (v1.12) : un grand emoji, une phrase, une action. */
+/* État vide (v1.13) : un grand emoji, une phrase, une action. */
 .empty-state {
   text-align: center;
   padding: 2rem 1.25rem;

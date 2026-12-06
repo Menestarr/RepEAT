@@ -3,7 +3,7 @@
    * En-tête de la journée (SPEC v1.3 §2) : un chiffre héros (kcal restantes) dans un
    * anneau de progression, puis la répartition P/G/L. Les blocs restent visibles, en petit.
    * Avec une cible de protéines (SPEC v1.5 §1) ou de lipides (SPEC v1.10 §3), ou de glucides calculée (§5 bis), la ligne correspondante indique le reste.
-   * v1.12 : trois mini-anneaux (🥩 🍚 🥑) remplacent la barre ; rempli = valeur / cible, ou part des kcal sans cible.
+   * v1.13 : trois mini-anneaux (🥩 🍚 🥑) remplacent la barre ; rempli = valeur / cible, ou part des kcal sans cible.
    */
   import type { DaySummary } from '../../domain/calc';
   import { fmtBlocks, fmtInt, fmtSigned } from '../../domain/format';
@@ -126,7 +126,7 @@
   }
   .fill {
     stroke: var(--accent);
-    /* Couleur selon l'état : accent, vert atteint, orange dépassé (v1.12). */
+    /* Couleur selon l'état : accent, vert atteint, orange dépassé (v1.13). */
     stroke-linecap: round;
     transition: stroke-dasharray 0.35s ease;
   }

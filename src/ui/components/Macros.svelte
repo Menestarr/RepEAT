@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Macros d'une portion en ligne (SPEC v1.12 §2) : « 🥩 32 · 🍚 40 · 🥑 12 g ». Emojis décoratifs, noms lus par les lecteurs d'écran. */
+  /** Macros d'une portion en ligne (SPEC v1.13 §2) : « 🥩 32 · 🍚 40 · 🥑 12 g ». Emojis décoratifs, noms lus par les lecteurs d'écran. */
   import { fmtInt } from '../../domain/format';
   import { MACROS, type MacroKey } from '../categoryStyle';
 

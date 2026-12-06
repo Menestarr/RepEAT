@@ -17,6 +17,9 @@
     type Template,
   } from '../../domain/types';
   import { carbTarget as carbTargetOf } from '../../domain/macroTarget';
+  import { cycleDayAt } from '../../domain/cycle';
+  import { PHASE_ADVICE } from '../../domain/cycleAdvice';
+  import { MAX_PHASE_PICKS, phasePicks } from '../../domain/cycleMatch';
   import { suggest, type Suggestion } from '../../domain/suggest';
   import { defaultMeal, entryKey, groupByMeal, mealLabel, sameSlot } from '../../domain/meals';
   import { canValidate } from '../../domain/progress';
@@ -66,7 +69,7 @@
   let templatesOpen = $state(false);
   /** Modèles proposés en tête de la feuille d'ajout ; les autres via « Tous les modèles… ». */
   const RECENT_TEMPLATES = 3;
-  /** Feuille « Plus » (⋯) : modèle, courses, recommencer (SPEC v1.12 §3). */
+  /** Feuille « Plus » (⋯) : modèle, courses, recommencer (SPEC v1.13 §3). */
   let moreOpen = $state(false);
   /** Feuille de détail : clé (version, moment) de l'entrée ouverte (entryKey). */
   let detailId = $state<string | null>(null);
@@ -179,6 +182,21 @@
       inMenu: new Set(Object.keys(blocksByRecipe)),
     });
   });
+
+  /** Phase du cycle à la date affichée (v1.9), null sans suivi ou données trop anciennes. */
+  const cyclePhase = $derived.by(() => {
+    if (!cycle) return null;
+    const p = cycleDayAt(cycle.starts, cycle.length, date)?.phase;
+    return p ? { phase: p, advice: PHASE_ADVICE[p] } : null;
+  });
+
+  /** Recettes adaptées à la phase (SPEC v1.12 §2) : toutes, pour le repère des listes ; les premières en tête. */
+  const phaseMatches = $derived(
+    cyclePhase
+      ? phasePicks({ phase: cyclePhase.phase, recipes: recipes.map((recipe) => ({ recipe, version: currents.get(recipe.id) })) })
+      : [],
+  );
+  const phaseIds = $derived(new Set(phaseMatches.map((p) => p.recipe_id)));
 
   const groups = $derived.by(() => {
     const visible = filterByQuery(
@@ -500,7 +518,7 @@
 
   const streak = $derived(progressState.progress?.current ?? 0);
 
-  /** Glissement (SPEC v1.12 §4) : vers la gauche, jour suivant ; vers la droite, jour précédent. */
+  /** Glissement (SPEC v1.13 §4) : vers la gauche, jour suivant ; vers la droite, jour précédent. */
   const onSwipe = swipe((dir) => goDate(addDays(date, -dir)));
 
   /** kcal de la recette entière, au demi-bloc (valeur ajoutée par la feuille d'ajout). */
@@ -668,12 +686,24 @@
               <span class="small muted num">
                 <Macros values={{ prot: s.prot, fat: s.fat }} />
                 {#if s.in_menu}<span class="tag">au menu</span>{/if}
+                {@render phaseMark(s.recipe_id)}
               </span>
             </span>
             <span class="small muted num">{fmtInt(s.blocks * 100)} kcal</span>
             <span class="plus" aria-hidden="true"><Icon name="plus" size={18} /></span>
           </button>
         </li>
+      {/each}
+    </ul>
+  {/if}
+  {#if cyclePhase && phaseMatches.length > 0 && !query.trim()}
+    <h3 class="cat">{cyclePhase.advice.emoji} Pour ta phase · {cyclePhase.advice.label}</h3>
+    <ul class="picks">
+      {#each phaseMatches.slice(0, MAX_PHASE_PICKS) as p (p.recipe_id)}
+        {@const r = recipeById.get(p.recipe_id)}
+        {#if r}
+          <li>{@render recipePick(r, p.matches.join(' · '))}</li>
+        {/if}
       {/each}
     </ul>
   {/if}
@@ -703,23 +733,40 @@
     <h3 class="cat">{CATEGORY_EMOJI[g.id]} {g.label}</h3>
     <ul class="picks">
       {#each g.recipes as r (r.id)}
-        {@const cur = currents.get(r.id)}
-        {@const inMenu = blocksByRecipe[r.id] ?? 0}
-        <li>
-          <button class="pick" class:in={inMenu > 0} disabled={busy} onclick={() => pickRecipe(r)}>
-            <span class="grow name">{r.name}</span>
-            {#if inMenu > 0}
-              <span class="badge ok num">✓ {fmtInt(inMenu * 100)} kcal</span>
-            {:else if cur}
-              <span class="small muted num">{fmtInt(wholeKcal(cur))} kcal</span>
-              <span class="plus" aria-hidden="true"><Icon name="plus" size={18} /></span>
-            {/if}
-          </button>
-        </li>
+        <li>{@render recipePick(r)}</li>
       {/each}
     </ul>
   {/each}
 </BottomSheet>
+
+{#snippet phaseMark(recipeId: string)}
+  {#if cyclePhase && phaseIds.has(recipeId)}
+    <span class="phase-mark" title="Adaptée à la phase : {cyclePhase.advice.label}">{cyclePhase.advice.emoji}<span class="sr-only">, adaptée à la phase {cyclePhase.advice.label}</span></span>
+  {/if}
+{/snippet}
+
+<!-- Recette de la feuille d'ajout ; `why` : repères de la phase trouvés (section « Pour ta phase »). -->
+{#snippet recipePick(r: Recipe, why?: string)}
+  {@const cur = currents.get(r.id)}
+  {@const inMenu = blocksByRecipe[r.id] ?? 0}
+  <button class="pick" class:in={inMenu > 0} disabled={busy} onclick={() => pickRecipe(r)}>
+    {#if why}
+      <span class="emoji" aria-hidden="true">{CATEGORY_EMOJI[r.category]}</span>
+      <span class="grow tpl-text">
+        <span class="name">{r.name}</span>
+        <span class="small muted why">{why}</span>
+      </span>
+    {:else}
+      <span class="grow name">{r.name}{@render phaseMark(r.id)}</span>
+    {/if}
+    {#if inMenu > 0}
+      <span class="badge ok num">✓ {fmtInt(inMenu * 100)} kcal</span>
+    {:else if cur}
+      <span class="small muted num">{fmtInt(wholeKcal(cur))} kcal</span>
+      <span class="plus" aria-hidden="true"><Icon name="plus" size={18} /></span>
+    {/if}
+  </button>
+{/snippet}
 
 {#snippet templatePick(t: Template)}
   <button class="pick" disabled={busy} onclick={() => applyTemplate(t)}>
@@ -887,6 +934,15 @@
   }
   .more-tpl {
     color: var(--accent);
+  }
+  .phase-mark {
+    margin-left: 0.35rem;
+    font-size: 0.85em;
+  }
+  .why {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .pick .emoji {
     flex: none;

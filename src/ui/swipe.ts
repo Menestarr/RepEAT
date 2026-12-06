@@ -13,7 +13,7 @@ export function swipeDirection(dx: number, dy: number): -1 | 0 | 1 {
 }
 
 /**
- * Glissement horizontal sur un élément (SPEC v1.12 §4). Raccourci tactile seulement : l'action reste accessible
+ * Glissement horizontal sur un élément (SPEC v1.13 §4). Raccourci tactile seulement : l'action reste accessible
  * par des boutons. Écouteurs passifs, le défilement n'est jamais bloqué.
  */
 export function swipe(on: (dir: -1 | 1) => void): Attachment<HTMLElement> {

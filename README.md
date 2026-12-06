@@ -1,7 +1,7 @@
 # RepEAT
 Planifie tes repas par blocs de 100 kcal et obtiens les grammes à peser. PWA hors ligne une fois connecté (compte par code e-mail), pensée pour la prise de masse et la sèche.
 
-Spécification : [SPEC.md](SPEC.md), [SPEC-v1.1.md](SPEC-v1.1.md), [SPEC-v1.2.md](SPEC-v1.2.md), [SPEC-v1.3.md](SPEC-v1.3.md), [SPEC-v1.4.md](SPEC-v1.4.md), [SPEC-v1.5.md](SPEC-v1.5.md), [SPEC-v1.6.md](SPEC-v1.6.md), [SPEC-v1.7.md](SPEC-v1.7.md), [SPEC-v1.8.md](SPEC-v1.8.md) (sécurité, actions du propriétaire §4), [SPEC-v1.9.md](SPEC-v1.9.md) (cycle menstruel), [SPEC-v1.10.md](SPEC-v1.10.md) (séries, jokers, succès), [SPEC-v1.11.md](SPEC-v1.11.md) (moments de repas, liste de courses, journées partagées du foyer, rappel), [SPEC-v1.12.md](SPEC-v1.12.md) (refonte visuelle : couleurs, emojis, thème et accent).
+Spécification : [SPEC.md](SPEC.md), [SPEC-v1.1.md](SPEC-v1.1.md), [SPEC-v1.2.md](SPEC-v1.2.md), [SPEC-v1.3.md](SPEC-v1.3.md), [SPEC-v1.4.md](SPEC-v1.4.md), [SPEC-v1.5.md](SPEC-v1.5.md), [SPEC-v1.6.md](SPEC-v1.6.md), [SPEC-v1.7.md](SPEC-v1.7.md), [SPEC-v1.8.md](SPEC-v1.8.md) (sécurité, actions du propriétaire §4), [SPEC-v1.9.md](SPEC-v1.9.md) (cycle menstruel), [SPEC-v1.10.md](SPEC-v1.10.md) (séries, jokers, succès), [SPEC-v1.11.md](SPEC-v1.11.md) (moments de repas, liste de courses, journées partagées du foyer, rappel), [SPEC-v1.12.md](SPEC-v1.12.md) (recettes adaptées à la phase du cycle), [SPEC-v1.13.md](SPEC-v1.13.md) (refonte visuelle : couleurs, emojis, thème et accent).
 
 ## Développement
 

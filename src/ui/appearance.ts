@@ -1,5 +1,5 @@
 /**
- * Apparence (SPEC v1.12 §1) : thème et couleur d'accent, préférences de l'appareil (localStorage, non synchronisées).
+ * Apparence (SPEC v1.13 §1) : thème et couleur d'accent, préférences de l'appareil (localStorage, non synchronisées).
  * Appliquées sur <html> (data-theme, data-accent) avant le premier rendu de l'app (main.ts).
  */
 

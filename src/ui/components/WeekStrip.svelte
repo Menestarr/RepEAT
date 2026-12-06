@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Bande de la semaine (SPEC v1.12 §4) : lundi à dimanche de la date affichée, une pastille d'état par jour
+   * Bande de la semaine (SPEC v1.13 §4) : lundi à dimanche de la date affichée, une pastille d'état par jour
    * (issue calculée par la page Progrès). Un appui ouvre la journée.
    */
   import { addDays } from '../../domain/dates';

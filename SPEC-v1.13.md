@@ -1,6 +1,6 @@
-# SPEC v1.12 : refonte visuelle
+# SPEC v1.13 : refonte visuelle
 
-Suite de [SPEC-v1.11.md](SPEC-v1.11.md). Serveur : inchangé. Dexie : inchangé. Données : inchangées. Interface seulement.
+Suite de [SPEC-v1.12.md](SPEC-v1.12.md). Serveur : inchangé. Dexie : inchangé. Données : inchangées. Interface seulement.
 
 ## 1. Couleurs, police, apparence
 

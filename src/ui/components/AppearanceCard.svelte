@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Apparence (SPEC v1.12 §1) : thème et accent, appliqués tout de suite, propres à l'appareil. */
+  /** Apparence (SPEC v1.13 §1) : thème et accent, appliqués tout de suite, propres à l'appareil. */
   import { ACCENTS, THEMES, applyAppearance, readAppearance, saveAppearance, type Appearance } from '../appearance';
 
   let current = $state<Appearance>(readAppearance());

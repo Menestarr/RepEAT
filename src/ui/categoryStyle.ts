@@ -9,7 +9,7 @@ export const CATEGORY_EMOJI: Readonly<Record<Category, string>> = {
   autre: '🍴',
 };
 
-/** Teinte de la pastille d'emoji d'une recette (v1.12), mêlée au fond de carte dans le CSS. */
+/** Teinte de la pastille d'emoji d'une recette (v1.13), mêlée au fond de carte dans le CSS. */
 export const CATEGORY_TINT: Readonly<Record<Category, string>> = {
   'petit-dejeuner': '#e0a526',
   plat: '#c2452d',
@@ -20,7 +20,7 @@ export const CATEGORY_TINT: Readonly<Record<Category, string>> = {
 
 export type MacroKey = 'prot' | 'carb' | 'fat';
 
-/** Une couleur (app.css) et un emoji par macro, partout (SPEC v1.12 §2). */
+/** Une couleur (app.css) et un emoji par macro, partout (SPEC v1.13 §2). */
 export const MACROS: readonly { key: MacroKey; emoji: string; label: string; color: string }[] = [
   { key: 'prot', emoji: '🥩', label: 'protéines', color: 'var(--c-prot)' },
   { key: 'carb', emoji: '🍚', label: 'glucides', color: 'var(--c-carb)' },

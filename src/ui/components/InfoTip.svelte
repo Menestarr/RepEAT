@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Bouton ⓘ (SPEC v1.12 §3) : l'explication s'ouvre dans une feuille au lieu d'un paragraphe permanent. */
+  /** Bouton ⓘ (SPEC v1.13 §3) : l'explication s'ouvre dans une feuille au lieu d'un paragraphe permanent. */
   import type { Snippet } from 'svelte';
   import BottomSheet from './BottomSheet.svelte';
 
