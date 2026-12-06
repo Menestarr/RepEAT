@@ -3,6 +3,8 @@ dist/
 dist-moved/
 dev-dist/
 coverage/
+test-results/
+playwright-report/
 data-src/
 *.local
 .DS_Store

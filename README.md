@@ -13,6 +13,7 @@ npm run dev          # http://localhost:5173/RepEAT/ (sans .env.local : app loca
 npm run check        # svelte-check + tsc (scripts, tests)
 npm run lint
 npm test
+npm run e2e          # parcours Playwright (Chromium mobile) sur l'app locale, sans compte ; voir « Tests de parcours »
 npm run test:db      # tests SQL de supabase/ (Postgres 16 local, ignorés s'il est absent)
 npm run build        # dist/, service worker compris ; exige VITE_SUPABASE_URL et VITE_SUPABASE_PUBLISHABLE_KEY (.env.local)
 npm run preview      # sert dist/ sur http://localhost:4173/RepEAT/
@@ -20,6 +21,22 @@ npm run vapid        # paire de clés VAPID du rappel de validation (supabase/RE
 ```
 
 Le chemin de base est `/RepEAT/` (GitHub Pages). Pour un autre hébergement : `BASE_PATH=/ npm run build`.
+
+## Tests de parcours
+
+`e2e/` (Playwright, `playwright.config.ts`) : phase, recette depuis Ciqual, journée, feuille, validation, versions de recette,
+brouillon restauré après rechargement, aliments, liste de courses, navigation, écran d'installation iPhone.
+Le serveur de dev est lancé avec les variables Supabase vidées (app locale, même si `.env.local` existe) ; date figée au lundi 7/12/2026, 10 h, Europe/Paris.
+Chaque test part d'une base IndexedDB vide. Une exception non rattrapée dans la page fait échouer le test.
+
+```sh
+npx playwright install chromium        # une fois
+npm run e2e
+npm run e2e -- --trace on              # déboguer un échec
+```
+
+Non couverts : connexion, consentement, synchronisation, foyer, rappel (exigent un serveur Supabase), scanner (caméra),
+service worker (absent du serveur de dev). En CI, le job `e2e` conditionne les déploiements.
 
 ## Ciqual
 
@@ -47,6 +64,7 @@ src/platform/  standalone iOS, stockage persistant, wake lock, partage de texte
 src/ui/        écrans Svelte 5, routeur par hash
 scripts/       prétraitement Ciqual
 tests/         Vitest (+ fake-indexeddb)
+e2e/           Playwright : parcours dans le navigateur
 supabase/      migrations SQL, Edge Function, tests SQL ; mise en service : supabase/README.md
 ```
 
