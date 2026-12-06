@@ -5,13 +5,16 @@ Suite de [SPEC-v1.12.md](SPEC-v1.12.md). Serveur : inchangé. Dexie : inchangé.
 ## 1. Couleurs, police, apparence
 
 - Palette chocolat conservée, plus contrastée : fond `#fbf6f0`, texte `#2a1a12`. Mode sombre décliné (`app.css`).
-- Accent au choix, caramel par défaut (`#a8551b`) : caramel, cacao, framboise, pistache, myrtille. Chaque accent a une
-  variante claire et une sombre ; texte sur l'accent >= 4,5:1 (WCAG AA), vérifié pour les dix variantes.
+- Couleur au choix, caramel par défaut (`#a0511a`) : caramel, cacao, framboise, pistache, myrtille. v1.13.1 : chaque couleur
+  est une palette complète (fond, surfaces, texte, texte secondaire, bordures, accent, ombres), en clair et en sombre, pas
+  seulement l'accent. Contrastes >= 4,5:1 (WCAG AA) pour les dix variantes : texte et texte secondaire sur fond et surfaces,
+  accent sur fond, surfaces et `--accent-soft`, texte sur l'accent (`tests/palette.test.ts`).
 - Thème : Auto (système), Clair, Sombre. Réglages, carte « Apparence ».
 - Préférences de l'appareil, non synchronisées : `localStorage` (`repeat.appearance`), lecture tolérante (valeur inconnue :
   valeur par défaut ; stockage inaccessible : valeurs par défaut, sans erreur). Appliquées sur `<html>` (`data-theme`,
   `data-accent`) dans `main.ts`, avant le montage de l'app (`src/ui/appearance.ts`).
-- `meta theme-color` : une par schéma (`media`), couleur du fond ; thème forcé : les deux prennent sa couleur.
+- `meta theme-color` : une par schéma (`media`), couleur du fond de la palette choisie (`THEME_COLOR`) ; thème forcé : les
+  deux prennent sa couleur.
 - Police unique : Nunito, titres et grands chiffres en graisse 850 à 900. Fraunces retirée (dépendance et précache).
 - Macros : protéines `#c2452d`, glucides `#e0a526`, lipides `#4e8a3e` (variantes sombres dans `app.css`).
 - Boutons : un seul bouton plein (`.primary`) par écran ; les autres sont tonaux (fond `--surface-2`, sans bordure) ;

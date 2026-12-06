@@ -47,10 +47,10 @@ describe('apparence', () => {
     applyAppearance({ theme: 'dark', accent: 'pistache' }, doc);
     expect(attrs.get('data-theme')).toBe('dark');
     expect(attrs.get('data-accent')).toBe('pistache');
-    expect(metas.map((m) => m.content)).toEqual([THEME_COLOR.dark, THEME_COLOR.dark]);
+    expect(metas.map((m) => m.content)).toEqual([THEME_COLOR.pistache.dark, THEME_COLOR.pistache.dark]);
 
     applyAppearance(DEFAULT_APPEARANCE, doc);
     expect(attrs.size).toBe(0);
-    expect(metas.map((m) => m.content)).toEqual([THEME_COLOR.light, THEME_COLOR.dark]);
+    expect(metas.map((m) => m.content)).toEqual([THEME_COLOR.caramel.light, THEME_COLOR.caramel.dark]);
   });
 });

@@ -1,14 +1,14 @@
 :root {
-  /* Palette chocolat (v1.13) : crème, cacao ; accent au choix (Réglages, appearance.ts). */
-  --bg: #fbf6f0;
-  --surface: #fffcf8;
-  --surface-2: #f3e7da;
-  --text: #2a1a12;
-  --muted: #735c4c;
-  --border: #e6d5c3;
+  /* Palette (v1.13.1) : chaque couleur teinte tout l'écran (fonds, surfaces, textes, bordures), voir les blocs data-accent. */
+  --bg: var(--bg-l);
+  --surface: var(--surface-l);
+  --surface-2: var(--surface-2-l);
+  --text: var(--text-l);
+  --muted: var(--muted-l);
+  --border: var(--border-l);
   --accent: var(--accent-l);
   --accent-soft: var(--accent-soft-l);
-  --accent-text: #fffcf8;
+  --accent-text: var(--surface-l);
   --ok: #3f7a22;
   --ok-soft: #e3eed3;
   --warn: #9a5200;
@@ -19,8 +19,8 @@
   --c-prot: #c2452d;
   --c-carb: #e0a526;
   --c-fat: #4e8a3e;
-  --shadow: 0 1px 2px rgb(74 42 20 / 0.05), 0 6px 18px rgb(74 42 20 / 0.07);
-  --shadow-lg: 0 -8px 32px rgb(46 29 20 / 0.18);
+  --shadow: 0 1px 2px rgb(var(--shade) / 0.05), 0 6px 18px rgb(var(--shade) / 0.07);
+  --shadow-lg: 0 -8px 32px rgb(var(--shade) / 0.18);
   --radius: 20px;
   --radius-sm: 12px;
   --font-display: 'Nunito Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -38,39 +38,104 @@
 }
 
 /*
- * Accents (clair -l, sombre -d) : le thème choisit sa variante. Contraste du texte sur l'accent >= 4,5:1 (WCAG AA).
- * Caramel par défaut, sans attribut.
+ * Palettes (clair -l, sombre -d) : le thème choisit sa variante. Caramel par défaut, sans attribut.
+ * Fonds dans THEME_COLOR (appearance.ts) : les modifier ensemble. Contrastes WCAG AA vérifiés (tests/palette.test.ts).
  */
 :root,
 :root[data-accent='caramel'] {
-  --accent-l: #a8551b;
+  --bg-l: #fbf6f0;
+  --surface-l: #fffcf8;
+  --surface-2-l: #f3e7da;
+  --text-l: #2a1a12;
+  --muted-l: #735c4c;
+  --border-l: #e6d5c3;
+  --accent-l: #a0511a;
   --accent-soft-l: #f6e3d0;
+  --shade: 74 42 20;
+  --bg-d: #17100c;
+  --surface-d: #221812;
+  --surface-2-d: #2d2019;
+  --text-d: #f3e7da;
+  --muted-d: #b8a191;
+  --border-d: #47342a;
   --accent-d: #e8a66a;
   --accent-soft-d: #47301c;
 }
 :root[data-accent='cacao'] {
+  --bg-l: #efe1d3;
+  --surface-l: #fbf5ef;
+  --surface-2-l: #e3cfba;
+  --text-l: #2b170d;
+  --muted-l: #6a4f3d;
+  --border-l: #d6bea6;
   --accent-l: #6b3a1f;
-  --accent-soft-l: #f0dcc6;
+  --accent-soft-l: #ead4bd;
+  --shade: 60 30 14;
+  --bg-d: #120b07;
+  --surface-d: #1d130d;
+  --surface-2-d: #2a1c13;
+  --text-d: #eedcc9;
+  --muted-d: #b49882;
+  --border-d: #443022;
   --accent-d: #d9a27a;
-  --accent-soft-d: #432e1d;
+  --accent-soft-d: #45301f;
 }
 :root[data-accent='framboise'] {
+  --bg-l: #f9e8ee;
+  --surface-l: #fff8fa;
+  --surface-2-l: #f3d6e0;
+  --text-l: #2e111a;
+  --muted-l: #77505c;
+  --border-l: #ebc7d3;
   --accent-l: #b0284f;
-  --accent-soft-l: #f8dbe3;
+  --accent-soft-l: #f8d6e0;
+  --shade: 90 20 45;
+  --bg-d: #170b0f;
+  --surface-d: #231318;
+  --surface-2-d: #301b22;
+  --text-d: #f7e3ea;
+  --muted-d: #c29ca8;
+  --border-d: #4c2b36;
   --accent-d: #f28aa8;
-  --accent-soft-d: #4a1e2b;
+  --accent-soft-d: #4f1f2e;
 }
 :root[data-accent='pistache'] {
-  --accent-l: #4f7a2a;
-  --accent-soft-l: #e3eed3;
+  --bg-l: #e9f2dd;
+  --surface-l: #fafdf5;
+  --surface-2-l: #dce9ca;
+  --text-l: #1b2612;
+  --muted-l: #536448;
+  --border-l: #cadcb6;
+  --accent-l: #456c25;
+  --accent-soft-l: #e0eed0;
+  --shade: 30 55 18;
+  --bg-d: #0e140a;
+  --surface-d: #172012;
+  --surface-2-d: #202c19;
+  --text-d: #e5efd8;
+  --muted-d: #a2b392;
+  --border-d: #33452a;
   --accent-d: #a9d17a;
-  --accent-soft-d: #2a3a1b;
+  --accent-soft-d: #2d401c;
 }
 :root[data-accent='myrtille'] {
+  --bg-l: #e7ecf9;
+  --surface-l: #fafbff;
+  --surface-2-l: #d9e0f4;
+  --text-l: #151a2e;
+  --muted-l: #4f5978;
+  --border-l: #c7d0ec;
   --accent-l: #3f55a8;
-  --accent-soft-l: #dfe4f7;
+  --accent-soft-l: #dce2f8;
+  --shade: 25 32 80;
+  --bg-d: #0c0f1a;
+  --surface-d: #141927;
+  --surface-2-d: #1d2335;
+  --text-d: #e2e6f6;
+  --muted-d: #9ea8c6;
+  --border-d: #2e3652;
   --accent-d: #9fb0f0;
-  --accent-soft-d: #232b4d;
+  --accent-soft-d: #252e52;
 }
 
 /*
@@ -79,15 +144,15 @@
  */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --bg: #17100c;
-    --surface: #221812;
-    --surface-2: #2d2019;
-    --text: #f3e7da;
-    --muted: #b8a191;
-    --border: #47342a;
+    --bg: var(--bg-d);
+    --surface: var(--surface-d);
+    --surface-2: var(--surface-2-d);
+    --text: var(--text-d);
+    --muted: var(--muted-d);
+    --border: var(--border-d);
     --accent: var(--accent-d);
     --accent-soft: var(--accent-soft-d);
-    --accent-text: #22140b;
+    --accent-text: var(--bg-d);
     --ok: #a5cf6e;
     --ok-soft: #2a3418;
     --warn: #f2b35e;
@@ -103,15 +168,15 @@
   }
 }
 :root[data-theme='dark'] {
-  --bg: #17100c;
-  --surface: #221812;
-  --surface-2: #2d2019;
-  --text: #f3e7da;
-  --muted: #b8a191;
-  --border: #47342a;
+  --bg: var(--bg-d);
+  --surface: var(--surface-d);
+  --surface-2: var(--surface-2-d);
+  --text: var(--text-d);
+  --muted: var(--muted-d);
+  --border: var(--border-d);
   --accent: var(--accent-d);
   --accent-soft: var(--accent-soft-d);
-  --accent-text: #22140b;
+  --accent-text: var(--bg-d);
   --ok: #a5cf6e;
   --ok-soft: #2a3418;
   --warn: #f2b35e;
