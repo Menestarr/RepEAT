@@ -9,8 +9,10 @@ migrations/                 schéma : entities, push_entities, delete_account, o
                             foyers, invitations, profils, entités par propriétaire (2) ;
                             base commune des produits : products, scans, propositions, recherche (3) ;
                             durcissement : quotas, texte sûr, droits par défaut, consentement (4) ;
-                            cycle menstruel : types d'entités cycleSettings et periods (5)
+                            cycle menstruel : types d'entités cycleSettings et periods (5) ;
+                            journées partagées du foyer, abonnements au rappel, tâche pg_cron (6)
 functions/off-product/      Edge Function du code-barres (proxy Open Food Facts)
+functions/send-reminders/   Edge Function du rappel de validation (web push, appelée par pg_cron)
 tests/                      tests SQL (npm run test:db), sur un Postgres local
 ```
 
@@ -52,6 +54,8 @@ Il ne règle pas l'authentification (étape 3 : longueur du code et modèles d'e
    - `SUPABASE_ACCESS_TOKEN` : le jeton ;
    - `SUPABASE_DB_PASSWORD` : le mot de passe de la base, choisi à la création du projet ;
    - `OFF_CONTACT` : contact placé dans le User-Agent envoyé à Open Food Facts (adresse e-mail ou site ; visible d'Open Food Facts).
+   - Rappel de validation (facultatif, tout ou rien, voir « Migration 6 ») : `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`,
+     `REMINDERS_SECRET`, plus la **variable** `VITE_VAPID_PUBLIC_KEY`.
 3. Onglet *Actions* → *Supabase* → *Run workflow* (branche `main`). Il applique les migrations, déploie `off-product` et pose
    `OFF_CONTACT` et `ALLOWED_ORIGINS` (origine de la variable `APP_URL` si elle est renseignée, sinon `https://<propriétaire>.github.io`). Rejouable sans risque : seules les migrations
    nouvelles sont appliquées.
@@ -126,6 +130,52 @@ Codes d'erreur propres à l'app (SQLSTATE `RPE01` à `RPE11`) : en tête de la m
   `accept_privacy(version)` (format `AAAA-MM-JJ`, date valide, enregistre ou remplace) et `my_privacy_consent()` (version
   acceptée par l'appelant, ou `null`), exécutables par `authenticated` seulement. Supprimée avec le compte (cascade).
 - `pg_graphql` et les extensions gérées par Supabase ne sont pas touchées.
+
+### Migration 6 : journées partagées et rappel (v1.11)
+
+`migrations/20261210000000_sharing_reminders.sql` ([SPEC-v1.11.md](../SPEC-v1.11.md) §3, §5, §6) :
+
+- `day_shares` : consentement au partage des journées, retiré en cascade quand le membre quitte le foyer.
+  Lecture par `household_shared_days(from_date, to_date)` seulement (réciproque, 31 jours au plus, sans l'objectif calorique).
+- `push_subscriptions` : abonnements au rappel (10 appareils au plus par compte), heure au quart d'heure, fuseau IANA.
+- `claim_due_reminders()` et `drop_push_subscription()` : réservées à `service_role` (Edge Function).
+- `send_reminders_tick()` : appelée toutes les 15 min par pg_cron (tâche `repeat-send-reminders`), elle appelle
+  `send-reminders` par pg_net avec l'URL et le secret lus dans Vault. Sans les deux secrets Vault, elle ne fait rien.
+- Codes d'erreur `RPE15` à `RPE17` : en tête de la migration.
+
+Sans la migration, l'app v1.11 fonctionne : partage, vue Foyer et rappel affichent « Indisponible pour le moment. ».
+
+**Rappel de validation** (facultatif) :
+
+1. Clés VAPID : `npm run vapid`. La clé publique va dans la **variable** GitHub `VITE_VAPID_PUBLIC_KEY` (publique, elle
+   finit dans le JavaScript), la clé privée dans le **secret** `VAPID_PRIVATE_KEY`. Changer de paire réabonne les appareils
+   à la prochaine ouverture de Réglages ; les anciens abonnements expirent (404, 410) et sont supprimés.
+2. Secrets GitHub `VAPID_SUBJECT` (`mailto:…` ou `https:…`, contact transmis aux services de push) et `REMINDERS_SECRET`
+   (`openssl rand -hex 32`).
+3. Workflow *Supabase* : migration 6, déploiement de `send-reminders` (`--no-verify-jwt` : pg_net n'envoie pas de JWT,
+   le secret partagé `x-reminders-secret` en tient lieu), secrets de la fonction.
+4. *SQL Editor*, une fois (le secret ne passe pas par le dépôt) :
+
+   ```sql
+   select vault.create_secret('https://<ref>.supabase.co/functions/v1/send-reminders', 'reminders_url');
+   select vault.create_secret('<REMINDERS_SECRET>', 'reminders_secret');
+   ```
+
+   Changer le secret : `select vault.update_secret(id, '<nouveau>') from vault.secrets where name = 'reminders_secret';`,
+   puis mettre à jour le secret GitHub et relancer le workflow.
+5. Vérifier : `select jobname, schedule from cron.job;` doit lister `repeat-send-reminders`. Sinon, l'avertissement du
+   `db push` donne la cause ; activer `pg_cron` et `pg_net` dans *Database → Extensions*, puis :
+
+   ```sql
+   select cron.schedule('repeat-send-reminders', '*/15 * * * *', 'select public.send_reminders_tick()');
+   ```
+
+6. Suivi : `select * from net._http_response order by created desc limit 10;` (réponses de la fonction, `{"sent":…}`),
+   journaux de la fonction dans le tableau de bord (nombres seulement).
+
+**(à vérifier)** sur le projet : schéma d'installation de `pg_net` (`extensions`, repli sur le schéma par défaut),
+signature de `vault.create_secret`, comportement des notifications sur iOS (PWA installée sur l'écran d'accueil
+requise, iOS 16.4 et plus).
 
 ### Migration 5 : cycle menstruel (v1.9)
 

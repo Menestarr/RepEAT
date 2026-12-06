@@ -97,6 +97,8 @@ export default defineConfig(({ command, mode }) => {
           globPatterns: ["**/*.{js,css,html,svg,png,json,webmanifest,woff2}"],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           navigateFallback: `${base}index.html`,
+          // Rappel de validation (SPEC v1.11 §5.2) : réception des notifications, relatif à sw.js.
+          importScripts: ["push-sw.js"],
           // Moteur du scanner (~950 Ko) : mis en cache à la première ouverture du scanner seulement,
           // pas imposé à tous (le scan sert surtout en ligne). Nom haché : CacheFirst sans risque.
           runtimeCaching: [

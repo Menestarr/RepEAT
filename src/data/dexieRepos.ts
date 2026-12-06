@@ -6,6 +6,7 @@ import { validateMacroTarget } from '../domain/macroTarget';
 import type { GenericFood } from '../generic/foods';
 import type { OffProduct } from '../../supabase/functions/off-product/normalize';
 import { isExpired } from '../domain/drafts';
+import { isMeal } from '../domain/meals';
 import {
   snapshotOf,
   type CycleSettings,
@@ -135,12 +136,14 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
   function plainDayEntry(e: DayEntry): DayEntry {
     const out: DayEntry = { recipe_version_id: e.recipe_version_id, blocks: e.blocks };
     if (e.macros) out.macros = { prot: e.macros.prot, fat: e.macros.fat };
+    if (e.meal !== undefined) out.meal = e.meal;
     return out;
   }
 
   function plainTemplateEntry(e: TemplateEntry): TemplateEntry {
     const out: TemplateEntry = { recipe_id: e.recipe_id, blocks: e.blocks };
     if (e.macros) out.macros = { prot: e.macros.prot, fat: e.macros.fat };
+    if (e.meal !== undefined) out.meal = e.meal;
     return out;
   }
 
@@ -149,6 +152,7 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
     for (const e of entries) {
       fail(validateBlocks(e.blocks));
       if (e.macros) fail(validateMacroTarget(e.macros));
+      if (e.meal !== undefined && !isMeal(e.meal)) throw new DataError('Moment de repas inconnu.');
     }
   }
 

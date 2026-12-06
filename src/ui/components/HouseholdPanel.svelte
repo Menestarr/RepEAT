@@ -13,6 +13,7 @@
     type Member,
   } from '../../cloud/household';
   import { account, syncView } from '../../cloud/session.svelte';
+  import { setDaySharing, sharingState } from '../../cloud/householdDays';
   import { confirmAction } from '../confirm.svelte';
   import { attempt, errorText, notify } from '../toast.svelte';
   import InviteSheet from './InviteSheet.svelte';
@@ -26,6 +27,10 @@
   let renameOpen = $state(false);
   let joinOpen = $state(false);
   let invite = $state<Invite | null>(null);
+  /** Membres qui partagent leurs journées (SPEC v1.11 §3) ; null : inconnu (serveur sans migration 6, hors ligne). */
+  let sharers = $state<string[] | null>(null);
+  let sharingError = $state('');
+  const iShare = $derived(!!account.userId && !!sharers?.includes(account.userId));
 
   const household = $derived(snapshot?.household ?? null);
   const isOwner = $derived(household?.role === 'owner');
@@ -44,6 +49,45 @@
     } catch (e) {
       loadError = errorText(e);
     }
+    await loadSharing();
+  }
+
+  async function loadSharing() {
+    if (!snapshot?.household) {
+      sharers = null;
+      return;
+    }
+    try {
+      const s = await sharingState();
+      sharers = s.kind === 'none' ? [] : s.sharers;
+      sharingError = '';
+    } catch (e) {
+      sharers = null;
+      sharingError = errorText(e);
+    }
+  }
+
+  async function toggleSharing() {
+    if (!household) return;
+    if (iShare) {
+      const ok = await confirmAction({
+        title: 'Arrêter de partager ?',
+        message: 'Les autres membres ne verront plus vos journées. Vous ne verrez plus les leurs (le partage est réciproque).',
+        confirmLabel: 'Arrêter',
+      });
+      if (ok) await run(() => setDaySharing(false), 'Vos journées ne sont plus partagées.');
+      return;
+    }
+    const ok = await confirmAction({
+      title: 'Partager vos journées ?',
+      message:
+        `Les membres de « ${household.name} » qui partagent aussi verront vos journées passées et à venir : dates, recettes, moments de ` +
+        'repas, quantités et statut. Jamais vos phases, objectifs, modèles ni votre cycle. Ce sont des données de santé : ce partage ' +
+        'repose sur votre consentement explicite, que vous pouvez retirer ici à tout moment. Il sert à la liste de courses ' +
+        'et à la feuille du foyer.',
+      confirmLabel: 'Partager',
+    });
+    if (ok) await run(() => setDaySharing(true), 'Vos journées sont partagées avec le foyer.');
   }
 
   async function run(fn: () => Promise<void>, success: string): Promise<boolean> {
@@ -135,6 +179,7 @@
             <span class:unnamed={m.displayName === null}>{memberName(m)}</span>
             {#if m.userId === account.userId}<span class="small muted">(vous)</span>{/if}
             {#if m.role === 'owner'}<span class="badge">Propriétaire</span>{/if}
+            {#if sharers?.includes(m.userId)}<span class="small muted shares">partage ses journées</span>{/if}
           </span>
           {#if isOwner && m.userId !== account.userId}
             <button class="ghost danger-text" disabled={busy} aria-label="Retirer {memberName(m)}" onclick={() => remove(m)}>
@@ -145,6 +190,20 @@
       {/each}
     </ul>
     {#if loadError}<p class="small load-error" role="alert">{loadError}</p>{/if}
+    <div class="sharing">
+      <h3>Journées partagées</h3>
+      <p class="small muted">
+        Pour la liste de courses et la feuille du foyer. Réciproque : vous voyez les journées des membres qui partagent
+        seulement si vous partagez les vôtres.
+      </p>
+      {#if sharers === null}
+        <p class="small muted">{sharingError || 'Chargement…'}</p>
+      {:else}
+        <button class:primary={!iShare} disabled={busy} aria-pressed={iShare} onclick={toggleSharing}>
+          {iShare ? 'Arrêter de partager mes journées' : 'Partager mes journées'}
+        </button>
+      {/if}
+    </div>
     <div class="row wrap actions">
       <button class="primary" disabled={busy} onclick={newInvite}>Inviter</button>
       <button disabled={busy} onclick={leave}>Quitter le foyer</button>
@@ -193,6 +252,18 @@
   }
   .actions {
     margin-top: 0.75rem;
+  }
+  .shares {
+    display: block;
+  }
+  .sharing {
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border);
+  }
+  .sharing h3 {
+    margin: 0 0 0.25rem;
+    font-size: 1rem;
   }
   .load-error,
   .danger-text {

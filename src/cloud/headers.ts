@@ -30,6 +30,8 @@ export function securityHeaders(config: CloudConfig | null, base: string): Heade
     },
     // Le service worker et la page d'entrée doivent toujours être revalidés (mise à jour de l'app).
     { path: `${base}sw.js`, headers: noCache },
+    // Importé par sw.js (rappel de validation, v1.11) : revalidé avec lui.
+    { path: `${base}push-sw.js`, headers: noCache },
     { path: `${base}index.html`, headers: noCache },
     { path: base, headers: noCache },
   ];

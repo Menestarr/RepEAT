@@ -26,6 +26,7 @@
   import RecipeEdit from './screens/RecipeEdit.svelte';
   import Settings from './screens/Settings.svelte';
   import Sheet from './screens/Sheet.svelte';
+  import Shopping from './screens/Shopping.svelte';
 
   const blocked = mustInstallFirst();
 
@@ -69,7 +70,7 @@
   ];
 
   function activeNav(id: string): boolean {
-    if (id === 'jour') return section === 'jour' || section === 'feuille';
+    if (id === 'jour') return section === 'jour' || section === 'feuille' || section === 'courses';
     if (id === 'catalogue') return section === 'catalogue' || section === 'recette';
     if (id === 'aliments') return section === 'aliments' || section === 'aliment';
     if (id === 'reglages') return section === 'reglages' || section === 'cycle' || section === 'confidentialite';
@@ -115,6 +116,8 @@
       <Day />
     {:else if section === 'feuille'}
       <Sheet date={route.parts[1] ?? ''} />
+    {:else if section === 'courses'}
+      <Shopping />
     {:else if section === 'catalogue'}
       <Catalogue />
     {:else if section === 'recette'}

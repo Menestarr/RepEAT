@@ -32,6 +32,18 @@ export const CATEGORIES: readonly { id: Category; label: string }[] = [
   { id: 'autre', label: 'Autre' },
 ];
 
+/** Moment de repas d'une entrée du jour ou d'un modèle (SPEC v1.11 §1). */
+export type Meal = 'petit-dejeuner' | 'dejeuner' | 'gouter' | 'diner' | 'collation';
+
+/** Ordre d'affichage des moments ; « Sans moment » vient après. */
+export const MEALS: readonly { id: Meal; label: string; emoji: string }[] = [
+  { id: 'petit-dejeuner', label: 'Petit-déjeuner', emoji: '☕' },
+  { id: 'dejeuner', label: 'Déjeuner', emoji: '🍽️' },
+  { id: 'gouter', label: 'Goûter', emoji: '🍪' },
+  { id: 'diner', label: 'Dîner', emoji: '🌙' },
+  { id: 'collation', label: 'Collation', emoji: '🍎' },
+];
+
 export type Timestamps = {
   created_at: string;
   updated_at: string;
@@ -133,6 +145,8 @@ export type DayEntry = {
   blocks: number;
   /** Mode macros (v1.2) : cibles P et L ; absent = proportions de la recette. */
   macros?: MacroTarget;
+  /** Moment de repas (v1.11) ; absent = sans moment. */
+  meal?: Meal;
 };
 
 export type Day = {
@@ -143,7 +157,7 @@ export type Day = {
   entries: DayEntry[];
 } & Timestamps;
 
-export type TemplateEntry = { recipe_id: string; blocks: number; macros?: MacroTarget };
+export type TemplateEntry = { recipe_id: string; blocks: number; macros?: MacroTarget; meal?: Meal };
 
 export type Template = {
   id: string;

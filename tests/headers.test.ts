@@ -31,8 +31,8 @@ describe('securityHeaders', () => {
       securityHeaders(cloud, b)
         .filter((r) => r.headers.some(([k]) => k === 'Cache-Control'))
         .map((r) => r.path);
-    expect(paths('/')).toEqual(['/sw.js', '/index.html', '/']);
-    expect(paths('/RepEAT/')).toEqual(['/RepEAT/sw.js', '/RepEAT/index.html', '/RepEAT/']);
+    expect(paths('/')).toEqual(['/sw.js', '/push-sw.js', '/index.html', '/']);
+    expect(paths('/RepEAT/')).toEqual(['/RepEAT/sw.js', '/RepEAT/push-sw.js', '/RepEAT/index.html', '/RepEAT/']);
   });
 
   it('refuse une base mal formée', () => {

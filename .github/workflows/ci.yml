@@ -43,6 +43,8 @@ jobs:
           VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
           VITE_PRIVACY_CONTROLLER: ${{ vars.VITE_PRIVACY_CONTROLLER }}
           VITE_PRIVACY_CONTACT: ${{ vars.VITE_PRIVACY_CONTACT }}
+          # Facultative (v1.11) : rappel de validation par notification ; absente, la carte Rappel est masquée.
+          VITE_VAPID_PUBLIC_KEY: ${{ vars.VITE_VAPID_PUBLIC_KEY }}
           BASE_PATH: ${{ vars.APP_URL != '' && '/' || '/RepEAT/' }}
       - name: Avertissements de configuration
         env:

@@ -1,7 +1,7 @@
 name: Supabase
 
 # Mise en service et mises à jour du serveur (SPEC-v1.5.md §7, supabase/README.md) :
-# tables et règles d'accès, fonction off-product, secrets de la fonction.
+# tables et règles d'accès, fonctions off-product et send-reminders (v1.11), secrets des fonctions.
 # Lancement manuel (onglet Actions → Supabase → Run workflow), depuis main seulement :
 # les secrets ne sont jamais lus par une branche.
 # Ne règle pas l'authentification (longueur du code, modèles d'e-mail) : à faire dans le tableau de bord.
@@ -24,6 +24,11 @@ env:
   SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
   SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
   OFF_CONTACT: ${{ secrets.OFF_CONTACT }}
+  # Rappel de validation (SPEC-v1.11.md §8) : clés VAPID, contact, secret partagé avec pg_cron (Vault).
+  VAPID_PUBLIC_KEY: ${{ vars.VITE_VAPID_PUBLIC_KEY }}
+  VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+  VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+  REMINDERS_SECRET: ${{ secrets.REMINDERS_SECRET }}
 
 jobs:
   deploy:
@@ -44,6 +49,19 @@ jobs:
           for v in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD OFF_CONTACT; do
             if [ -z "${!v}" ]; then echo "::error::Secret manquant : $v"; missing=1; fi
           done
+          # Rappel facultatif : tout ou rien.
+          reminder=0
+          for v in VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY VAPID_SUBJECT REMINDERS_SECRET; do
+            if [ -n "${!v}" ]; then reminder=$((reminder + 1)); fi
+          done
+          if [ "$reminder" -ne 0 ] && [ "$reminder" -ne 4 ]; then
+            echo "::error::Rappel : renseigner ensemble VITE_VAPID_PUBLIC_KEY (variable), VAPID_PRIVATE_KEY, VAPID_SUBJECT et REMINDERS_SECRET (secrets)"
+            missing=1
+          fi
+          if [ "$reminder" -eq 4 ]; then
+            printf '%s' "$VAPID_SUBJECT" | grep -Eq '^(mailto:|https:)' || { echo "::error::VAPID_SUBJECT doit commencer par mailto: ou https:"; missing=1; }
+            [ "${#REMINDERS_SECRET}" -ge 32 ] || { echo "::error::REMINDERS_SECRET : 32 caractères au moins (openssl rand -hex 32)"; missing=1; }
+          fi
           exit $missing
 
       - name: Lier le projet
@@ -55,6 +73,10 @@ jobs:
 
       - name: Déployer la fonction off-product
         run: npx --yes "$SUPABASE_CLI" functions deploy off-product --yes
+
+      # Appelée par pg_cron sans JWT : le secret partagé x-reminders-secret en tient lieu.
+      - name: Déployer la fonction send-reminders
+        run: npx --yes "$SUPABASE_CLI" functions deploy send-reminders --no-verify-jwt --yes
 
       - name: Secrets de la fonction
         env:
@@ -68,3 +90,9 @@ jobs:
             origin="https://${GITHUB_REPOSITORY_OWNER,,}.github.io"
           fi
           npx --yes "$SUPABASE_CLI" secrets set "OFF_CONTACT=$OFF_CONTACT" "ALLOWED_ORIGINS=$origin" --yes
+
+      - name: Secrets du rappel
+        if: env.REMINDERS_SECRET != ''
+        run: |
+          npx --yes "$SUPABASE_CLI" secrets set "VAPID_PUBLIC_KEY=$VAPID_PUBLIC_KEY" "VAPID_PRIVATE_KEY=$VAPID_PRIVATE_KEY" \
+            "VAPID_SUBJECT=$VAPID_SUBJECT" "REMINDERS_SECRET=$REMINDERS_SECRET" --yes
