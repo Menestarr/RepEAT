@@ -26,6 +26,7 @@
   import { data } from '../store.svelte';
   import { CATEGORY_EMOJI } from '../categoryStyle';
   import BottomSheet from '../components/BottomSheet.svelte';
+  import CycleCard from '../components/CycleCard.svelte';
   import DayHero from '../components/DayHero.svelte';
   import Icon from '../components/Icon.svelte';
   import KcalField from '../components/KcalField.svelte';
@@ -47,6 +48,8 @@
   let currents = $state(new Map<string, RecipeVersion>());
   let dayVersions = $state(new Map<string, RecipeVersion>());
   let templates = $state<Template[]>([]);
+  /** Suivi du cycle (v1.9) : durée moyenne et débuts de règles ; null si désactivé. */
+  let cycle = $state<{ length: number; starts: string[] } | null>(null);
   let query = $state('');
   let templateName = $state('');
   let showTemplateForm = $state(false);
@@ -84,13 +87,15 @@
 
   async function load(d: string) {
     const r = repos();
-    const [ph, dd, yd, rs, cur, tpl] = await Promise.all([
+    const [ph, dd, yd, rs, cur, tpl, cs, periods] = await Promise.all([
       r.phases.list(),
       r.days.getByDate(d),
       r.days.getByDate(addDays(d, -1)),
       r.recipes.list({ includeArchived: true }),
       r.recipes.currents(),
       r.templates.list(),
+      r.cycle.settings(),
+      r.cycle.periods(),
     ]);
     const versions = dd ? await r.recipes.getVersions(dd.entries.map((e) => e.recipe_version_id)) : new Map();
     if (d !== date) return; // la date a changé pendant le chargement
@@ -101,6 +106,7 @@
     currents = cur;
     dayVersions = versions;
     templates = tpl;
+    cycle = cs?.cycle_length !== undefined ? { length: cs.cycle_length, starts: periods.map((p) => p.start_date) } : null;
     loaded = true;
     // Cible recalculée tant que la journée est en brouillon.
     const p = activePhase(ph, d);
@@ -460,6 +466,10 @@
   </div>
 {:else}
   <DayHero {summary} phaseName={phase?.name} protTarget={phase?.prot_target_g} fatTarget={phase?.fat_target_g} {carbTarget} />
+
+  {#if cycle}
+    <CycleCard {date} starts={cycle.starts} cycleLength={cycle.length} />
+  {/if}
 
   {#if !day}
     <section class="card start">

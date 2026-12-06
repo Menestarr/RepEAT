@@ -27,7 +27,7 @@ function run(p: Partial<SuggestInput> & Pick<SuggestInput, 'recipes' | 'remainin
   return suggest({ remainingProt: null, remainingFat: null, inMenu: new Set(), ...p });
 }
 
-describe('score lipides (SPEC v1.9 §5 bis)', () => {
+describe('score lipides (SPEC v1.10 §5 bis)', () => {
   it('manque et excès de lipides, 9 kcal par gramme dans les deux sens', () => {
     expect(suggestionScore(500, null, 3, 30, 20, 20)).toBe(200);
     expect(suggestionScore(500, null, 3, 30, 20, 12)).toBe(200 + MISSING_FAT_WEIGHT * 8);

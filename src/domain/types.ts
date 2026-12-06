@@ -122,9 +122,9 @@ export type Phase = {
   start_date: string;
   /** Cible de protéines de la journée en grammes (v1.5). Absent : pas de cible. */
   prot_target_g?: number;
-  /** Cible de lipides de la journée en grammes, multiple de 5 (SPEC v1.9 §3). Absent : pas de cible. */
+  /** Cible de lipides de la journée en grammes, multiple de 5 (SPEC v1.10 §3). Absent : pas de cible. */
   fat_target_g?: number;
-  /** Marge de réussite en kcal, multiple de 50, 0 à 300 (SPEC v1.9 §3). Absent : DEFAULT_TOLERANCE_KCAL. */
+  /** Marge de réussite en kcal, multiple de 50, 0 à 300 (SPEC v1.10 §3). Absent : DEFAULT_TOLERANCE_KCAL. */
   tolerance_kcal?: number;
 } & Timestamps;
 
@@ -153,9 +153,29 @@ export type Template = {
   last_used_at?: string;
 } & Timestamps;
 
+/**
+ * Suivi du cycle menstruel (v1.9), personnel, jamais partagé dans un foyer. Sa présence vaut consentement explicite
+ * (RGPD art. 9.2.a) : `consent_version` (PRIVACY_VERSION acceptée) et `consented_at`. Tombstone (retrait du
+ * consentement) : `cycle_length` retiré, la trace du consentement reste.
+ */
+export type CycleSettings = {
+  id: string;
+  /** Durée moyenne du cycle en jours (CYCLE_LENGTH_MIN à CYCLE_LENGTH_MAX). Absente sur un tombstone seulement. */
+  cycle_length?: number;
+  consent_version: string;
+  consented_at: string;
+} & Timestamps;
+
+/** Début de règles (v1.9). Tombstone : `start_date` retiré, la donnée de santé ne reste pas sur le serveur. */
+export type Period = {
+  id: string;
+  /** AAAA-MM-JJ. Absente sur un tombstone seulement. */
+  start_date?: string;
+} & Timestamps;
+
 export type Settings = {
   persist_granted?: boolean;
-  /** Succès déjà vus ou annoncés sur cet appareil (SPEC v1.9 §4.1). Absent : jamais calculé ici. */
+  /** Succès déjà vus ou annoncés sur cet appareil (SPEC v1.10 §4.1). Absent : jamais calculé ici. */
   seen_achievements?: string[];
   ciqual_version: string;
 };

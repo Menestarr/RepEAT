@@ -72,7 +72,7 @@
   const target = $derived(parseNumber(form.target));
   const prot = $derived(parseNumber(form.prot));
   const fat = $derived(parseNumber(form.fat));
-  /** Glucides calculés (SPEC v1.9 §5 bis) : définis si protéines et lipides sont valides et tiennent dans les kcal. */
+  /** Glucides calculés (SPEC v1.10 §5 bis) : définis si protéines et lipides sont valides et tiennent dans les kcal. */
   const carbs = $derived(
     target !== null && prot !== null && fat !== null && validateProtTarget(prot) === null && validateFatTarget(fat) === null && !validateMacroSplit(target, prot, fat)
       ? carbTarget(target, prot, fat)

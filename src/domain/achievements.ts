@@ -4,7 +4,7 @@ import { latestByDate, type Progress } from './progress';
 import type { Day, Food, Phase, Recipe, RecipeVersion, Template } from './types';
 import { activePhase } from './versions';
 
-/** Succès (SPEC v1.9 §4). Dérivés des données, date d'obtention comprise. */
+/** Succès (SPEC v1.10 §4). Dérivés des données, date d'obtention comprise. */
 
 export type AchievementGroup = 'regularite' | 'proteines' | 'cuisine' | 'prevision' | 'catalogue';
 

@@ -2,7 +2,7 @@
   /**
    * En-tête de la journée (SPEC v1.3 §2) : un chiffre héros (kcal restantes) dans un
    * anneau de progression, puis la répartition P/G/L. Les blocs restent visibles, en petit.
-   * Avec une cible de protéines (SPEC v1.5 §1) ou de lipides (SPEC v1.9 §3), ou de glucides calculée (§5 bis), la ligne correspondante indique le reste.
+   * Avec une cible de protéines (SPEC v1.5 §1) ou de lipides (SPEC v1.10 §3), ou de glucides calculée (§5 bis), la ligne correspondante indique le reste.
    */
   import type { DaySummary } from '../../domain/calc';
   import { fmtBlocks, fmtInt, fmtSigned } from '../../domain/format';

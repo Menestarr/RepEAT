@@ -1,11 +1,11 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Day, Food, Phase, Recipe, RecipeDraft, RecipeVersion, Template } from '../domain/types';
+import type { CycleSettings, Day, Food, Period, Phase, Recipe, RecipeDraft, RecipeVersion, Template } from '../domain/types';
 import { outboxMiddleware } from './outbox';
 
 export type SettingRow = { key: string; value: unknown };
 
-/** Tables synchronisées avec le compte (SPEC v1.5 §3). Brouillons et réglages restent locaux. */
-export const SYNCED_TABLES = ['foods', 'recipes', 'recipeVersions', 'phases', 'days', 'templates'] as const;
+/** Tables synchronisées avec le compte (SPEC v1.5 §3, cycle : v1.9). Brouillons et réglages restent locaux. */
+export const SYNCED_TABLES = ['foods', 'recipes', 'recipeVersions', 'phases', 'days', 'templates', 'cycleSettings', 'periods'] as const;
 export type SyncedTable = (typeof SYNCED_TABLES)[number];
 
 /** Catalogue : partagé par le foyer, s'il y en a un (SPEC v1.6 §3.1). Le reste est toujours personnel. */
@@ -30,6 +30,9 @@ export class RepeatDB extends Dexie {
   phases!: EntityTable<Phase, 'id'>;
   days!: EntityTable<Day, 'id'>;
   templates!: EntityTable<Template, 'id'>;
+  /** v1.9 : suivi du cycle (consentement, durée) et débuts de règles. */
+  cycleSettings!: EntityTable<CycleSettings, 'id'>;
+  periods!: EntityTable<Period, 'id'>;
   settings!: EntityTable<SettingRow, 'key'>;
   /** v1.1 : brouillons de l'écran Recette, locaux à l'appareil (jamais exportés). */
   recipeDrafts!: EntityTable<RecipeDraft, 'id'>;
@@ -62,6 +65,20 @@ export class RepeatDB extends Dexie {
       outbox: 'key, table',
       syncState: 'key',
     });
+    // v1.9 : tables du cycle. Une app v1.8 sur un autre appareil du compte a pu recevoir des lignes cycleSettings ou
+    // periods, les ignorer (type inconnu) et avancer ses curseurs au-delà : ils repartent de 0 pour les récupérer.
+    // La nouvelle récupération complète ne réécrit rien d'identique (applyPulled compare le contenu).
+    this.version(4)
+      .stores({
+        cycleSettings: 'id',
+        periods: 'id, start_date',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('syncState')
+          .filter((r: SyncStateRow) => r.key === 'cursor' || r.key.startsWith('cursor:'))
+          .delete();
+      });
     this.use(outboxMiddleware);
   }
 }

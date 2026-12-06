@@ -4,12 +4,12 @@ import type { Day, Phase } from './types';
 import { activePhase } from './versions';
 
 /**
- * Séries et jokers (SPEC v1.9 §2). Pur : recalculé depuis les journées et les phases, rien n'est stocké.
+ * Séries et jokers (SPEC v1.10 §2). Pur : recalculé depuis les journées et les phases, rien n'est stocké.
  */
 
-/** Marge de réussite sans phase ou sans marge définie (SPEC v1.9 §3). */
+/** Marge de réussite sans phase ou sans marge définie (SPEC v1.10 §3). */
 export const DEFAULT_TOLERANCE_KCAL = 100;
-/** Réserve maximale de jokers (SPEC v1.9 §2.3). */
+/** Réserve maximale de jokers (SPEC v1.10 §2.3). */
 export const MAX_JOKERS = 2;
 /** Journées réussies de la série en cours pour gagner un joker (« semaine réussie »). */
 export const JOKER_EVERY = 7;
@@ -123,7 +123,7 @@ export function computeProgress(days: Day[], phases: Phase[], today: string): Pr
   return out;
 }
 
-/** Une journée se valide le jour même ou après (SPEC v1.9 §1). */
+/** Une journée se valide le jour même ou après (SPEC v1.10 §1). */
 export function canValidate(date: string, today: string): boolean {
   return date <= today;
 }

@@ -149,7 +149,7 @@ export function validateMacroTarget(t: MacroTarget): string | null {
 }
 
 /**
- * Cible de glucides (g), jamais saisie (SPEC v1.9 §5 bis) : ce qui reste des kcal une fois
+ * Cible de glucides (g), jamais saisie (SPEC v1.10 §5 bis) : ce qui reste des kcal une fois
  * protéines et lipides servis, arrondi au gramme. Sans cible de protéines ou de lipides :
  * undefined. Jamais négative (une phase reçue qui dépasse ses kcal donne 0).
  */

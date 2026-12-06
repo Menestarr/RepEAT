@@ -7,7 +7,7 @@ import type { RecipeVersion } from '../domain/types';
 import { data } from './store.svelte';
 import { errorText, notify } from './toast.svelte';
 
-/** État partagé de la page Progrès, de l'onglet (pastille) et de l'annonce de validation (SPEC v1.9 §4.1, §5). */
+/** État partagé de la page Progrès, de l'onglet (pastille) et de l'annonce de validation (SPEC v1.10 §4.1, §5). */
 export const progressState: {
   progress: Progress | null;
   achievements: AchievementState[];

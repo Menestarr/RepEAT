@@ -12,7 +12,7 @@ const base = { name: 'Sèche', kcal_target: 1900, start_date: '2026-11-01' };
 
 afterEach(() => vi.useRealTimers());
 
-describe('v1.9 : marge de réussite', () => {
+describe('v1.10 : marge de réussite', () => {
   it('validateTolerance', () => {
     for (const t of TOLERANCE_CHOICES) expect(validateTolerance(t)).toBeNull();
     for (const t of [-50, 25, 350, 301, NaN, Infinity]) expect(validateTolerance(t)).not.toBeNull();
@@ -44,7 +44,7 @@ describe('v1.9 : marge de réussite', () => {
   });
 });
 
-describe('v1.9 : cible de lipides', () => {
+describe('v1.10 : cible de lipides', () => {
   it('validateFatTarget', () => {
     for (const n of [0, 5, 70, 100]) expect(validateFatTarget(n)).toBeNull();
     for (const n of [-5, 3, 72.5, NaN, Infinity]) expect(validateFatTarget(n)).not.toBeNull();
@@ -72,7 +72,7 @@ describe('v1.9 : cible de lipides', () => {
   });
 });
 
-describe('v1.9 : journée future', () => {
+describe('v1.10 : journée future', () => {
   it('refuse de valider une date future, accepte aujourd\'hui, le passé et la réouverture', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 11, 5, 12, 0, 0));
@@ -91,7 +91,7 @@ describe('v1.9 : journée future', () => {
   });
 });
 
-describe('v1.9 : glucides calculés', () => {
+describe('v1.10 : glucides calculés', () => {
   it('carbTarget', () => {
     expect(carbTarget(2000, 150, 60)).toBe(215);
     expect(carbTarget(2000, 150)).toBeUndefined();

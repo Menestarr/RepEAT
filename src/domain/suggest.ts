@@ -1,5 +1,5 @@
 /**
- * Suggestions pour combler le reste de la journée (SPEC v1.5 §2.2, v1.9 §5 bis).
+ * Suggestions pour combler le reste de la journée (SPEC v1.5 §2.2, v1.10 §5 bis).
  *
  * Pour chaque recette, on essaie toutes les portions en demi-blocs qui tiennent dans
  * le reste de kcal, sans dépasser la recette entière, et on garde celle dont l'écart

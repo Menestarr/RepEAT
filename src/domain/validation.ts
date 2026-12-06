@@ -29,14 +29,14 @@ export function validateProtTarget(n: number): string | null {
   return null;
 }
 
-/** Cible de lipides d'une phase (SPEC v1.9 §3) : grammes, multiple de 5, 0 compris. */
+/** Cible de lipides d'une phase (SPEC v1.10 §3) : grammes, multiple de 5, 0 compris. */
 export function validateFatTarget(n: number): string | null {
   if (!Number.isFinite(n) || n < 0) return 'La cible de lipides doit être positive ou nulle.';
   if (!isMultipleOf(n, 5)) return 'La cible de lipides doit être un multiple de 5 g.';
   return null;
 }
 
-/** Marge de réussite d'une phase (SPEC v1.9 §3) : kcal, multiple de 50, de 0 à 300. */
+/** Marge de réussite d'une phase (SPEC v1.10 §3) : kcal, multiple de 50, de 0 à 300. */
 export const TOLERANCE_CHOICES = [0, 50, 100, 150, 200, 300];
 
 export function validateTolerance(n: number): string | null {
