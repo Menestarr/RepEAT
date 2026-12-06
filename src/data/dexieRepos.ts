@@ -1,4 +1,5 @@
 import { CIQUAL_VERSION, flagsToKeys, type CiqualFood } from '../ciqual/format';
+import { validateCycleLength, validatePeriodStart } from '../domain/cycle';
 import { nowIso } from '../domain/dates';
 import { validateMacroTarget } from '../domain/macroTarget';
 import type { GenericFood } from '../generic/foods';
@@ -6,8 +7,10 @@ import type { OffProduct } from '../../supabase/functions/off-product/normalize'
 import { isExpired } from '../domain/drafts';
 import {
   snapshotOf,
+  type CycleSettings,
   type DayEntry,
   type Food,
+  type Period,
   type MacroKey,
   type Phase,
   type Recipe,
@@ -24,7 +27,7 @@ import { currentVersion, sameLines, sortVersions } from '../domain/versions';
 import type { RepeatDB } from './db';
 import { withOutbox } from './outbox';
 import { createSyncRepo } from './syncRepo';
-import { DataError, type LineInput, type Repos } from './repos';
+import { DataError, type LineInput, type PeriodStart, type Repos } from './repos';
 
 const alive = <T extends { deleted_at?: string }>(x: T) => !x.deleted_at;
 
@@ -57,6 +60,11 @@ const OFF_MACROS = [
 function byBarcode(foods: Food[]): Food | undefined {
   const alive = foods.filter((f) => !f.deleted_at);
   return alive.find((f) => !f.archived) ?? alive[0];
+}
+
+/** Tombstone d'un début de règles : la date (donnée de santé) n'est pas conservée. */
+function periodTombstone(p: Period, now: string): Period {
+  return { id: p.id, created_at: p.created_at, updated_at: now, deleted_at: p.deleted_at ?? now };
 }
 
 function errorMessage(e: unknown): string {
@@ -93,6 +101,16 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
     } catch (e) {
       throw new DataError(`Échec de l'enregistrement (${label}) : ${errorMessage(e)}.`);
     }
+  }
+
+  /** Réglages du cycle actifs : le plus récent si deux appareils ont activé le suivi hors ligne. */
+  async function activeCycleSettings(): Promise<CycleSettings | undefined> {
+    const list = (await db.cycleSettings.toArray()).filter(alive);
+    return list.sort((a, b) => (a.updated_at !== b.updated_at ? (a.updated_at < b.updated_at ? 1 : -1) : a.id < b.id ? 1 : -1))[0];
+  }
+
+  async function alivePeriods(): Promise<PeriodStart[]> {
+    return (await db.periods.toArray()).flatMap((p) => (!p.deleted_at && p.start_date ? [{ id: p.id, start_date: p.start_date }] : []));
   }
 
   function fail(msg: string | string[] | null): void {
@@ -550,6 +568,82 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
           const cur = await mustGet(db.templates.get(id), 'Modèle');
           const now = nowIso();
           await db.templates.put({ ...cur, deleted_at: now, updated_at: now });
+        });
+      },
+    },
+
+    cycle: {
+      settings: activeCycleSettings,
+      async enable({ cycle_length, consent_version, first_start, today }) {
+        fail(validateCycleLength(cycle_length));
+        fail(validatePeriodStart(first_start, today));
+        if (!consent_version) throw new DataError('Le consentement est requis.');
+        return write('cycle', ['cycleSettings', 'periods'], async () => {
+          if (await activeCycleSettings()) throw new DataError('Le suivi du cycle est déjà activé.');
+          const now = nowIso();
+          const settings: CycleSettings = {
+            id: newId(),
+            cycle_length,
+            consent_version,
+            consented_at: now,
+            created_at: now,
+            updated_at: now,
+          };
+          await db.cycleSettings.add(settings);
+          if (!(await alivePeriods()).some((p) => p.start_date === first_start)) {
+            await db.periods.add({ id: newId(), start_date: first_start, created_at: now, updated_at: now });
+          }
+          return settings;
+        });
+      },
+      async setLength(cycle_length) {
+        fail(validateCycleLength(cycle_length));
+        return write('cycle', ['cycleSettings'], async () => {
+          const cur = await activeCycleSettings();
+          if (!cur) throw new DataError("Le suivi du cycle n'est pas activé.");
+          const next: CycleSettings = { ...cur, cycle_length, updated_at: nowIso() };
+          await db.cycleSettings.put(next);
+          return next;
+        });
+      },
+      async periods() {
+        return (await alivePeriods()).sort((a, b) => (a.start_date < b.start_date ? 1 : -1));
+      },
+      async addPeriod(start_date, today) {
+        fail(validatePeriodStart(start_date, today));
+        return write('cycle', ['cycleSettings', 'periods'], async () => {
+          if (!(await activeCycleSettings())) throw new DataError("Le suivi du cycle n'est pas activé.");
+          if ((await alivePeriods()).some((p) => p.start_date === start_date)) {
+            throw new DataError('Ce début de règles est déjà enregistré.');
+          }
+          const now = nowIso();
+          const period = { id: newId(), start_date, created_at: now, updated_at: now };
+          await db.periods.add(period);
+          return { id: period.id, start_date };
+        });
+      },
+      removePeriod(id) {
+        return write('cycle', ['periods'], async () => {
+          const cur = await mustGet(db.periods.get(id), 'Début de règles');
+          await db.periods.put(periodTombstone(cur, nowIso()));
+        });
+      },
+      disable() {
+        return write('cycle', ['cycleSettings', 'periods'], async () => {
+          const now = nowIso();
+          const periods = (await db.periods.toArray()).filter((p) => !p.deleted_at || p.start_date !== undefined);
+          await db.periods.bulkPut(periods.map((p) => periodTombstone(p, now)));
+          const settings = (await db.cycleSettings.toArray()).filter((c) => !c.deleted_at || c.cycle_length !== undefined);
+          await db.cycleSettings.bulkPut(
+            settings.map((c) => ({
+              id: c.id,
+              consent_version: c.consent_version,
+              consented_at: c.consented_at,
+              created_at: c.created_at,
+              updated_at: now,
+              deleted_at: c.deleted_at ?? now,
+            })),
+          );
         });
       },
     },

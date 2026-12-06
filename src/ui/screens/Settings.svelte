@@ -14,12 +14,16 @@
 
   let persisted = $state<boolean | null>(null);
   let templates = $state<Template[]>([]);
+  let cycleEnabled = $state(false);
 
   $effect(() => {
     void data.rev;
     void repos()
       .templates.list()
       .then((t) => (templates = t));
+    void repos()
+      .cycle.settings()
+      .then((c) => (cycleEnabled = c !== undefined));
     void isStoragePersisted().then((p) => (persisted = p));
   });
 
@@ -51,6 +55,12 @@
 <section class="card">
   <h2>Cible</h2>
   <a class="btn" href={href('/phases')}>Gérer les phases</a>
+</section>
+
+<section class="card">
+  <h2>Cycle menstruel</h2>
+  <p class="small muted">Phase du cycle et aliments conseillés sur l'écran Jour.</p>
+  <a class="btn" href={href('/cycle')}>{cycleEnabled ? 'Gérer le cycle' : 'Activer'}</a>
 </section>
 
 {#if templates.length > 0}

@@ -10,6 +10,7 @@ import type { FoodDraft } from '../domain/validation';
 import type { SyncedTable } from './db';
 import type {
   Category,
+  CycleSettings,
   Day,
   DayEntry,
   Food,
@@ -125,6 +126,32 @@ export interface TemplateRepo {
   remove(id: string): Promise<void>;
 }
 
+/** Début de règles enregistré (tombstones exclus). */
+export type PeriodStart = { id: string; start_date: string };
+
+/**
+ * Suivi du cycle (SPEC v1.9 §3). Activé = des réglages non supprimés existent ; leur création porte le consentement
+ * explicite. Rien ne s'enregistre sans eux.
+ */
+export interface CycleRepo {
+  /** Réglages actifs (le plus récent si deux appareils ont activé le suivi hors ligne), ou undefined. */
+  settings(): Promise<CycleSettings | undefined>;
+  /** Active le suivi avec le consentement à la version `consentVersion` de la politique, et un premier début de règles. */
+  enable(input: { cycle_length: number; consent_version: string; first_start: string; today: string }): Promise<CycleSettings>;
+  setLength(cycle_length: number): Promise<CycleSettings>;
+  /** Débuts de règles, du plus récent au plus ancien. */
+  periods(): Promise<PeriodStart[]>;
+  /** Ajoute un début de règles (pas dans le futur, pas en double). */
+  addPeriod(start_date: string, today: string): Promise<PeriodStart>;
+  /** Supprime un début : tombstone sans la date. */
+  removePeriod(id: string): Promise<void>;
+  /**
+   * Retrait du consentement : tous les débuts et les réglages deviennent des tombstones vidés de leurs données
+   * de santé (la date du consentement et celle du retrait restent). Synchronisé comme toute suppression.
+   */
+  disable(): Promise<void>;
+}
+
 export interface SettingsRepo {
   get(): Promise<Settings>;
   set(patch: Partial<Settings>): Promise<void>;
@@ -202,6 +229,7 @@ export type Repos = {
   phases: PhaseRepo;
   days: DayRepo;
   templates: TemplateRepo;
+  cycle: CycleRepo;
   settings: SettingsRepo;
   sync: SyncRepo;
   /** Notifié après chaque écriture réussie. Renvoie la fonction de désabonnement. */
