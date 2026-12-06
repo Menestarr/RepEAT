@@ -3,7 +3,7 @@
   import { adjustableRoles, daySummary, naturalTarget, portion } from '../../domain/calc';
   import { addDays, dayHeadingFr, isIsoDate, todayLocal } from '../../domain/dates';
   import { fillRemaining, wholeRecipeBlocks, type KcalInput } from '../../domain/dayInput';
-  import { fmtBlocks, fmtInt } from '../../domain/format';
+  import { fmtInt } from '../../domain/format';
   import { filterByQuery } from '../../ciqual/search';
   import {
     CATEGORIES,
@@ -797,7 +797,7 @@
     {@const name = detail.recipe?.name ?? 'Recette supprimée'}
     {@const fill = fillRemaining(detail.entry.blocks, summary.remaining_kcal)}
     {#if readOnly}
-      <p class="ro num"><strong>{fmtInt(detail.entry.blocks * 100)} kcal</strong> · {fmtBlocks(detail.entry.blocks)} blocs</p>
+      <p class="ro num"><strong>{fmtInt(detail.entry.blocks * 100)} kcal</strong></p>
     {:else}
       <div class="stepper">
         <button class="round step" aria-label="Retirer 50 kcal" disabled={busy} onclick={() => changeBlocks(detail.entry, -0.5)}>−</button>

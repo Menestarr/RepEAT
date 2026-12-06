@@ -3,7 +3,8 @@
   import { repos } from '../../data';
   import { CIQUAL_ATTRIBUTION, CIQUAL_DOI, CIQUAL_LICENSE } from '../../ciqual/format';
   import { OFF_ATTRIBUTION } from '../../off/attribution';
-  import { fmtBlocks } from '../../domain/format';
+  import { fmtInt } from '../../domain/format';
+  import { templateKcal } from '../../domain/templates';
   import type { Template } from '../../domain/types';
   import { confirmAction } from '../confirm.svelte';
   import { isStoragePersisted, requestPersistentStorage } from '../../platform';
@@ -71,7 +72,7 @@
         <li>
           <span class="grow">
             {t.name}
-            <span class="small muted num">· {fmtBlocks(t.entries.reduce((s, e) => s + e.blocks, 0))} blocs</span>
+            <span class="small muted num">· {fmtInt(templateKcal(t))} kcal</span>
           </span>
           <button class="ghost" aria-label="Supprimer le modèle {t.name}" onclick={() => removeTemplate(t)}>✕</button>
         </li>

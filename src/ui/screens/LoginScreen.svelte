@@ -18,7 +18,7 @@
   <header>
     <img src="{import.meta.env.BASE_URL}icon.svg" alt="" width="64" height="64" />
     <h1>RepEAT</h1>
-    <p class="muted">Repas par blocs de 100 kcal.</p>
+    <p class="muted">Compose tes repas en kcal, pèse au gramme.</p>
   </header>
 
   <section class="card">

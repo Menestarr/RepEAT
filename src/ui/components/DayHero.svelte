@@ -1,12 +1,12 @@
 <script lang="ts">
   /**
    * En-tête de la journée (SPEC v1.3 §2) : un chiffre héros (kcal restantes) dans un
-   * anneau de progression, puis la répartition P/G/L. Les blocs restent visibles, en petit.
+   * anneau de progression, puis la répartition P/G/L. v1.13.2 : les blocs ne sont plus affichés.
    * Avec une cible de protéines (SPEC v1.5 §1) ou de lipides (SPEC v1.10 §3), ou de glucides calculée (§5 bis), la ligne correspondante indique le reste.
    * v1.13 : trois mini-anneaux (🥩 🍚 🥑) remplacent la barre ; rempli = valeur / cible, ou part des kcal sans cible.
    */
   import type { DaySummary } from '../../domain/calc';
-  import { fmtBlocks, fmtInt, fmtSigned } from '../../domain/format';
+  import { fmtInt, fmtSigned } from '../../domain/format';
   import { KCAL_PER_G } from '../../domain/macroTarget';
   import { MACROS, phaseEmoji, type MacroKey } from '../categoryStyle';
 
@@ -70,10 +70,9 @@
       <strong>{fmtInt(summary.total_kcal)}</strong>
       <span class="muted">/ {fmtInt(summary.target_kcal)} kcal</span>
     </p>
-    <p class="small muted num blocks">
-      {fmtBlocks(summary.total_blocks)} / {fmtBlocks(summary.target_blocks)} blocs
-      {#if Math.round(summary.delta_kcal) !== 0}· arrondis {fmtSigned(summary.delta_kcal)} kcal{/if}
-    </p>
+    {#if Math.round(summary.delta_kcal) !== 0}
+      <p class="small muted num rounding">arrondis {fmtSigned(summary.delta_kcal)} kcal</p>
+    {/if}
 
     <ul class="minis num">
       {#each MACROS as m (m.key)}
@@ -174,12 +173,12 @@
     font-weight: 850;
     font-size: 1.35rem;
   }
-  .blocks {
-    margin: 0.1rem 0 0.6rem;
+  .rounding {
+    margin: 0.1rem 0 0;
   }
   .minis {
     list-style: none;
-    margin: 0;
+    margin: 0.6rem 0 0;
     padding: 0;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

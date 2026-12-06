@@ -2,7 +2,7 @@
   import { repos } from '../../data';
   import { formatDateFr, todayLocal } from '../../domain/dates';
   import { DEFAULT_TOLERANCE_KCAL } from '../../domain/progress';
-  import { fmtBlocks, fmtInt, parseNumber } from '../../domain/format';
+  import { fmtInt, parseNumber } from '../../domain/format';
   import type { Phase } from '../../domain/types';
   import { validateMacroSplit } from '../../domain/macroTarget';
   import { TOLERANCE_CHOICES, validateFatTarget, validateKcalTarget, validateProtTarget } from '../../domain/validation';
@@ -117,9 +117,6 @@
       <input id="pstart" type="date" bind:value={form.start} />
     </div>
   </div>
-  {#if target !== null && !validateKcalTarget(target)}
-    <p class="small muted">Soit {fmtBlocks(target / 100)} blocs par jour.</p>
-  {/if}
   <div class="grid2">
     <div class="field">
       <label for="pprot"><span aria-hidden="true">🥩</span> Protéines (g)</label>
