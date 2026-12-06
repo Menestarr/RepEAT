@@ -8,6 +8,7 @@
   import { confirmAction } from '../confirm.svelte';
   import { isStoragePersisted, requestPersistentStorage } from '../../platform';
   import AccountPanel from '../components/AccountPanel.svelte';
+  import AppearanceCard from '../components/AppearanceCard.svelte';
   import ReminderCard from '../components/ReminderCard.svelte';
   import { href } from '../router.svelte';
   import { data } from '../store.svelte';
@@ -54,15 +55,17 @@
   <ReminderCard />
 {/if}
 
+<AppearanceCard />
+
 <section class="card">
-  <h2>Cycle menstruel</h2>
+  <h2><span aria-hidden="true">🌸</span> Cycle menstruel</h2>
   <p class="small muted">Phase du cycle et aliments conseillés sur l'écran Jour.</p>
   <a class="btn" href={href('/cycle')}>{cycleEnabled ? 'Gérer le cycle' : 'Activer'}</a>
 </section>
 
 {#if templates.length > 0}
   <section class="card">
-    <h2>Modèles de journée</h2>
+    <h2><span aria-hidden="true">📋</span> Modèles de journée</h2>
     <ul class="list">
       {#each templates as t (t.id)}
         <li>
@@ -79,7 +82,7 @@
 
 {#if persisted === false}
   <section class="card">
-    <h2>Stockage</h2>
+    <h2><span aria-hidden="true">💾</span> Stockage</h2>
     <p>
       Stockage persistant : <span class="badge warn">non accordé</span>
     </p>
@@ -91,7 +94,7 @@
 {/if}
 
 <section class="card">
-  <h2>À propos</h2>
+  <h2><span aria-hidden="true">ℹ️</span> À propos</h2>
   <p>RepEAT {__APP_VERSION__}. Fonctionne hors ligne{cloudEnabled ? ' une fois connecté' : ' (version locale de développement, sans compte)'}.</p>
   <p class="small">
     Données nutritionnelles : {CIQUAL_ATTRIBUTION}. <a href={CIQUAL_DOI} target="_blank" rel="noopener">{CIQUAL_DOI}</a>.

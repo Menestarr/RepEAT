@@ -8,6 +8,7 @@
   import { fmtInt, parseNumber } from '../../domain/format';
   import { parseGrams } from '../../domain/macroTarget';
   import type { MacroTarget } from '../../domain/types';
+  import { MACROS } from '../categoryStyle';
 
   let {
     name,
@@ -85,23 +86,23 @@
 
 <div class="macros">
   <ul class="chips num">
-    <li><i style="background: var(--c-prot)"></i><b>{fmtInt(achieved.prot)} g</b> protéines</li>
-    <li><i style="background: var(--c-carb)"></i><b>{fmtInt(achieved.carb)} g</b> glucides</li>
-    <li><i style="background: var(--c-fat)"></i><b>{fmtInt(achieved.fat)} g</b> lipides</li>
+    {#each MACROS as m (m.key)}
+      <li style="--c: {m.color}"><span aria-hidden="true">{m.emoji}</span><b>{fmtInt(achieved[m.key])} g</b> {m.label}</li>
+    {/each}
   </ul>
 
   {#if target && !readOnly}
     <p class="small muted intro">Quantités ajustées pour viser ces macros ; les glucides complètent les kcal.</p>
     <div class="fields">
       <label class="m">
-        <span>Protéines</span>
+        <span><span aria-hidden="true">🥩</span> Protéines</span>
         <span class="input">
           <input type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" aria-label="Protéines (g) de {name}" {disabled} bind:value={protText} {onfocus} {onkeydown} {onblur} />
           <span class="muted">g</span>
         </span>
       </label>
       <label class="m">
-        <span>Lipides</span>
+        <span><span aria-hidden="true">🥑</span> Lipides</span>
         <span class="input">
           <input type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" aria-label="Lipides (g) de {name}" {disabled} bind:value={fatText} {onfocus} {onkeydown} {onblur} />
           <span class="muted">g</span>
@@ -131,7 +132,7 @@
     gap: 0.4rem;
   }
   .chips li {
-    background: var(--surface-2);
+    background: color-mix(in srgb, var(--c) 14%, var(--surface));
     border-radius: 999px;
     padding: 0.2rem 0.65rem;
     font-size: 0.85rem;
@@ -140,13 +141,8 @@
   .chips b {
     color: var(--text);
   }
-  .chips i {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    border-radius: 999px;
-    margin-right: 0.35rem;
-    vertical-align: 1px;
+  .chips li > span {
+    margin-right: 0.3rem;
   }
   .intro {
     margin: 0.75rem 0 0.5rem;

@@ -16,6 +16,7 @@
   import { href, replace, route } from '../router.svelte';
   import { data } from '../store.svelte';
   import { errorText } from '../toast.svelte';
+  import Macros from '../components/Macros.svelte';
   import PortionTable from '../components/PortionTable.svelte';
 
   let { date }: { date: string } = $props();
@@ -219,7 +220,7 @@
           <span class="badge num">{fmtBlocks(i.blocks)} bl · {fmtInt(i.blocks * 100)} kcal</span>
         </div>
         {#if i.macros}
-          <p class="small muted num">Macros réglées : P {fmtInt(p.macros.prot)} g · G {fmtInt(p.macros.carb)} g · L {fmtInt(p.macros.fat)} g</p>
+          <p class="small muted num">Macros réglées : <Macros values={p.macros} /></p>
         {/if}
         <PortionTable lines={p.lines} big />
         {#if Math.round(p.delta_kcal) !== 0}

@@ -75,7 +75,7 @@
 </script>
 
 <section class="card">
-  <h2>Compte</h2>
+  <h2><span aria-hidden="true">👤</span> Compte</h2>
 
   {#if account.userId !== null}
     <p class="identity">

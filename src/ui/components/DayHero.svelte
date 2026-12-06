@@ -3,10 +3,12 @@
    * En-tête de la journée (SPEC v1.3 §2) : un chiffre héros (kcal restantes) dans un
    * anneau de progression, puis la répartition P/G/L. Les blocs restent visibles, en petit.
    * Avec une cible de protéines (SPEC v1.5 §1) ou de lipides (SPEC v1.10 §3), ou de glucides calculée (§5 bis), la ligne correspondante indique le reste.
+   * v1.13 : trois mini-anneaux (🥩 🍚 🥑) remplacent la barre ; rempli = valeur / cible, ou part des kcal sans cible.
    */
   import type { DaySummary } from '../../domain/calc';
   import { fmtBlocks, fmtInt, fmtSigned } from '../../domain/format';
   import { KCAL_PER_G } from '../../domain/macroTarget';
+  import { MACROS, phaseEmoji, type MacroKey } from '../categoryStyle';
 
   let { summary, phaseName, protTarget, fatTarget, carbTarget }: { summary: DaySummary; phaseName?: string; protTarget?: number; fatTarget?: number; carbTarget?: number } = $props();
 
@@ -25,20 +27,23 @@
     fat: summary.macros.fat * KCAL_PER_G.fat,
   });
   const macroTotal = $derived(macroKcal.prot + macroKcal.carb + macroKcal.fat);
-  const pct = (k: number) => (macroTotal > 0 ? (k / macroTotal) * 100 : 0);
-</script>
+  const targets = $derived<Record<MacroKey, number | undefined>>({ prot: protTarget, carb: carbTarget, fat: fatTarget });
 
-{#snippet macro(letter: string, label: string, color: string, value: number, target: number | undefined)}
-  {#if target !== undefined}
-    {@const left = Math.round(target - value)}
-    <li class:ok={Math.abs(left) <= MACRO_OK_G}>
-      <i style="background: {color}"></i><b>{letter} {fmtInt(value)} / {fmtInt(target)} g</b>
-      <span class="left">{left > 0 ? `encore ${fmtInt(left)} g` : left < 0 ? `+${fmtInt(-left)} g` : 'pile'}</span>
-    </li>
-  {:else}
-    <li><i style="background: {color}"></i><b>{fmtInt(value)} g</b> {label}</li>
-  {/if}
-{/snippet}
+  const r = 19;
+  const c = 2 * Math.PI * r;
+  /** Remplissage d'un mini-anneau, entre 0 et 1. */
+  function fillOf(k: MacroKey): number {
+    const t = targets[k];
+    if (t !== undefined) return t > 0 ? Math.min(1, summary.macros[k] / t) : 0;
+    return macroTotal > 0 ? macroKcal[k] / macroTotal : 0;
+  }
+  function leftText(k: MacroKey): string {
+    const t = targets[k];
+    if (t === undefined) return '';
+    const left = Math.round(t - summary.macros[k]);
+    return left > 0 ? `encore ${fmtInt(left)} g` : left < 0 ? `${fmtInt(-left)} g de trop` : 'pile';
+  }
+</script>
 
 <section class="hero card" class:done={summary.done} class:over aria-live="polite">
   <div class="ring">
@@ -48,7 +53,7 @@
     </svg>
     <div class="center">
       {#if summary.done}
-        <strong class="big">Pile</strong>
+        <strong class="big"><span aria-hidden="true">🎯</span> Pile</strong>
         <span class="small">objectif atteint</span>
       {:else if over}
         <strong class="big num">+{fmtInt(-summary.remaining_kcal)}</strong>
@@ -70,19 +75,28 @@
       {#if Math.round(summary.delta_kcal) !== 0}· arrondis {fmtSigned(summary.delta_kcal)} kcal{/if}
     </p>
 
-    <div class="bar" aria-hidden="true">
-      {#if macroTotal > 0}
-        <span style="width: {pct(macroKcal.prot)}%; background: var(--c-prot)"></span>
-        <span style="width: {pct(macroKcal.carb)}%; background: var(--c-carb)"></span>
-        <span style="width: {pct(macroKcal.fat)}%; background: var(--c-fat)"></span>
-      {/if}
-    </div>
-    <ul class="legend num">
-      {@render macro('P', 'protéines', 'var(--c-prot)', summary.macros.prot, protTarget)}
-      {@render macro('G', 'glucides', 'var(--c-carb)', summary.macros.carb, carbTarget)}
-      {@render macro('L', 'lipides', 'var(--c-fat)', summary.macros.fat, fatTarget)}
+    <ul class="minis num">
+      {#each MACROS as m (m.key)}
+        {@const t = targets[m.key]}
+        {@const v = summary.macros[m.key]}
+        {@const ok = t !== undefined && Math.abs(t - v) <= MACRO_OK_G}
+        <li class:ok>
+          <span class="mini" style="--c: {m.color}">
+            <svg viewBox="0 0 48 48" aria-hidden="true">
+              <circle class="mtrack" cx="24" cy="24" r={r} />
+              <circle class="mfill" cx="24" cy="24" r={r} stroke-dasharray="{fillOf(m.key) * c} {c}" transform="rotate(-90 24 24)" />
+            </svg>
+            <span class="memoji" aria-hidden="true">{ok ? '✅' : m.emoji}</span>
+          </span>
+          <span class="mval"
+            ><b>{fmtInt(v)}</b>{#if t !== undefined}<span class="muted">/{fmtInt(t)}</span>{/if} g<span class="sr-only">
+              de {m.label}{t !== undefined ? `, ${leftText(m.key)}` : ''}</span
+            ></span
+          >
+        </li>
+      {/each}
     </ul>
-    {#if phaseName}<span class="phase">{phaseName}</span>{/if}
+    {#if phaseName}<span class="phase"><span aria-hidden="true">{phaseEmoji(phaseName)}</span> {phaseName}</span>{/if}
   </div>
 </section>
 
@@ -112,6 +126,7 @@
   }
   .fill {
     stroke: var(--accent);
+    /* Couleur selon l'état : accent, vert atteint, orange dépassé (v1.13). */
     stroke-linecap: round;
     transition: stroke-dasharray 0.35s ease;
   }
@@ -119,7 +134,7 @@
     stroke: var(--ok);
   }
   .over .fill {
-    stroke: var(--danger);
+    stroke: var(--warn);
   }
   .center {
     position: absolute;
@@ -134,14 +149,14 @@
   .big {
     font-family: var(--font-display);
     font-size: 1.85rem;
-    font-weight: 700;
+    font-weight: 850;
     letter-spacing: -0.02em;
   }
   .done .big {
     color: var(--ok);
   }
   .over .big {
-    color: var(--danger);
+    color: var(--warn);
   }
   .center .small {
     color: var(--muted);
@@ -156,61 +171,84 @@
   }
   .eaten strong {
     font-family: var(--font-display);
+    font-weight: 850;
     font-size: 1.35rem;
   }
   .blocks {
     margin: 0.1rem 0 0.6rem;
   }
-  .bar {
-    display: flex;
-    height: 10px;
-    border-radius: 999px;
-    overflow: hidden;
-    background: var(--surface-2);
-    gap: 2px;
-  }
-  .bar span {
-    display: block;
-    height: 100%;
-    transition: width 0.35s ease;
-  }
-  .legend {
+  .minis {
     list-style: none;
-    margin: 0.5rem 0 0;
+    margin: 0;
     padding: 0;
-    font-size: 0.85rem;
-    color: var(--muted);
     display: grid;
-    gap: 0.1rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.25rem;
+    text-align: center;
   }
-  .legend b {
-    color: var(--text);
+  .minis li {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.15rem;
+    min-width: 0;
   }
-  /* Le reste passe à la ligne d'un bloc, jamais coupé (« encore » / « 203 g »). */
-  .legend .left {
+  .mini {
+    position: relative;
+    width: 46px;
+    height: 46px;
+  }
+  .mini svg {
+    width: 100%;
+    height: 100%;
+  }
+  .mtrack,
+  .mfill {
+    stroke-width: 6;
+  }
+  .mtrack {
+    stroke: color-mix(in srgb, var(--c) 18%, var(--surface));
+  }
+  .mfill {
+    stroke: var(--c);
+    stroke-linecap: round;
+    transition: stroke-dasharray 0.35s ease;
+  }
+  .memoji {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: 1.05rem;
+  }
+  .mval {
+    font-size: 0.75rem;
     white-space: nowrap;
+    color: var(--muted);
   }
-  .legend .ok,
-  .legend .ok b {
+  .mval b {
+    color: var(--text);
+    font-size: 0.85rem;
+  }
+  .ok .mval,
+  .ok .mval b {
     color: var(--ok);
-  }
-  .legend i {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    border-radius: 999px;
-    margin-right: 0.4rem;
-    vertical-align: 1px;
   }
   .phase {
     display: inline-block;
-    margin-top: 0.5rem;
+    margin-top: 0.6rem;
     font-size: 0.75rem;
     font-weight: 700;
     padding: 0.1rem 0.55rem;
     border-radius: 999px;
     background: var(--accent-soft);
     color: var(--accent);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fill,
+    .mfill {
+      transition: none;
+    }
   }
   @media (max-width: 360px) {
     .hero {

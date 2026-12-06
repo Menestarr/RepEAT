@@ -11,6 +11,7 @@
   import { shareOrCopyText } from '../../platform';
   import { href, replace, route } from '../router.svelte';
   import { data } from '../store.svelte';
+  import InfoTip from '../components/InfoTip.svelte';
   import { errorText, notify } from '../toast.svelte';
 
   type Scope = 'moi' | 'foyer';
@@ -139,7 +140,12 @@
       <button type="button" role="radio" aria-checked={scope === 'foyer'} class:on={scope === 'foyer'} onclick={() => setQuery({ pour: 'foyer' })}>Foyer</button>
     </div>
   {/if}
-  <p class="small muted">Journées prévues (en brouillon) de la période. Les journées validées sont déjà mangées : elles ne comptent pas.</p>
+  <div class="small muted">
+    Journées prévues de la période
+    <InfoTip title="Liste de courses">
+      <p>Seules les journées en brouillon (prévues) comptent. Les journées validées sont déjà mangées.</p>
+    </InfoTip>
+  </div>
 </section>
 
 {#if scope === 'foyer'}

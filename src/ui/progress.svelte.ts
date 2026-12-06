@@ -4,6 +4,7 @@ import { todayLocal } from '../domain/dates';
 import { fmtSigned } from '../domain/format';
 import { computeProgress, type Progress } from '../domain/progress';
 import type { RecipeVersion } from '../domain/types';
+import { confetti } from './confetti';
 import { data } from './store.svelte';
 import { errorText, notify } from './toast.svelte';
 
@@ -98,6 +99,7 @@ export async function announceValidation(date: string): Promise<void> {
   const fresh = unseen(c.achievements, c.seen);
   if (fresh.length) text += ` Succès débloqué : ${fresh.map((a) => a.title).join(', ')}.`;
   notify(text);
+  if (res?.outcome === 'success' || fresh.length) confetti();
   if (fresh.length) {
     try {
       await repos().settings.set({ seen_achievements: uniq([...c.seen, ...fresh.map((a) => a.id)]) });

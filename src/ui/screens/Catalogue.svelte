@@ -6,6 +6,7 @@
   import { draftLabel, untitledLabels } from '../../domain/drafts';
   import { fmt1, fmtInt } from '../../domain/format';
   import { CATEGORIES, type Recipe, type RecipeDraft, type RecipeVersion } from '../../domain/types';
+  import { CATEGORY_EMOJI } from '../categoryStyle';
   import { href } from '../router.svelte';
   import { data } from '../store.svelte';
 
@@ -40,7 +41,7 @@
 
 <div class="spread">
   <h1>Recettes</h1>
-  <a class="btn primary" href={href('/recette/new')}>Nouvelle</a>
+  <a class="btn primary" href={href('/recette/new')}>+ Nouvelle</a>
 </div>
 
 <div class="field">
@@ -50,7 +51,7 @@
 <label class="check"><input type="checkbox" bind:checked={showArchived} /> Afficher les recettes archivées</label>
 
 {#if newDrafts.length > 0}
-  <h2 class="cat">Brouillons</h2>
+  <h2 class="cat"><span aria-hidden="true">📝</span> Brouillons</h2>
   <ul class="list card">
     {#each newDrafts as d (d.id)}
       <li>
@@ -64,10 +65,14 @@
 {/if}
 
 {#if groups.length === 0}
-  <p class="muted">Aucune recette.</p>
+  <div class="card empty-state">
+    <div class="emoji" aria-hidden="true">📖</div>
+    <p>{query.trim() ? 'Aucune recette ne correspond.' : 'Aucune recette pour l’instant.'}</p>
+    {#if !query.trim()}<a class="btn primary" href={href('/recette/new')}>Créer une recette</a>{/if}
+  </div>
 {/if}
 {#each groups as g (g.id)}
-  <h2 class="cat">{g.label}</h2>
+  <h2 class="cat"><span aria-hidden="true">{CATEGORY_EMOJI[g.id]}</span> {g.label}</h2>
   <ul class="list card">
     {#each g.recipes as r (r.id)}
       {@const v = currents.get(r.id)}

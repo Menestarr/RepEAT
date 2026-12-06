@@ -100,6 +100,7 @@
   }
   h2 {
     font-family: var(--font-display);
+    font-weight: 850;
     font-size: 1.3rem;
     margin: 0;
   }

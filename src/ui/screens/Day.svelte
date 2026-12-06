@@ -27,9 +27,9 @@
   import { currentPath, go, href, replace, route } from '../router.svelte';
   import { templateKcal } from '../../domain/templates';
   import { withoutParam, withParam, withReturn } from '../paths';
-  import { announceValidation } from '../progress.svelte';
+  import { announceValidation, progressState } from '../progress.svelte';
   import { data } from '../store.svelte';
-  import { CATEGORY_EMOJI } from '../categoryStyle';
+  import { CATEGORY_EMOJI, CATEGORY_TINT } from '../categoryStyle';
   import BottomSheet from '../components/BottomSheet.svelte';
   import CycleCard from '../components/CycleCard.svelte';
   import DayHero from '../components/DayHero.svelte';
@@ -37,9 +37,12 @@
   import KcalField from '../components/KcalField.svelte';
   import PortionTable from '../components/PortionTable.svelte';
   import MacroFields from '../components/MacroFields.svelte';
+  import Macros from '../components/Macros.svelte';
   import { attempt, notify } from '../toast.svelte';
   import { confirmAction } from '../confirm.svelte';
   import MealPicker from '../components/MealPicker.svelte';
+  import WeekStrip from '../components/WeekStrip.svelte';
+  import { swipe } from '../swipe';
 
   const date = $derived.by(() => {
     const q = route.query.get('date');
@@ -66,6 +69,8 @@
   let templatesOpen = $state(false);
   /** Modèles proposés en tête de la feuille d'ajout ; les autres via « Tous les modèles… ». */
   const RECENT_TEMPLATES = 3;
+  /** Feuille « Plus » (⋯) : modèle, courses, recommencer (SPEC v1.13 §3). */
+  let moreOpen = $state(false);
   /** Feuille de détail : clé (version, moment) de l'entrée ouverte (entryKey). */
   let detailId = $state<string | null>(null);
 
@@ -500,6 +505,7 @@
     if (ok) {
       templateName = '';
       showTemplateForm = false;
+      moreOpen = false;
     }
   }
 
@@ -510,29 +516,34 @@
     go(d === todayLocal() ? '/jour' : `/jour?date=${d}`);
   }
 
+  const streak = $derived(progressState.progress?.current ?? 0);
+
+  /** Glissement (SPEC v1.13 §4) : vers la gauche, jour suivant ; vers la droite, jour précédent. */
+  const onSwipe = swipe((dir) => goDate(addDays(date, -dir)));
+
   /** kcal de la recette entière, au demi-bloc (valeur ajoutée par la feuille d'ajout). */
   function wholeKcal(v: RecipeVersion): number {
     return wholeRecipeBlocks(v) * 100;
   }
 </script>
 
+<div {@attach onSwipe}>
 <header class="datebar">
   <button class="round ghost" aria-label="Jour précédent" onclick={() => goDate(addDays(date, -1))}>‹</button>
   <div class="grow center heading">
-    <p class="eyebrow" class:placeholder={!heading.relative} aria-hidden={!heading.relative}>{heading.relative ?? '·'}</p>
+    <p class="eyebrow">
+      {#if heading.relative}<span>{heading.relative}</span>{/if}
+      {#if !isToday}<a class="chip" href={href('/jour')}><span aria-hidden="true">↩</span> Aujourd'hui</a>{/if}
+      {#if streak > 0}
+        <a class="chip streak" href={href('/progres')} aria-label="Série : {streak} jour{streak > 1 ? 's' : ''} de suite"><span aria-hidden="true">🔥</span> {streak}</a>
+      {/if}
+    </p>
     <h1>{heading.title}</h1>
-    <!-- Emplacement réservé même aujourd'hui : les flèches ne sautent pas d'un jour à l'autre. -->
-    <button
-      class="ghost small today"
-      class:placeholder={isToday}
-      disabled={isToday}
-      aria-hidden={isToday}
-      tabindex={isToday ? -1 : undefined}
-      onclick={() => goDate(todayLocal())}>Revenir à aujourd'hui</button
-    >
   </div>
   <button class="round ghost" aria-label="Jour suivant" onclick={() => goDate(addDays(date, 1))}>›</button>
 </header>
+
+<WeekStrip {date} today={todayLocal()} />
 
 {#if !loaded}
   <p class="muted center">Chargement…</p>
@@ -540,7 +551,7 @@
   <div class="card empty">
     <div class="emoji" aria-hidden="true">🎯</div>
     <h2>Fixe ton objectif</h2>
-    <p class="muted">Une phase, c'est une cible de kcal par jour à partir d'une date (sèche, maintien, prise de masse).</p>
+    <p class="muted">Une cible de kcal par jour, et c'est parti.</p>
     <a class="btn primary" href={href('/phases')}>Créer une phase</a>
   </div>
 {:else}
@@ -568,11 +579,12 @@
   {#if day || phase}
     <div class="menu-head">
       <h2>Au menu</h2>
-      {#if readOnly}<span class="badge ok">Journée validée</span>{/if}
+      {#if readOnly}<span class="badge ok">✓ Validée</span>{/if}
+      <button class="round ghost more-btn" aria-label="Plus d'actions" onclick={() => (moreOpen = true)}>⋯</button>
     </div>
 
     {#if items.length === 0}
-      <p class="muted empty-menu">Rien pour l'instant. Ajoute ta première recette.</p>
+      <p class="muted empty-menu"><span aria-hidden="true">🍽️</span> Rien pour l'instant.</p>
     {:else}
       {#each menuGroups as g (g.meal ?? '')}
         {#if showMealHeads}
@@ -587,13 +599,13 @@
             {@const m = i.portion.macros}
             <li>
               <button class="entry" onclick={() => (detailId = i.key)} aria-label="{name}, {fmtInt(i.entry.blocks * 100)} kcal : détails">
-                <span class="emoji" aria-hidden="true">{i.recipe ? CATEGORY_EMOJI[i.recipe.category] : '🍴'}</span>
+                <span class="emoji" aria-hidden="true" style="--tint: {i.recipe ? CATEGORY_TINT[i.recipe.category] : CATEGORY_TINT.autre}"
+                  >{i.recipe ? CATEGORY_EMOJI[i.recipe.category] : '🍴'}</span
+                >
                 <span class="grow text">
                   <span class="name">{name}</span>
                   <span class="meta num">
-                    <i style="background: var(--c-prot)"></i>{fmtInt(m.prot)}
-                    <i style="background: var(--c-carb)"></i>{fmtInt(m.carb)}
-                    <i style="background: var(--c-fat)"></i>{fmtInt(m.fat)} g
+                    <Macros values={m} />
                     {#if i.entry.macros}<span class="tag">macros réglées</span>{/if}
                     {#if !readOnly && outdated(i.version)}<span class="tag warn">nouvelle version</span>{/if}
                   </span>
@@ -615,36 +627,46 @@
 
     {#if items.length > 0}
       <div class="actions">
-        <a class="btn" href={href(`/feuille/${date}`)}>🍳 Feuille du jour</a>
+        <a class="btn" href={href(`/feuille/${date}`)}>🍳 Feuille</a>
         {#if readOnly}
-          <button onclick={() => setStatus('draft')}>Rouvrir la journée</button>
+          <button onclick={() => setStatus('draft')}>🔓 Rouvrir</button>
         {:else}
-          <button disabled={!canValidate(date, todayLocal())} onclick={() => setStatus('validated')}>✓ Valider la journée</button>
+          <button class="tonal" disabled={!canValidate(date, todayLocal())} onclick={() => setStatus('validated')}>✓ Valider</button>
         {/if}
       </div>
       {#if !readOnly && !canValidate(date, todayLocal())}
         <p class="small muted validate-hint">Tu pourras la valider le jour venu.</p>
       {/if}
-      <div class="more">
+    {/if}
+  {/if}
+{/if}
+</div>
+
+<BottomSheet open={moreOpen} title="Plus" onclose={() => ((moreOpen = false), (showTemplateForm = false))}>
+  <ul class="picks">
+    <li>
+      <a class="pick" href={href(`/courses?du=${date}&au=${addDays(date, 6)}`)}><span class="emoji" aria-hidden="true">🛒</span><span class="grow">Liste de courses</span></a>
+    </li>
+    {#if items.length > 0}
+      <li>
         {#if showTemplateForm}
-          <form class="row" onsubmit={saveTemplate}>
+          <form class="row tpl-form" onsubmit={saveTemplate}>
             <label class="sr-only" for="tplname">Nom du modèle</label>
             <input id="tplname" placeholder="Nom du modèle" bind:value={templateName} required autocomplete="off" />
             <button class="primary" type="submit">OK</button>
           </form>
         {:else}
-          <button class="ghost small" onclick={() => (showTemplateForm = true)}>Enregistrer comme modèle</button>
+          <button class="pick" onclick={() => (showTemplateForm = true)}><span class="emoji" aria-hidden="true">📋</span><span class="grow">Enregistrer comme modèle</span></button>
         {/if}
-        <button class="ghost small danger-text" onclick={resetDay}><span aria-hidden="true">⚠️</span> Recommencer la journée</button>
-      </div>
-    {:else if day}
-      <div class="more">
-        <button class="ghost small danger-text" onclick={resetDay}><span aria-hidden="true">⚠️</span> Recommencer la journée</button>
-      </div>
+      </li>
     {/if}
-    <p class="shopping"><a class="btn ghost small" href={href(`/courses?du=${date}&au=${addDays(date, 6)}`)}>🛒 Liste de courses</a></p>
-  {/if}
-{/if}
+    {#if day}
+      <li>
+        <button class="pick danger-text" onclick={() => ((moreOpen = false), resetDay())}><span class="emoji" aria-hidden="true">⚠️</span><span class="grow">Recommencer la journée</span></button>
+      </li>
+    {/if}
+  </ul>
+</BottomSheet>
 
 <BottomSheet open={addOpen} title="Ajouter une recette" onclose={() => (addOpen = false)}>
   <div class="field search">
@@ -658,11 +680,11 @@
         {@const r = recipeById.get(s.recipe_id)}
         <li>
           <button class="pick" disabled={busy} onclick={() => addSuggestion(s)} aria-label="Ajouter {fmtInt(s.blocks * 100)} kcal de {s.name}, {fmtInt(s.prot)} g de protéines, {fmtInt(s.fat)} g de lipides">
-            <span class="emoji" aria-hidden="true">{r ? CATEGORY_EMOJI[r.category] : '🍴'}</span>
+            <span class="emoji" aria-hidden="true" style="--tint: {r ? CATEGORY_TINT[r.category] : CATEGORY_TINT.autre}">{r ? CATEGORY_EMOJI[r.category] : '🍴'}</span>
             <span class="grow tpl-text">
               <span class="name">{s.name}</span>
               <span class="small muted num">
-                P {fmtInt(s.prot)} g · L {fmtInt(s.fat)} g
+                <Macros values={{ prot: s.prot, fat: s.fat }} />
                 {#if s.in_menu}<span class="tag">au menu</span>{/if}
                 {@render phaseMark(s.recipe_id)}
               </span>
@@ -842,6 +864,12 @@
     text-overflow: ellipsis;
   }
   .eyebrow {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 0.5rem;
+    /* Hauteur fixe, chips ou non : le titre ne saute pas d'un jour à l'autre. */
+    min-height: 1.6rem;
     margin: 0 0 0.15rem;
     font-size: 0.8rem;
     font-weight: 700;
@@ -853,13 +881,20 @@
     font-size: 1.6rem;
     color: var(--muted);
   }
-  .today {
-    min-height: 32px;
+  .chip {
+    padding: 0.05rem 0.55rem;
+    border-radius: 999px;
+    background: var(--accent-soft);
     color: var(--accent);
+    text-decoration: none;
+    letter-spacing: 0;
+    text-transform: none;
+    font-size: 0.85rem;
+    font-weight: 800;
   }
-  .eyebrow.placeholder,
-  .today.placeholder {
-    visibility: hidden;
+  .chip.streak {
+    background: var(--warn-soft);
+    color: var(--warn);
   }
   .center {
     text-align: center;
@@ -873,6 +908,7 @@
   }
   .start h2 {
     font-family: var(--font-display);
+    font-weight: 850;
   }
   .choices {
     display: grid;
@@ -913,7 +949,7 @@
     width: 36px;
     height: 36px;
     border-radius: 12px;
-    background: var(--surface-2);
+    background: color-mix(in srgb, var(--tint, #8a7362) 20%, var(--surface));
     display: grid;
     place-items: center;
     font-size: 1.15rem;
@@ -924,11 +960,17 @@
   .menu-head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 0.5rem;
     margin: 1.4rem 0.25rem 0.6rem;
+  }
+  .more-btn {
+    margin-left: auto;
+    font-size: 1.4rem;
+    color: var(--muted);
   }
   .menu-head h2 {
     font-family: var(--font-display);
+    font-weight: 850;
     font-size: 1.3rem;
     margin: 0;
   }
@@ -973,7 +1015,7 @@
     width: 44px;
     height: 44px;
     border-radius: 14px;
-    background: var(--surface-2);
+    background: color-mix(in srgb, var(--tint) 20%, var(--surface));
     display: grid;
     place-items: center;
     font-size: 1.4rem;
@@ -1001,13 +1043,6 @@
     flex-wrap: wrap;
     gap: 0.2rem 0.3rem;
   }
-  .meta i {
-    display: inline-block;
-    width: 7px;
-    height: 7px;
-    border-radius: 999px;
-    margin-left: 0.15rem;
-  }
   .tag {
     font-size: 0.7rem;
     font-weight: 700;
@@ -1030,6 +1065,7 @@
   .kcal strong {
     color: var(--text);
     font-family: var(--font-display);
+    font-weight: 850;
     font-size: 1.25rem;
   }
   .add {
@@ -1048,22 +1084,6 @@
   .validate-hint {
     margin: 0.4rem 0 0;
     text-align: right;
-  }
-  .more {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 0.25rem 0.75rem;
-    margin-top: 0.75rem;
-  }
-  .more button {
-    color: var(--muted);
-  }
-  .more button.danger-text {
-    color: var(--danger);
-  }
-  .more form {
-    width: 100%;
   }
   /* Feuille d'ajout */
   .search {
@@ -1093,6 +1113,11 @@
     border-top: 1px solid var(--border);
   }
   .pick {
+    display: flex;
+    align-items: center;
+    color: var(--text);
+    text-decoration: none;
+    padding: 0 1rem;
     width: 100%;
     min-height: 54px;
     border: 0;
@@ -1160,11 +1185,11 @@
     gap: 0.5rem;
     margin-top: 1.25rem;
   }
-  .danger-text {
+  .danger-text,
+  .pick.danger-text {
     color: var(--danger);
   }
-  .shopping {
-    text-align: center;
-    margin: 0.5rem 0 0;
+  .tpl-form {
+    padding: 0.5rem;
   }
 </style>
