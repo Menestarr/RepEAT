@@ -11,6 +11,8 @@
   import { data } from '../store.svelte';
   import { attempt } from '../toast.svelte';
   import { confirmAction } from '../confirm.svelte';
+  import { phaseEmoji } from '../categoryStyle';
+  import InfoTip from '../components/InfoTip.svelte';
 
   let phases = $state<Phase[]>([]);
   let editingId = $state<string | null>(null);
@@ -89,11 +91,15 @@
 </script>
 
 <a class="btn ghost" href={href('/progres')}>‹ Progrès</a>
-<h1 style="margin-top: 0.5rem">Phases</h1>
-<p class="small muted">
-  La phase active à une date est la plus récente commencée à cette date. Les journées en brouillon suivent la phase ; les
-  journées validées gardent leur cible.
-</p>
+<div class="title">
+  <h1>Phases</h1>
+  <InfoTip title="Phases">
+    <p>La phase active à une date est la plus récente commencée à cette date.</p>
+    <p>Les journées en brouillon suivent la phase ; les journées validées gardent leur cible.</p>
+    <p>Protéines et lipides : multiples de 5 g, facultatifs. Les glucides complètent les kcal.</p>
+    <p>Marge de réussite : une journée validée est réussie si elle tombe à ± cette marge de la cible.</p>
+  </InfoTip>
+</div>
 
 <form class="card" onsubmit={submit} novalidate>
   <h2>{editingId ? 'Modifier la phase' : 'Nouvelle phase'}</h2>
@@ -103,8 +109,8 @@
   </div>
   <div class="grid2">
     <div class="field">
-      <label for="ptarget">Cible (kcal, multiple de 50)</label>
-      <input id="ptarget" inputmode="numeric" bind:value={form.target} placeholder="1900" />
+      <label for="ptarget"><span aria-hidden="true">🎯</span> Cible (kcal)</label>
+      <input id="ptarget" inputmode="numeric" bind:value={form.target} placeholder="Multiple de 50" />
     </div>
     <div class="field">
       <label for="pstart">Début</label>
@@ -114,22 +120,21 @@
   {#if target !== null && !validateKcalTarget(target)}
     <p class="small muted">Soit {fmtBlocks(target / 100)} blocs par jour.</p>
   {/if}
-  <div class="field">
-    <label for="pprot">Protéines (g/jour)</label>
-    <input id="pprot" inputmode="numeric" bind:value={form.prot} placeholder="Facultatif" aria-describedby="pprot-hint" />
-    <p id="pprot-hint" class="small muted hint">Multiple de 5 g. Vide : pas de cible de protéines.</p>
-  </div>
-  <div class="field">
-    <label for="pfat">Lipides (g/jour)</label>
-    <input id="pfat" inputmode="numeric" bind:value={form.fat} placeholder="Facultatif" aria-describedby="pfat-hint" />
-    <p id="pfat-hint" class="small muted hint">Multiple de 5 g. Vide : pas de cible de lipides.</p>
+  <div class="grid2">
+    <div class="field">
+      <label for="pprot"><span aria-hidden="true">🥩</span> Protéines (g)</label>
+      <input id="pprot" inputmode="numeric" bind:value={form.prot} placeholder="Facultatif" />
+    </div>
+    <div class="field">
+      <label for="pfat"><span aria-hidden="true">🥑</span> Lipides (g)</label>
+      <input id="pfat" inputmode="numeric" bind:value={form.fat} placeholder="Facultatif" />
+    </div>
   </div>
   <div class="field">
     <label for="ptol">Marge de réussite</label>
-    <select id="ptol" bind:value={form.tol} aria-describedby="ptol-hint">
+    <select id="ptol" bind:value={form.tol}>
       {#each TOLERANCE_CHOICES as t (t)}<option value={String(t)}>± {t} kcal</option>{/each}
     </select>
-    <p id="ptol-hint" class="small muted hint">Une journée validée est réussie si elle tombe à ± cette marge de la cible.</p>
   </div>
   {#if tried && errors.length}
     <ul class="errors">
@@ -148,13 +153,14 @@
       <li>
         <div class="grow">
           <div>
+            <span aria-hidden="true">{phaseEmoji(p.name)}</span>
             {p.name}
             {#if active?.id === p.id}<span class="badge ok">Active</span>{/if}
           </div>
           <div class="small muted num">
             {fmtInt(p.kcal_target)} kcal
-            {#if p.prot_target_g !== undefined}· {fmtInt(p.prot_target_g)} g de protéines{/if}
-            {#if p.fat_target_g !== undefined}· {fmtInt(p.fat_target_g)} g de lipides{/if}
+            {#if p.prot_target_g !== undefined}· <span aria-hidden="true">🥩</span> {fmtInt(p.prot_target_g)} g<span class="sr-only"> de protéines</span>{/if}
+            {#if p.fat_target_g !== undefined}· <span aria-hidden="true">🥑</span> {fmtInt(p.fat_target_g)} g<span class="sr-only"> de lipides</span>{/if}
             · ± {fmtInt(p.tolerance_kcal ?? DEFAULT_TOLERANCE_KCAL)} kcal
             · depuis le {formatDateFr(p.start_date)}
           </div>
@@ -167,8 +173,14 @@
 {/if}
 
 <style>
-  .hint {
-    margin: 0.3rem 0 0;
+  .title {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-top: 0.5rem;
+  }
+  .title h1 {
+    margin: 0;
   }
   ul.card {
     padding: 0 1rem;

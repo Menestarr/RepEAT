@@ -35,6 +35,7 @@
   import { sameLines } from '../../domain/versions';
   import { Autosave } from '../autosave';
   import FoodPicker from '../components/FoodPicker.svelte';
+  import Macros from '../components/Macros.svelte';
   import PortionTable from '../components/PortionTable.svelte';
   import { safeReturnPath, withoutParam, withReturn } from '../paths';
   import { confirmAction } from '../confirm.svelte';
@@ -407,7 +408,7 @@
       <p class="num">
         <strong>{fmtInt(totals.kcal)} kcal</strong> · <strong>{fmt1(totals.kcal / 100)} blocs</strong><br />
         <span class="muted small">
-          P {fmt1(totals.prot)} g · G {fmt1(totals.carb)} g · L {fmt1(totals.fat)} g
+          <Macros values={totals} fmt={fmt1} />
         </span>
       </p>
       {#if per.length > 0}

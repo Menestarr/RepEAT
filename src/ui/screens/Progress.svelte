@@ -1,18 +1,24 @@
 <script lang="ts">
+  /**
+   * Progrès (SPEC v1.10 §5, compacté en v1.12 §3) : série et calendrier, résumé de l'objectif (édition dans Phases),
+   * succès en grille, détail au toucher.
+   */
   import { repos } from '../../data';
-  import { ACHIEVEMENT_GROUPS } from '../../domain/achievements';
-  import { addDays, formatDateFr, todayLocal } from '../../domain/dates';
-  import { parseNumber } from '../../domain/format';
+  import { ACHIEVEMENT_GROUPS, type AchievementState } from '../../domain/achievements';
+  import { addDays, todayLocal } from '../../domain/dates';
+  import { fmtInt } from '../../domain/format';
+  import { carbTarget } from '../../domain/macroTarget';
   import { DEFAULT_TOLERANCE_KCAL, JOKER_EVERY, MAX_JOKERS, type DayResult } from '../../domain/progress';
   import type { Phase } from '../../domain/types';
-  import { carbTarget, validateMacroSplit } from '../../domain/macroTarget';
-  import { TOLERANCE_CHOICES, validateFatTarget, validateKcalTarget, validateProtTarget } from '../../domain/validation';
   import { activePhase } from '../../domain/versions';
-  import { onDestroy, untrack } from 'svelte';
+  import { phaseEmoji } from '../categoryStyle';
+  import BottomSheet from '../components/BottomSheet.svelte';
+  import InfoTip from '../components/InfoTip.svelte';
+  import Macros from '../components/Macros.svelte';
+  import { confetti } from '../confetti';
   import { href } from '../router.svelte';
   import { markAllSeen, progressState } from '../progress.svelte';
-  import { data, editing } from '../store.svelte';
-  import { attempt } from '../toast.svelte';
+  import { data } from '../store.svelte';
 
   let phases = $state<Phase[]>([]);
   $effect(() => {
@@ -25,88 +31,7 @@
   const today = $derived(todayLocal());
   const progress = $derived(progressState.progress);
   const active = $derived(activePhase(phases, today));
-
-  // Formulaire de l'objectif : phase active, ou création s'il n'y en a pas.
-  type ObjForm = { name: string; target: string; prot: string; fat: string; tol: string };
-  const EMPTY_FORM: ObjForm = { name: '', target: '', prot: '', fat: '', tol: String(DEFAULT_TOLERANCE_KCAL) };
-  const formOf = (p: Phase | undefined): ObjForm =>
-    p
-      ? {
-          name: p.name,
-          target: String(p.kcal_target),
-          prot: p.prot_target_g === undefined ? '' : String(p.prot_target_g),
-          fat: p.fat_target_g === undefined ? '' : String(p.fat_target_g),
-          tol: String(p.tolerance_kcal ?? DEFAULT_TOLERANCE_KCAL),
-        }
-      : EMPTY_FORM;
-  let form = $state<ObjForm>({ ...EMPTY_FORM });
-  let tried = $state(false);
-  let saving = $state(false);
-  let syncedKey: string | null = null;
-  let snapshot: ObjForm = EMPTY_FORM;
-  const same = (a: ObjForm, b: ObjForm) => (Object.keys(a) as (keyof ObjForm)[]).every((k) => a[k].trim() === b[k].trim());
-
-  const baseline = $derived(formOf(active));
-  const dirty = $derived(
-    (Object.keys(baseline) as (keyof ObjForm)[]).some((k) => (k === 'name' && active ? false : form[k].trim() !== baseline[k])),
-  );
-
-  // Recharge le formulaire quand la phase (id ou updated_at) change, sans écraser une saisie en cours.
-  $effect(() => {
-    const key = active ? `${active.id}|${active.updated_at}` : 'none';
-    const b = baseline;
-    untrack(() => {
-      if (key === syncedKey) return;
-      // Saisie en cours (différente de la dernière version chargée et de la nouvelle) : on la garde.
-      if (!same(form, snapshot) && !same(form, b)) return;
-      form = { ...b };
-      snapshot = b;
-      syncedKey = key;
-    });
-  });
-  $effect(() => {
-    editing.dirty = dirty;
-  });
-  onDestroy(() => (editing.dirty = false));
-
-  const target = $derived(parseNumber(form.target));
-  const prot = $derived(parseNumber(form.prot));
-  const fat = $derived(parseNumber(form.fat));
-  /** Glucides calculés (SPEC v1.10 §5 bis) : définis si protéines et lipides sont valides et tiennent dans les kcal. */
-  const carbs = $derived(
-    target !== null && prot !== null && fat !== null && validateProtTarget(prot) === null && validateFatTarget(fat) === null && !validateMacroSplit(target, prot, fat)
-      ? carbTarget(target, prot, fat)
-      : undefined,
-  );
-  const errors = $derived(
-    [
-      !active && !form.name.trim() ? 'Le nom est requis.' : null,
-      target === null ? 'La cible est requise.' : validateKcalTarget(target),
-      prot !== null ? validateProtTarget(prot) : form.prot.trim() ? 'La cible de protéines doit être un nombre.' : null,
-      fat !== null ? validateFatTarget(fat) : form.fat.trim() ? 'La cible de lipides doit être un nombre.' : null,
-      target !== null && validateKcalTarget(target) === null && (prot ?? 0) >= 0 && (fat ?? 0) >= 0 ? validateMacroSplit(target, prot ?? undefined, fat ?? undefined) : null,
-    ].filter((e): e is string => !!e),
-  );
-
-  async function submit(e: SubmitEvent) {
-    e.preventDefault();
-    tried = true;
-    if (errors.length || target === null || saving) return;
-    saving = true;
-    // prot_target_g / fat_target_g à undefined : retire la cible.
-    const common = { kcal_target: target, prot_target_g: prot ?? undefined, fat_target_g: fat ?? undefined, tolerance_kcal: Number(form.tol) };
-    const a = active;
-    const ok = a
-      ? await attempt(() => repos().phases.update(a.id, common), 'Objectif enregistré.')
-      : await attempt(() => repos().phases.create({ name: form.name.trim(), start_date: todayLocal(), ...common }), 'Objectif enregistré.');
-    saving = false;
-    if (ok) {
-      tried = false;
-      editing.dirty = false;
-    }
-  }
-
-  const hasStarted = $derived(progress?.start !== undefined);
+  const carbs = $derived(active ? carbTarget(active.kcal_target, active.prot_target_g, active.fat_target_g) : undefined);
 
   const byDate = $derived(new Map((progress?.days ?? []).map((d) => [d.date, d])));
 
@@ -120,9 +45,6 @@
 
   function dayLabel(date: string): string {
     return new Date(`${date}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
-  }
-  function dayNumber(date: string): number {
-    return Number(date.slice(8));
   }
   type Kind = 'success' | 'joker' | 'missed' | 'pending' | 'empty';
   function kindOf(date: string): Kind {
@@ -144,6 +66,14 @@
 
   const earnedCount = $derived(progressState.achievements.filter((a) => a.earned_on !== undefined).length);
 
+  /** Par groupe, les succès obtenus d'abord (ordre de définition conservé dans chaque moitié). */
+  const grouped = $derived(
+    ACHIEVEMENT_GROUPS.map((g) => {
+      const items = progressState.achievements.filter((a) => a.group === g.id);
+      return { ...g, items: [...items.filter((a) => a.earned_on), ...items.filter((a) => !a.earned_on)] };
+    }).filter((g) => g.items.length > 0),
+  );
+
   // Succès nouveaux : mémorisés à l'ouverture, marqués vus ensuite ; les mentions « Nouveau » restent affichées pendant la visite.
   let fresh = $state<string[]>([]);
   let marked = false;
@@ -151,18 +81,31 @@
     if (!progressState.loaded || marked) return;
     marked = true;
     fresh = [...progressState.unseenIds];
+    if (fresh.length) confetti();
     void markAllSeen();
   });
 
+  let openId = $state<string | null>(null);
+  const opened = $derived<AchievementState | undefined>(progressState.achievements.find((a) => a.id === openId));
+
   function earnedOn(iso: string): string {
-    return new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+    return new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  }
+  function sinceFr(iso: string): string {
+    return new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   }
 </script>
 
 <h1>Progrès</h1>
 
 <section class="card" aria-labelledby="h-serie">
-  <h2 id="h-serie">Série</h2>
+  <div class="head">
+    <h2 id="h-serie"><span aria-hidden="true">🔥</span> Série</h2>
+    <InfoTip title="Série et jokers">
+      <p>Valide une journée une fois mangée. Dans la marge de ta cible, elle est réussie et prolonge ta série.</p>
+      <p>Tous les {JOKER_EVERY} jours réussis : un joker 🃏 qui sauve la série un jour raté ({MAX_JOKERS} au plus).</p>
+    </InfoTip>
+  </div>
   {#if !progressState.loaded}
     <p class="muted" role="status">Chargement…</p>
   {:else}
@@ -173,7 +116,7 @@
           <span class="unit">{progress.current > 1 ? 'jours' : 'jour'} de suite</span>
         </div>
         <div class="side">
-          <p class="small muted best">Meilleure série : <strong class="num">{progress.best}</strong> {progress.best > 1 ? 'jours' : 'jour'}</p>
+          <p class="best"><span aria-hidden="true">🏆</span> Record : <strong class="num">{progress.best}</strong></p>
           <p class="jokers" aria-label="Jokers en réserve : {progress.jokers} sur {MAX_JOKERS}">
             {#each Array.from({ length: MAX_JOKERS }, (_, i) => i) as i (i)}
               <span class="token" class:off={i >= progress.jokers} aria-hidden="true">🃏</span>
@@ -183,22 +126,15 @@
             {#if progress.jokers >= MAX_JOKERS}
               Réserve pleine
             {:else}
-              Encore {progress.toNextJoker} {progress.toNextJoker > 1 ? 'journées réussies' : 'journée réussie'} pour un joker
+              Prochain dans {progress.toNextJoker} réussite{progress.toNextJoker > 1 ? 's' : ''}
             {/if}
           </p>
         </div>
       </div>
     {/if}
 
-    {#if !hasStarted}
-      <p class="intro">
-        Valide une journée une fois mangée, après y avoir reporté ce que tu as vraiment mangé : dans la marge de ta cible, elle
-        est réussie et lance ta série. Tous les {JOKER_EVERY} jours réussis, tu gagnes un joker qui sauve la série un jour raté.
-      </p>
-    {/if}
-
     <ul class="cal" aria-label="Cinq dernières semaines">
-      <li class="head" aria-hidden="true">
+      <li class="whead" aria-hidden="true">
         {#each WEEKDAYS as w, i (i)}<span>{w}</span>{/each}
       </li>
       {#each weeks as week (week[0])}
@@ -214,7 +150,7 @@
                   aria-label={cellLabel(date)}
                   aria-current={date === today ? 'date' : undefined}
                 >
-                  <span class="n num">{dayNumber(date)}</span>
+                  <span class="n num">{Number(date.slice(8))}</span>
                   {#if k === 'joker'}<span class="mark" aria-hidden="true">🃏</span>{/if}
                 </a>
               </li>
@@ -232,108 +168,97 @@
   {/if}
 </section>
 
-<section class="card" aria-labelledby="h-objectif">
-  <h2 id="h-objectif">Objectif</h2>
+<section class="card objective" aria-labelledby="h-objectif">
+  <h2 id="h-objectif" class="sr-only">Objectif</h2>
   {#if active}
-    <p class="phase-name">{active.name}</p>
-    <p class="small muted since">Depuis le {formatDateFr(active.start_date)}</p>
-  {:else}
-    <p>Fixe ton objectif pour savoir si une journée est réussie : une cible de kcal, des protéines et des lipides si tu veux.</p>
-  {/if}
-  <form onsubmit={submit} novalidate>
-    {#if !active}
-      <div class="field">
-        <label for="onom">Nom</label>
-        <input id="onom" bind:value={form.name} placeholder="Sèche, maintien…" autocomplete="off" />
+    <div class="obj-head">
+      <span class="obj-emoji" aria-hidden="true">{phaseEmoji(active.name)}</span>
+      <div class="grow">
+        <p class="phase-name">{active.name}</p>
+        <p class="small muted">depuis le {sinceFr(active.start_date)}</p>
       </div>
-    {/if}
-    <div class="grid2">
-      <div class="field">
-        <label for="otarget">Cible (kcal)</label>
-        <input id="otarget" inputmode="numeric" bind:value={form.target} placeholder="Multiple de 50" />
-      </div>
-      <div class="field">
-        <label for="otol">Marge de réussite</label>
-        <select id="otol" bind:value={form.tol}>
-          {#each TOLERANCE_CHOICES as t (t)}<option value={String(t)}>± {t} kcal</option>{/each}
-        </select>
-      </div>
-      <div class="field">
-        <label for="oprot">Protéines (g/jour)</label>
-        <input id="oprot" inputmode="numeric" bind:value={form.prot} placeholder="Facultatif" />
-      </div>
-      <div class="field">
-        <label for="ofat">Lipides (g/jour)</label>
-        <input id="ofat" inputmode="numeric" bind:value={form.fat} placeholder="Facultatif" />
-      </div>
+      <a class="btn tonal" href={href(`/phases?modifier=${active.id}`)}>Modifier</a>
     </div>
-    <p class="small muted carbs">
-      {#if carbs !== undefined}Glucides : {carbs} g, calculés pour compléter les kcal.{:else}Glucides : calculés pour compléter les kcal, une fois protéines et lipides renseignés.{/if}
+    <p class="obj-line num">
+      <span><span aria-hidden="true">🎯</span> <strong>{fmtInt(active.kcal_target)}</strong> kcal</span>
+      <span class="muted">± {fmtInt(active.tolerance_kcal ?? DEFAULT_TOLERANCE_KCAL)}</span>
     </p>
-    {#if tried && errors.length}
-      <ul class="errors">
-        {#each errors as e (e)}<li>{e}</li>{/each}
-      </ul>
+    {#if active.prot_target_g !== undefined || active.fat_target_g !== undefined}
+      <p class="obj-line small"><Macros values={{ prot: active.prot_target_g, carb: carbs, fat: active.fat_target_g }} /></p>
     {/if}
-    <div class="row wrap">
-      <button class="primary" type="submit" disabled={saving || (!!active && !dirty)}>{active ? 'Enregistrer' : 'Créer'}</button>
-      <a class="btn ghost" href={href('/phases')}>Gérer les phases</a>
+    <a class="manage small" href={href('/phases')}>Gérer les phases</a>
+  {:else}
+    <div class="obj-empty">
+      <span class="obj-emoji" aria-hidden="true">🎯</span>
+      <p class="grow"><strong>Fixe ton objectif</strong></p>
+      <a class="btn primary" href={href('/phases')}>Créer</a>
     </div>
-    {#if active}
-      <p class="small muted hint">Les journées en brouillon suivent l'objectif ; les journées validées gardent leur cible.</p>
-    {/if}
-  </form>
+  {/if}
 </section>
 
 <section aria-labelledby="h-succes">
   <div class="spread succes-head">
-    <h2 id="h-succes">Succès</h2>
+    <h2 id="h-succes"><span aria-hidden="true">🏅</span> Succès</h2>
     <span class="badge num">{earnedCount} / {progressState.achievements.length}</span>
   </div>
-  {#each ACHIEVEMENT_GROUPS as g (g.id)}
-    {@const items = progressState.achievements.filter((a) => a.group === g.id)}
-    {#if items.length > 0}
-      <h3 class="group">{g.label}</h3>
-      <ul class="grid">
-        {#each items as a (a.id)}
-          {@const earned = a.earned_on !== undefined}
-          <li class="ach card" class:locked={!earned}>
+  {#each grouped as g (g.id)}
+    <h3 class="group">{g.label}</h3>
+    <ul class="grid">
+      {#each g.items as a (a.id)}
+        {@const earned = a.earned_on !== undefined}
+        <li>
+          <button class="tile" class:locked={!earned} onclick={() => (openId = a.id)} aria-label="{a.title}{earned ? ', obtenu' : ', à débloquer'}">
+            {#if fresh.includes(a.id)}<span class="new" aria-hidden="true"></span>{/if}
             <span class="emoji" aria-hidden="true">{a.emoji}</span>
-            <div class="grow">
-              <div class="title">
-                {a.title}
-                {#if fresh.includes(a.id)}<span class="badge ok">Nouveau</span>{/if}
-              </div>
-              <p class="small muted desc">{a.description}</p>
-              {#if a.earned_on}
-                <p class="small when">Obtenu le {earnedOn(a.earned_on)}</p>
-              {:else if a.progress}
-                <div
-                  class="meter"
-                  role="progressbar"
-                  aria-label="{a.title} : progression"
-                  aria-valuemin="0"
-                  aria-valuemax={a.progress.goal}
-                  aria-valuenow={a.progress.value}
-                >
-                  <span style="width: {Math.min(100, (a.progress.value / a.progress.goal) * 100)}%"></span>
-                </div>
-                <p class="small muted num">{a.progress.value} / {a.progress.goal}</p>
-              {/if}
-            </div>
-          </li>
-        {/each}
-      </ul>
-    {/if}
+            <span class="title">{a.title}</span>
+            {#if !earned && a.progress}
+              <span class="meter" aria-hidden="true"><span style="width: {Math.min(100, (a.progress.value / a.progress.goal) * 100)}%"></span></span>
+            {/if}
+          </button>
+        </li>
+      {/each}
+    </ul>
   {/each}
 </section>
 
+<BottomSheet open={!!opened} title={opened?.title ?? 'Succès'} onclose={() => (openId = null)}>
+  {#if opened}
+    <div class="detail" class:locked={!opened.earned_on}>
+      <span class="emoji" aria-hidden="true">{opened.emoji}</span>
+      <p>{opened.description}</p>
+      {#if opened.earned_on}
+        <p class="when">✓ Obtenu le {earnedOn(opened.earned_on)}</p>
+      {:else if opened.progress}
+        <div
+          class="meter big-meter"
+          role="progressbar"
+          aria-label="{opened.title} : progression"
+          aria-valuemin="0"
+          aria-valuemax={opened.progress.goal}
+          aria-valuenow={opened.progress.value}
+        >
+          <span style="width: {Math.min(100, (opened.progress.value / opened.progress.goal) * 100)}%"></span>
+        </div>
+        <p class="small muted num">{opened.progress.value} / {opened.progress.goal}</p>
+      {/if}
+    </div>
+  {/if}
+</BottomSheet>
+
 <style>
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .head h2 {
+    margin: 0;
+  }
   .streak {
     display: flex;
     align-items: center;
     gap: 1.25rem;
-    margin-bottom: 1rem;
+    margin: 0.5rem 0 1rem;
   }
   .hero-num {
     display: flex;
@@ -345,7 +270,7 @@
     font-family: var(--font-display);
     font-size: 3.6rem;
     line-height: 1;
-    font-weight: 700;
+    font-weight: 900;
     letter-spacing: -0.02em;
     color: var(--accent);
   }
@@ -356,9 +281,6 @@
   .side p {
     margin: 0 0 0.25rem;
   }
-  .best strong {
-    color: var(--text);
-  }
   .jokers {
     display: flex;
     gap: 0.35rem;
@@ -368,12 +290,6 @@
   .token.off {
     filter: grayscale(1);
     opacity: 0.3;
-  }
-  .intro {
-    background: var(--surface-2);
-    border-radius: var(--radius-sm);
-    padding: 0.7rem 0.9rem;
-    font-size: 0.9rem;
   }
 
   .cal,
@@ -390,12 +306,12 @@
     min-width: 0;
   }
   .cal ul,
-  .head {
+  .whead {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 6px;
   }
-  .head span {
+  .whead span {
     text-align: center;
     font-size: 0.72rem;
     font-weight: 700;
@@ -420,7 +336,6 @@
     outline-offset: 1px;
   }
   .cell.empty {
-    color: var(--muted);
     opacity: 0.55;
     font-weight: 600;
   }
@@ -441,7 +356,6 @@
   }
   .cell.missed {
     background: var(--surface-2);
-    color: var(--muted);
   }
   .cell.pending {
     border-color: var(--accent);
@@ -479,26 +393,43 @@
     border-color: var(--accent);
   }
 
+  .obj-head,
+  .obj-empty {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .obj-head p,
+  .obj-empty p {
+    margin: 0;
+  }
+  .obj-emoji {
+    flex: none;
+    width: 48px;
+    height: 48px;
+    border-radius: 16px;
+    background: var(--accent-soft);
+    display: grid;
+    place-items: center;
+    font-size: 1.6rem;
+  }
   .phase-name {
     font-family: var(--font-display);
-    font-size: 1.3rem;
-    font-weight: 650;
-    margin: 0 0 0.4rem;
+    font-size: 1.2rem;
+    font-weight: 850;
   }
-  .phase-name {
-    margin-bottom: 0;
+  .obj-line {
+    display: flex;
+    gap: 0.75rem;
+    align-items: baseline;
+    margin: 0.75rem 0 0;
   }
-  .since {
-    margin: 0 0 0.75rem;
+  .obj-line + .obj-line {
+    margin-top: 0.3rem;
   }
-  .carbs {
-    margin: 0.4rem 0 0;
-  }
-  .hint {
-    margin: 0.6rem 0 0;
-  }
-  .row.wrap {
-    margin-top: 0.5rem;
+  .manage {
+    display: inline-block;
+    margin-top: 0.75rem;
   }
 
   .succes-head {
@@ -510,7 +441,7 @@
   .group {
     margin: 1rem 0 0.5rem;
     color: var(--muted);
-    font-size: 0.85rem;
+    font-size: 0.8rem;
     text-transform: uppercase;
     letter-spacing: 0.06em;
   }
@@ -519,42 +450,60 @@
     margin: 0;
     padding: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 0.75rem;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: 0.6rem;
   }
-  .ach {
-    display: flex;
-    gap: 0.75rem;
-    align-items: flex-start;
-    margin: 0;
-    padding: 0.9rem;
-  }
-  .emoji {
-    font-size: 1.8rem;
-    line-height: 1;
-  }
-  .title {
+  .tile {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 104px;
+    padding: 0.7rem 0.4rem 0.6rem;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 0.35rem;
+    background: var(--surface);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow);
     font-weight: 700;
   }
-  .desc {
-    margin: 0.1rem 0 0.3rem;
+  .tile .emoji {
+    font-size: 2rem;
+    line-height: 1;
   }
-  .when {
-    margin: 0;
-    color: var(--ok);
-    font-weight: 600;
+  .tile .title {
+    font-size: 0.78rem;
+    line-height: 1.2;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .tile.locked {
+    background: var(--surface-2);
+    box-shadow: none;
   }
   .locked .emoji {
     filter: grayscale(1);
     opacity: 0.4;
   }
-  .locked .title {
+  .tile.locked .title {
     color: var(--muted);
   }
-  .meter {
-    height: 6px;
+  .new {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 10px;
+    height: 10px;
     border-radius: 999px;
-    background: var(--surface-2);
+    background: var(--c-prot);
+  }
+  .meter {
+    display: block;
+    width: 70%;
+    height: 5px;
+    margin-top: auto;
+    border-radius: 999px;
+    background: var(--border);
     overflow: hidden;
   }
   .meter span {
@@ -564,8 +513,23 @@
     border-radius: 999px;
     transition: width 0.35s ease;
   }
-  .ach p {
-    margin: 0.25rem 0 0;
+  .detail {
+    text-align: center;
+    padding-bottom: 0.5rem;
+  }
+  .detail .emoji {
+    display: block;
+    font-size: 3.5rem;
+    margin-bottom: 0.5rem;
+  }
+  .detail .big-meter {
+    width: 100%;
+    height: 8px;
+    margin: 0.5rem 0 0.35rem;
+  }
+  .when {
+    color: var(--ok);
+    font-weight: 700;
   }
   @media (prefers-reduced-motion: reduce) {
     .meter span {

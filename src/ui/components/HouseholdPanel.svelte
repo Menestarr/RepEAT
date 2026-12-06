@@ -146,7 +146,7 @@
 </script>
 
 <section class="card" aria-labelledby="household-title">
-  <h2 id="household-title">Foyer</h2>
+  <h2 id="household-title"><span aria-hidden="true">🏠</span> Foyer</h2>
 
   {#if snapshot === null}
     {#if loadError}

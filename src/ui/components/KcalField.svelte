@@ -116,6 +116,7 @@
     width: 6.5rem;
     min-height: 56px;
     font-family: var(--font-display);
+    font-weight: 850;
     font-size: 1.8rem;
   }
   .suggested input {

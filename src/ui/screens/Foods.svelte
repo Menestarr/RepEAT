@@ -58,7 +58,10 @@
 <label class="check"><input type="checkbox" bind:checked={showArchived} /> Afficher les aliments archivés</label>
 
 {#if visible.length === 0}
-  <p class="muted">Aucun aliment. Les aliments Ciqual sont ajoutés ici à leur première utilisation.</p>
+  <div class="card empty-state">
+    <div class="emoji" aria-hidden="true">🍎</div>
+    <p>{query.trim() ? 'Aucun aliment ne correspond.' : 'Aucun aliment. Ils arrivent ici à leur première utilisation.'}</p>
+  </div>
 {:else}
   <ul class="list card">
     {#each visible as f (f.id)}

@@ -80,8 +80,8 @@ export default defineConfig(({ command, mode }) => {
           start_url: base,
           scope: base,
           display: "standalone",
-          background_color: "#f8f1e8",
-          theme_color: "#6b3a1f",
+          background_color: "#fbf6f0",
+          theme_color: "#fbf6f0",
           icons: [
             { src: "icon-192.png", sizes: "192x192", type: "image/png" },
             { src: "icon-512.png", sizes: "512x512", type: "image/png" },

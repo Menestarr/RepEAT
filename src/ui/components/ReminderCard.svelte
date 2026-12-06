@@ -66,7 +66,7 @@
 
 {#if reminder?.kind !== 'unsupported'}
   <section class="card">
-    <h2>Rappel</h2>
+    <h2><span aria-hidden="true">🔔</span> Rappel</h2>
     <p class="small muted">
       Une notification à l'heure choisie si la journée n'est pas encore validée. Propre à cet appareil, aucune donnée de
       santé dans la notification.

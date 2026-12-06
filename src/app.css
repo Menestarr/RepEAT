@@ -1,29 +1,29 @@
 :root {
-  /* Palette chocolat (v1.2) : crème, cacao, caramel. */
-  --bg: #f8f1e8;
-  --surface: #fffaf4;
-  --surface-2: #f1e4d4;
-  --text: #2e1d14;
-  --muted: #76604f;
-  --border: #e3d1bd;
-  --accent: #6b3a1f;
-  --accent-text: #fffaf4;
-  --accent-soft: #f0dcc6;
-  --ok: #4d7326;
-  --ok-soft: #e3edd0;
+  /* Palette chocolat (v1.12) : crème, cacao ; accent au choix (Réglages, appearance.ts). */
+  --bg: #fbf6f0;
+  --surface: #fffcf8;
+  --surface-2: #f3e7da;
+  --text: #2a1a12;
+  --muted: #735c4c;
+  --border: #e6d5c3;
+  --accent: var(--accent-l);
+  --accent-soft: var(--accent-soft-l);
+  --accent-text: #fffcf8;
+  --ok: #3f7a22;
+  --ok-soft: #e3eed3;
   --warn: #9a5200;
   --warn-soft: #fbe6c4;
   --danger: #b3261e;
   --danger-soft: #fbe1de;
-  /* Macros (v1.3) : une couleur par macro, partout. */
-  --c-prot: #b0532c;
-  --c-carb: #d39a2f;
-  --c-fat: #7c8a35;
-  --shadow: 0 1px 2px rgb(74 42 20 / 0.06), 0 6px 18px rgb(74 42 20 / 0.08);
+  /* Macros : une couleur et un emoji par macro, partout (🥩 P, 🍚 G, 🥑 L). */
+  --c-prot: #c2452d;
+  --c-carb: #e0a526;
+  --c-fat: #4e8a3e;
+  --shadow: 0 1px 2px rgb(74 42 20 / 0.05), 0 6px 18px rgb(74 42 20 / 0.07);
   --shadow-lg: 0 -8px 32px rgb(46 29 20 / 0.18);
-  --radius: 18px;
+  --radius: 20px;
   --radius-sm: 12px;
-  --font-display: 'Fraunces Variable', Georgia, serif;
+  --font-display: 'Nunito Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --tap: 44px;
   --nav-h: 60px;
   color-scheme: light;
@@ -37,30 +37,93 @@
   touch-action: manipulation;
 }
 
+/*
+ * Accents (clair -l, sombre -d) : le thème choisit sa variante. Contraste du texte sur l'accent >= 4,5:1 (WCAG AA).
+ * Caramel par défaut, sans attribut.
+ */
+:root,
+:root[data-accent='caramel'] {
+  --accent-l: #a8551b;
+  --accent-soft-l: #f6e3d0;
+  --accent-d: #e8a66a;
+  --accent-soft-d: #47301c;
+}
+:root[data-accent='cacao'] {
+  --accent-l: #6b3a1f;
+  --accent-soft-l: #f0dcc6;
+  --accent-d: #d9a27a;
+  --accent-soft-d: #432e1d;
+}
+:root[data-accent='framboise'] {
+  --accent-l: #b0284f;
+  --accent-soft-l: #f8dbe3;
+  --accent-d: #f28aa8;
+  --accent-soft-d: #4a1e2b;
+}
+:root[data-accent='pistache'] {
+  --accent-l: #4f7a2a;
+  --accent-soft-l: #e3eed3;
+  --accent-d: #a9d17a;
+  --accent-soft-d: #2a3a1b;
+}
+:root[data-accent='myrtille'] {
+  --accent-l: #3f55a8;
+  --accent-soft-l: #dfe4f7;
+  --accent-d: #9fb0f0;
+  --accent-soft-d: #232b4d;
+}
+
+/*
+ * Thème sombre : automatique (préférence du système, sans attribut data-theme) ou forcé (data-theme="dark").
+ * Deux blocs identiques : une media query ne se combine pas à un sélecteur. Les modifier ensemble.
+ */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --bg: #17100c;
     --surface: #221812;
     --surface-2: #2d2019;
     --text: #f3e7da;
     --muted: #b8a191;
     --border: #47342a;
-    --accent: #e2a66b;
+    --accent: var(--accent-d);
+    --accent-soft: var(--accent-soft-d);
     --accent-text: #22140b;
-    --accent-soft: #432e1d;
     --ok: #a5cf6e;
     --ok-soft: #2a3418;
     --warn: #f2b35e;
     --warn-soft: #3d2a12;
     --danger: #ff8a80;
     --danger-soft: #3d1c1a;
-    --c-prot: #e58a62;
-    --c-carb: #f0c060;
-    --c-fat: #b5c46a;
+    --c-prot: #f07a5e;
+    --c-carb: #f2c14e;
+    --c-fat: #8bc47a;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 18px rgb(0 0 0 / 0.25);
     --shadow-lg: 0 -8px 32px rgb(0 0 0 / 0.5);
     color-scheme: dark;
   }
+}
+:root[data-theme='dark'] {
+  --bg: #17100c;
+  --surface: #221812;
+  --surface-2: #2d2019;
+  --text: #f3e7da;
+  --muted: #b8a191;
+  --border: #47342a;
+  --accent: var(--accent-d);
+  --accent-soft: var(--accent-soft-d);
+  --accent-text: #22140b;
+  --ok: #a5cf6e;
+  --ok-soft: #2a3418;
+  --warn: #f2b35e;
+  --warn-soft: #3d2a12;
+  --danger: #ff8a80;
+  --danger-soft: #3d1c1a;
+  --c-prot: #f07a5e;
+  --c-carb: #f2c14e;
+  --c-fat: #8bc47a;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 18px rgb(0 0 0 / 0.25);
+  --shadow-lg: 0 -8px 32px rgb(0 0 0 / 0.5);
+  color-scheme: dark;
 }
 
 * {
@@ -82,8 +145,8 @@ h3 {
 h1 {
   font-family: var(--font-display);
   font-size: 1.6rem;
-  font-weight: 650;
-  letter-spacing: -0.01em;
+  font-weight: 850;
+  letter-spacing: -0.02em;
 }
 h2 {
   font-size: 1.15rem;
@@ -106,10 +169,11 @@ button,
   min-width: var(--tap);
   padding: 0 1rem;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface);
+  /* Bouton tonal par défaut (v1.12) : un seul bouton plein (.primary) par écran. */
+  border: 1px solid transparent;
+  background: var(--surface-2);
   color: var(--text);
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -127,11 +191,16 @@ button.primary,
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-text);
-  font-weight: 600;
+  font-weight: 800;
+}
+button.tonal,
+.btn.tonal {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 button.danger {
   color: var(--danger);
-  border-color: var(--danger);
+  background: var(--danger-soft);
 }
 button.ghost {
   border-color: transparent;
@@ -203,6 +272,20 @@ label.check {
   box-shadow: var(--shadow);
   padding: 1.1rem;
   margin-bottom: 1rem;
+}
+
+/* État vide (v1.12) : un grand emoji, une phrase, une action. */
+.empty-state {
+  text-align: center;
+  padding: 2rem 1.25rem;
+}
+.empty-state .emoji {
+  font-size: 2.5rem;
+  line-height: 1;
+  margin-bottom: 0.5rem;
+}
+.empty-state p {
+  color: var(--muted);
 }
 
 .row {
