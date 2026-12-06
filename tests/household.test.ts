@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ownerOf, syncOnce } from '../src/cloud/engine';
 import { householdMessage, INVALID_INVITE_MESSAGE } from '../src/cloud/householdErrors';
 import { formatInviteCode, inviteShareText, isCompleteInviteCode, normalizeInviteCode } from '../src/cloud/inviteCode';
-import { SyncError } from '../src/cloud/remote';
+import { SERVER_OUTDATED_MESSAGE, SyncError } from '../src/cloud/remote';
 import { parseHousehold, toSyncError } from '../src/cloud/supabaseRemote';
 import { RepeatDB } from '../src/data/db';
 import { createDexieRepos } from '../src/data/dexieRepos';
@@ -323,6 +323,19 @@ describe('codes et messages', () => {
     expect(err).toBeInstanceOf(SyncError);
     expect(err?.kind).toBe('server');
     expect(err?.message).toMatch(/Espace du compte plein/);
+  });
+
+  it('serveur pas à jour (entities_kind, fonction absente) : message explicite, pas le SQL brut', () => {
+    const kind = toSyncError({
+      error: { code: '23514', message: 'new row for relation "entities" violates check constraint "entities_kind"' },
+      status: 400,
+    });
+    expect(kind?.kind).toBe('server');
+    expect(kind?.message).toBe(SERVER_OUTDATED_MESSAGE);
+    expect(toSyncError({ error: { code: 'PGRST202', message: 'x' }, status: 404 })?.message).toBe(SERVER_OUTDATED_MESSAGE);
+    expect(householdMessage({ error: { code: 'PGRST202', message: 'x' }, status: 404 })).toBe(SERVER_OUTDATED_MESSAGE);
+    // Autre contrainte : message du serveur, inchangé.
+    expect(toSyncError({ error: { code: '23514', message: 'autre' }, status: 400 })?.message).toBe('Refus du serveur : autre');
   });
 
   it('réponse my_household inattendue : erreur, jamais un foyer deviné', () => {
