@@ -98,9 +98,9 @@ describe('recettes adaptées à la phase (SPEC v1.12 §2)', () => {
       recipes: [entry('b', 'Bol', BOL), entry('s', 'Salade', SALADE), entry('p', 'Pâtes', PATES)],
     });
     expect(picks.map((p) => p.recipe_id)).toEqual(['s', 'b']);
-    expect(picks[0].matches).toEqual(['Épinards', 'Œufs']);
-    expect(picks[0].share).toBeCloseTo(2 / 3);
-    expect(picks[1].share).toBeCloseTo(0.5);
+    expect(picks[0]?.matches).toEqual(['Épinards', 'Œufs']);
+    expect(picks[0]?.share).toBeCloseTo(2 / 3);
+    expect(picks[1]?.share).toBeCloseTo(0.5);
   });
 
   it(`ingrédient sous ${MAIN_SHARE * 100} % de la masse : ignoré (huile, épices)`, () => {
