@@ -200,8 +200,10 @@ synchronisation suivante (app rouverte, nouvelle modification) une fois la migra
 - *Confirm email* : sans effet sur ce parcours (la saisie du code confirme l'adresse).
 
 *Authentication → Emails → Templates* : le code n'est envoyé que si le modèle contient `{{ .Token }}`. Sans lui,
-l'e-mail contient un lien magique, inutilisable dans l'app installée sur iOS (SPEC-v1.5 §3.2). Modifier **Magic Link**
-et **Confirm signup** (un nouvel utilisateur peut recevoir ce dernier **(à vérifier)**), par exemple :
+l'e-mail contient un lien magique, inutilisable dans l'app installée sur iOS (SPEC-v1.5 §3.2). Modifier **les deux** modèles
+**Magic Link** (compte existant) et **Confirm signup** (nouveau compte, tant que *Confirm email* est activé : constaté en
+production, un nouvel utilisateur reçoit « Confirm your email address » avec un lien et aucun code, donc ne peut pas se
+connecter). Par exemple :
 
 ```html
 <h2>Votre code RepEAT</h2>
@@ -236,7 +238,10 @@ ensuite avec son adresse dans l'app **(à vérifier)**.
 
 - *Site URL* : `https://<utilisateur>.github.io/RepEAT/` (après un déménagement : voir « URL de l'app » ci-dessous)
 - *Redirect URLs* : la même. Le parcours par code n'utilise aucune redirection ; ces valeurs évitent seulement
-  des liens vers `localhost` dans les e-mails.
+  des liens vers `localhost` dans les e-mails (valeur par défaut d'un projet neuf : `http://localhost:3000`).
+
+Contrôle après mise en service : se connecter avec une adresse jamais utilisée ; l'e-mail reçu doit contenir un code
+et aucun lien.
 
 ## 4. Edge Function `off-product` (code-barres)
 
