@@ -1,5 +1,5 @@
-import { BLOCK_KCAL } from './calc';
 import { addDays } from './dates';
+import { entryKcal } from './dayEntries';
 import type { Day, Phase } from './types';
 import { activePhase } from './versions';
 
@@ -85,7 +85,7 @@ export function computeProgress(days: Day[], phases: Phase[], today: string): Pr
     if (day) res.day = day;
 
     if (day?.status === 'validated') {
-      res.total_kcal = day.entries.reduce((n, e) => n + e.blocks, 0) * BLOCK_KCAL;
+      res.total_kcal = day.entries.reduce((n, e) => n + entryKcal(e), 0);
       res.target_kcal = day.kcal_target_snapshot;
       if (Math.abs(res.total_kcal - res.target_kcal) <= tolerance + EPSILON) res.outcome = 'success';
     } else if (date === today) {

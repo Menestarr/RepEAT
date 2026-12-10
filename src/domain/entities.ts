@@ -128,17 +128,35 @@ function checkRecipeVersion(c: Checker, o: Obj) {
   c.str(o, 'recipe_id');
   c.str(o, 'created_at');
   for (const l of c.arr(o, 'lines')) {
-    if (!isObj(l)) throw c.err('ligne invalide.');
-    c.str(l, 'food_id');
-    c.num(l, 'quantity');
-    c.oneOf(l, 'unit', UNITS);
+    checkFoodLine(c, l);
     if (l.role !== undefined) c.oneOf(l, 'role', MACRO_ROLES);
-    const s = checkSnapshot(c, l.food_snapshot);
-    // Même règle que validateLineUnit : `u` sans poids unitaire est inutilisable.
-    if (l.unit === 'u' && !(typeof s.unit_weight_g === 'number' && s.unit_weight_g > 0)) {
-      throw c.err('ligne en unités sans poids unitaire.');
-    }
   }
+}
+
+/** Aliment, instantané, quantité et unité : ligne de recette ou entrée aliment (SPEC v1.14). */
+function checkFoodLine(c: Checker, l: unknown): asserts l is Obj {
+  if (!isObj(l)) throw c.err('ligne invalide.');
+  c.str(l, 'food_id');
+  c.num(l, 'quantity');
+  c.oneOf(l, 'unit', UNITS);
+  const s = checkSnapshot(c, l.food_snapshot);
+  // Même règle que validateLineUnit : `u` sans poids unitaire est inutilisable.
+  if (l.unit === 'u' && !(typeof s.unit_weight_g === 'number' && s.unit_weight_g > 0)) {
+    throw c.err('ligne en unités sans poids unitaire.');
+  }
+}
+
+/**
+ * Entrée aliment d'une journée ou d'un modèle (SPEC v1.14 §1) : `food` seul, sans champ de recette ; quantité
+ * strictement positive.
+ */
+function checkFoodEntry(c: Checker, e: Obj) {
+  checkFoodLine(c, e.food);
+  if ((e.food.quantity as number) <= 0) throw c.err('« food.quantity » doit être strictement positive.');
+  for (const k of ['recipe_version_id', 'recipe_id', 'blocks', 'macros']) {
+    if (e[k] !== undefined) throw c.err(`entrée aliment avec « ${k} ».`);
+  }
+  checkMeal(c, e);
 }
 
 /** Cible de macros optionnelle d'une entrée (v1.2) : grammes ≥ 0. */
@@ -177,6 +195,10 @@ function checkDay(c: Checker, o: Obj) {
   c.num(o, 'kcal_target_snapshot');
   for (const e of c.arr(o, 'entries')) {
     if (!isObj(e)) throw c.err('entrée invalide.');
+    if (e.food !== undefined) {
+      checkFoodEntry(c, e);
+      continue;
+    }
     c.str(e, 'recipe_version_id');
     c.num(e, 'blocks');
     checkMacros(c, e);
@@ -189,6 +211,10 @@ function checkTemplate(c: Checker, o: Obj) {
   c.str(o, 'name');
   for (const e of c.arr(o, 'entries')) {
     if (!isObj(e)) throw c.err('entrée invalide.');
+    if (e.food !== undefined) {
+      checkFoodEntry(c, e);
+      continue;
+    }
     c.str(e, 'recipe_id');
     c.num(e, 'blocks');
     checkMacros(c, e);

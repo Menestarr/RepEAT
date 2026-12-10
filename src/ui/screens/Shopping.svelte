@@ -6,6 +6,7 @@
   import { repos } from '../../data';
   import { formatParts, hintFor } from '../../domain/amountFormat';
   import { addDays, formatDateFr, isIsoDate, todayLocal } from '../../domain/dates';
+  import { recipeVersionIds } from '../../domain/dayEntries';
   import { shoppingList, shoppingText, validatePeriod, type PersonDays, type ShoppingList } from '../../domain/shopping';
   import type { RecipeVersion } from '../../domain/types';
   import { shareOrCopyText } from '../../platform';
@@ -85,7 +86,7 @@
     const r = repos();
     const myDays = await r.days.list();
     let versions = new Map<string, RecipeVersion>(
-      await r.recipes.getVersions([...new Set(myDays.flatMap((d) => d.entries.map((e) => e.recipe_version_id)))]),
+      await r.recipes.getVersions([...new Set(myDays.flatMap((d) => recipeVersionIds(d.entries)))]),
     );
     const people: PersonDays[] = [{ id: 'moi', name: 'Moi', days: myDays }];
     if (s === 'foyer') {

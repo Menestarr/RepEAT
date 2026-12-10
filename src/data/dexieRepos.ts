@@ -12,15 +12,19 @@ import {
   type CycleSettings,
   type DayEntry,
   type Food,
+  type FoodEntry,
   type Period,
   type MacroKey,
   type Phase,
   type Recipe,
+  type RecipeEntry,
   type RecipeLine,
   type RecipeVersion,
   type Settings,
   type TemplateEntry,
+  type TemplateRecipeEntry,
 } from '../domain/types';
+import { isFoodEntry, plainFoodLine, validateFoodLine } from '../domain/dayEntries';
 import { indicativeFields, unitDefaultsFor } from '../domain/unitDefaults';
 import { DEFAULT_UNIT_STEP, hasUnitWeight } from '../domain/units';
 import {
@@ -133,25 +137,39 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
    * Copie explicite d'une entrée : objets simples, sans champ inconnu. Les objets venant
    * de l'UI peuvent être des proxys Svelte, qu'IndexedDB refuse de cloner (DataCloneError).
    */
+  function plainFoodEntry(e: FoodEntry): FoodEntry {
+    const out: FoodEntry = { food: plainFoodLine(e.food) };
+    if (e.meal !== undefined) out.meal = e.meal;
+    return out;
+  }
+
   function plainDayEntry(e: DayEntry): DayEntry {
-    const out: DayEntry = { recipe_version_id: e.recipe_version_id, blocks: e.blocks };
+    if (isFoodEntry(e)) return plainFoodEntry(e);
+    const out: RecipeEntry = { recipe_version_id: e.recipe_version_id, blocks: e.blocks };
     if (e.macros) out.macros = { prot: e.macros.prot, fat: e.macros.fat };
     if (e.meal !== undefined) out.meal = e.meal;
     return out;
   }
 
   function plainTemplateEntry(e: TemplateEntry): TemplateEntry {
-    const out: TemplateEntry = { recipe_id: e.recipe_id, blocks: e.blocks };
+    if (isFoodEntry(e)) return plainFoodEntry(e);
+    const out: TemplateRecipeEntry = { recipe_id: e.recipe_id, blocks: e.blocks };
     if (e.macros) out.macros = { prot: e.macros.prot, fat: e.macros.fat };
     if (e.meal !== undefined) out.meal = e.meal;
     return out;
   }
 
-  /** Blocs et, si présente, cible de macros de chaque entrée de journée ou de modèle. */
+  /**
+   * Chaque entrée de journée ou de modèle : blocs et, si présente, cible de macros d'une recette ; aliment, unité et
+   * quantité d'un aliment seul (SPEC v1.14 §1).
+   */
   function checkEntries(entries: readonly (DayEntry | TemplateEntry)[]): void {
     for (const e of entries) {
-      fail(validateBlocks(e.blocks));
-      if (e.macros) fail(validateMacroTarget(e.macros));
+      if (isFoodEntry(e)) fail(validateFoodLine(e.food));
+      else {
+        fail(validateBlocks(e.blocks));
+        if (e.macros) fail(validateMacroTarget(e.macros));
+      }
       if (e.meal !== undefined && !isMeal(e.meal)) throw new DataError('Moment de repas inconnu.');
     }
   }

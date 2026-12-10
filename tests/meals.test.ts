@@ -31,8 +31,8 @@ describe('identité et groupement', () => {
     expect(sameSlot({ meal: 'diner' }, { meal: 'dejeuner' })).toBe(false);
   });
   it('clé distincte pour une même version à deux moments', () => {
-    expect(entryKey({ recipe_version_id: 'v1', meal: 'gouter' })).not.toBe(entryKey({ recipe_version_id: 'v1', meal: 'collation' }));
-    expect(entryKey({ recipe_version_id: 'v1' })).toBe('v1|');
+    expect(entryKey({ recipe_version_id: 'v1', blocks: 1, meal: 'gouter' })).not.toBe(entryKey({ recipe_version_id: 'v1', blocks: 1, meal: 'collation' }));
+    expect(entryKey({ recipe_version_id: 'v1', blocks: 1 })).toBe('v1|');
   });
   it('groupes dans l’ordre des moments, sans moment en dernier, vides omis', () => {
     const entries: { id: string; meal?: Meal }[] = [

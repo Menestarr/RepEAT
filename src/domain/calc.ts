@@ -4,7 +4,7 @@
  */
 import { roleOf, solveRoleScales, type MacroSolution } from './macroTarget';
 import { isStrongRounding, normalizeSpoons, roundAmount } from './rounding';
-import type { FoodSnapshot, MacroRole, MacroTarget, RecipeLine, RecipeVersion, Unit } from './types';
+import type { FoodLine, FoodSnapshot, MacroRole, MacroTarget, RecipeLine, RecipeVersion, Unit } from './types';
 import { toGrams, type Amount } from './units';
 
 export { densityOf } from './units';
@@ -20,7 +20,7 @@ export class CalcError extends Error {}
 type Lines = Pick<RecipeVersion, 'lines'>;
 
 /** grams(line) : quantité saisie convertie en grammes (toutes unités, voir units.toGrams). */
-export function lineGrams(line: RecipeLine): number {
+export function lineGrams(line: FoodLine): number {
   return toGrams({ unit: line.unit, value: line.quantity }, line.food_snapshot);
 }
 
@@ -33,7 +33,7 @@ export function macrosForGrams(s: FoodSnapshot, grams: number): Macros {
   };
 }
 
-export function lineMacros(line: RecipeLine): Macros {
+export function lineMacros(line: FoodLine): Macros {
   return macrosForGrams(line.food_snapshot, lineGrams(line));
 }
 
@@ -184,7 +184,61 @@ export function portion(v: Lines, blocks: number, macros?: MacroTarget): Portion
 }
 
 /** Une recette de la journée : version, blocs et, en mode macros, la cible. */
-export type DayItem = { version: Lines; blocks: number; macros?: MacroTarget };
+export type RecipeItem = { version: Lines; blocks: number; macros?: MacroTarget };
+
+/** Un aliment seul de la journée (SPEC v1.14 §2) : quantité saisie, pesée telle quelle. */
+export type FoodItem = { food: FoodLine };
+
+export type DayItem = RecipeItem | FoodItem;
+
+export function isFoodItem(i: DayItem): i is FoodItem {
+  return 'food' in i;
+}
+
+/**
+ * kcal d'un aliment seul, à la kcal près (SPEC v1.14 §2) : la journée garde un total entier, comparé tel quel à la
+ * cible et à la marge de réussite. Les macros restent exactes.
+ */
+export function foodKcal(line: FoodLine): number {
+  return Math.round(lineMacros(line).kcal);
+}
+
+/**
+ * Portion d'un aliment seul : la quantité saisie est celle qu'on pèse (déjà au pas de son unité, voir
+ * foodAmount.ts), sans arrondi ni écart. Cuillères normalisées en c. à café pour l'affichage et les totaux.
+ */
+export function foodPortion(line: FoodLine): Portion {
+  const s = line.food_snapshot;
+  const amount = normalizeSpoons({ unit: line.unit, value: line.quantity });
+  const grams = lineGrams(line);
+  return {
+    lines: [
+      {
+        food_id: line.food_id,
+        name: s.name,
+        snapshot: s,
+        exact: amount,
+        rounded: amount,
+        grams,
+        rounded_grams: grams,
+        delta_kcal: 0,
+        strong: false,
+      },
+    ],
+    macros: lineMacros(line),
+    solution: null,
+    delta_kcal: 0,
+  };
+}
+
+export function itemPortion(i: DayItem): Portion {
+  return isFoodItem(i) ? foodPortion(i.food) : portion(i.version, i.blocks, i.macros);
+}
+
+/** kcal comptées pour un élément de la journée : blocs × 100, ou kcal entières de l'aliment. */
+export function itemKcal(i: DayItem): number {
+  return isFoodItem(i) ? foodKcal(i.food) : i.blocks * BLOCK_KCAL;
+}
 
 /** Quantités pour 1 bloc. */
 export function perBlock(v: Lines): PortionLine[] {
@@ -211,8 +265,8 @@ const AGGREGATE_ORDER: readonly Unit[] = ['u', 'cac', 'g', 'ml', 'pincee'];
 export function aggregate(items: DayItem[]): AggregatedLine[] {
   type Acc = Omit<AggregatedLine, 'parts'> & { totals: Map<Unit, number> };
   const map = new Map<string, Acc>();
-  for (const { version, blocks, macros } of items) {
-    for (const pl of portion(version, blocks, macros).lines) {
+  for (const item of items) {
+    for (const pl of itemPortion(item).lines) {
       let acc = map.get(pl.food_id);
       if (!acc) {
         acc = { food_id: pl.food_id, name: pl.name, snapshot: pl.snapshot, totals: new Map(), rounded_grams: 0, delta_kcal: 0 };
@@ -245,14 +299,13 @@ export type DaySummary = {
 export function daySummary(items: DayItem[], targetKcal: number): DaySummary {
   let macros: Macros = { ...ZERO_MACROS };
   let delta = 0;
-  let blocks = 0;
-  for (const { version, blocks: n, macros: target } of items) {
-    const p = portion(version, n, target);
+  let total = 0;
+  for (const item of items) {
+    const p = itemPortion(item);
     macros = addMacros(macros, p.macros);
     delta += p.delta_kcal;
-    blocks += n;
+    total += itemKcal(item);
   }
-  const total = blocks * BLOCK_KCAL;
   const remaining = targetKcal - total;
   return {
     target_kcal: targetKcal,

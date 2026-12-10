@@ -2,6 +2,7 @@
  * Vues « Foyer » (SPEC v1.11 §2 et §4) : journées des autres membres qui partagent, avec leurs noms et les versions
  * de recettes manquantes sur l'appareil. En ligne seulement.
  */
+import { recipeVersionIds } from '../domain/dayEntries';
 import type { RecipeVersion } from '../domain/types';
 import type { PersonDays } from '../domain/shopping';
 import { requireSupabase } from './client';
@@ -63,7 +64,7 @@ export async function loadHouseholdDays(
     .map((id) => ({ id, name: names.get(id)!, days: shared.days.filter((d) => d.userId === id).map((d) => d.day) }));
   const missing = new Set<string>();
   for (const p of people) {
-    for (const d of p.days) for (const e of d.entries) if (!localVersions.has(e.recipe_version_id)) missing.add(e.recipe_version_id);
+    for (const d of p.days) for (const id of recipeVersionIds(d.entries)) if (!localVersions.has(id)) missing.add(id);
   }
   const fetched = await sharing().versions(state.householdId, [...missing]);
   return { people, versions: new Map(fetched.map((v) => [v.id, v])), invalid: shared.invalid };

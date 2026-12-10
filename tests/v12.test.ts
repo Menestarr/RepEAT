@@ -256,7 +256,7 @@ describe('données v1.2', () => {
 
   it('cible de macros d\'une journée : enregistrée, refusée si négative', async () => {
     const d = await repos.days.create('2026-12-01', 2000, [{ recipe_version_id: 'v1', blocks: 6, macros: { prot: 60, fat: 15 } }]);
-    expect(d.entries[0]!.macros).toEqual({ prot: 60, fat: 15 });
+    expect(d.entries[0]).toMatchObject({ macros: { prot: 60, fat: 15 } });
     await expect(repos.days.update(d.id, { entries: [{ recipe_version_id: 'v1', blocks: 6, macros: { prot: -1, fat: 15 } }] })).rejects.toThrow(DataError);
   });
 
@@ -281,7 +281,7 @@ describe('écriture d\'entrées venant de l\'UI', () => {
     const u = await repos.days.update(d.id, { entries: [{ recipe_version_id: 'v1', blocks: 26.5, macros }] });
     expect(u.entries[0]).toEqual({ recipe_version_id: 'v1', blocks: 26.5, macros: { prot: 50, fat: 50 } });
     const t = await repos.templates.create('Masse', [{ recipe_id: 'r1', blocks: 26, macros }]);
-    expect(t.entries[0]!.macros).toEqual({ prot: 50, fat: 50 });
-    expect((await repos.days.getByDate('2026-12-02'))!.entries[0]!.blocks).toBe(26.5);
+    expect(t.entries[0]).toMatchObject({ macros: { prot: 50, fat: 50 } });
+    expect((await repos.days.getByDate('2026-12-02'))!.entries[0]).toMatchObject({ blocks: 26.5 });
   });
 });

@@ -5,7 +5,8 @@
   import { syncView } from '../../cloud/session.svelte';
   import { repos } from '../../data';
   import { formatParts, hintFor } from '../../domain/amountFormat';
-  import { aggregate, portion } from '../../domain/calc';
+  import { aggregate, itemKcal, itemPortion, type DayItem } from '../../domain/calc';
+  import { entryItem, isFoodEntry, recipeVersionIds } from '../../domain/dayEntries';
   import { formatDateFr } from '../../domain/dates';
   import { fmtInt, fmtSigned } from '../../domain/format';
   import { entryKey, groupByMeal } from '../../domain/meals';
@@ -54,7 +55,7 @@
     void (async () => {
       const r = repos();
       const d = await r.days.getByDate(date);
-      const v = d ? await r.recipes.getVersions(d.entries.map((e) => e.recipe_version_id)) : new Map();
+      const v = d ? await r.recipes.getVersions(recipeVersionIds(d.entries)) : new Map();
       const rs = await r.recipes.list({ includeArchived: true });
       day = d;
       versions = v;
@@ -87,7 +88,7 @@
           const d = latestByDate(p.days).get(date);
           return d ? [{ id: p.id, name: p.name, entries: d.entries }] : [];
         });
-        const missingMine = (mine?.entries ?? []).map((e) => e.recipe_version_id).filter((id) => !known.has(id));
+        const missingMine = recipeVersionIds(mine?.entries ?? []).filter((id) => !known.has(id));
         const all = new Map([...known, ...(await r.recipes.getVersions(missingMine))]);
         const people: PersonEntries[] = [{ id: 'moi', name: 'Moi', entries: mine?.entries ?? [] }, ...others];
         shared = sharedSheet(people, all);
@@ -102,12 +103,14 @@
     replace(foyer ? `/feuille/${date}?pour=foyer` : `/feuille/${date}`);
   }
 
+  /** Recettes et aliments seuls (SPEC v1.14) du jour, dans l'ordre de la journée. */
   const items = $derived(
     (day?.entries ?? []).flatMap((e) => {
-      const v = versions.get(e.recipe_version_id);
-      return v
-        ? [{ key: entryKey(e), meal: e.meal, blocks: e.blocks, macros: e.macros, version: v, name: recipeName(v.recipe_id) }]
-        : [];
+      const item: DayItem | undefined = entryItem(e, versions);
+      if (!item) return [];
+      const name = isFoodEntry(e) ? e.food.food_snapshot.name : recipeName(versions.get(e.recipe_version_id)!.recipe_id);
+      const p = itemPortion(item);
+      return [{ key: entryKey(e), meal: e.meal, kcal: itemKcal(item), tuned: !isFoodEntry(e) && !!e.macros, item, portion: p, name }];
     }),
   );
 
@@ -118,7 +121,7 @@
   const groups = $derived(groupByMeal(items, (i) => i.meal));
   const showMealHeads = $derived(items.some((i) => i.meal !== undefined));
 
-  const agg = $derived(aggregate(items.map((i) => ({ version: i.version, blocks: i.blocks, macros: i.macros }))));
+  const agg = $derived(aggregate(items.map((i) => i.item)));
   const sharedHeads = $derived(shared ? shared.groups.some((g) => g.meal !== undefined) : false);
 </script>
 
@@ -157,10 +160,10 @@
       {#each g.recipes as r (r.key)}
         <section class="card">
           <div class="spread">
-            <h2>{recipeName(r.recipe_id)}</h2>
+            <h2>{r.ref.kind === 'food' ? r.ref.name : recipeName(r.ref.recipe_id)}</h2>
             <span class="badge num">{fmtInt(r.kcal)} kcal</span>
           </div>
-          <p class="small muted">À cuisiner pour {r.parts.length} personne{r.parts.length > 1 ? 's' : ''}</p>
+          <p class="small muted">{r.ref.kind === 'food' ? 'Pour' : 'À cuisiner pour'} {r.parts.length} personne{r.parts.length > 1 ? 's' : ''}</p>
           <table class="data big">
             <tbody>
               {#each r.total as a (a.food_id)}
@@ -177,7 +180,7 @@
           </table>
           {#each r.parts as p (p.personId)}
             <details class="part">
-              <summary class="num"><strong>{p.personName}</strong> · {fmtInt(p.blocks * 100)} kcal</summary>
+              <summary class="num"><strong>{p.personName}</strong> · {fmtInt(p.kcal)} kcal</summary>
               <PortionTable lines={p.portion.lines} compact />
             </details>
           {/each}
@@ -213,13 +216,13 @@
       <h2 class="meal-head"><span aria-hidden="true">{g.emoji}</span> {g.label}</h2>
     {/if}
     {#each g.items as i (i.key)}
-      {@const p = portion(i.version, i.blocks, i.macros)}
+      {@const p = i.portion}
       <section class="card">
         <div class="spread">
           <h2>{i.name}</h2>
-          <span class="badge num">{fmtInt(i.blocks * 100)} kcal</span>
+          <span class="badge num">{fmtInt(i.kcal)} kcal</span>
         </div>
-        {#if i.macros}
+        {#if i.tuned}
           <p class="small muted num">Macros réglées : <Macros values={p.macros} /></p>
         {/if}
         <PortionTable lines={p.lines} big />

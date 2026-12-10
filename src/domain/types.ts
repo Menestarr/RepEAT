@@ -110,11 +110,15 @@ export type FoodSnapshot = Pick<
   | 'is_unit_item'
 >;
 
-export type RecipeLine = {
+/** Un aliment, son instantané et une quantité dans une unité de saisie. */
+export type FoodLine = {
   food_id: string;
   food_snapshot: FoodSnapshot;
   quantity: number;
   unit: Unit;
+};
+
+export type RecipeLine = FoodLine & {
   /** Rôle choisi dans l'écran Recette ; absent = automatique (v1.2). */
   role?: MacroRole;
 };
@@ -140,7 +144,8 @@ export type Phase = {
   tolerance_kcal?: number;
 } & Timestamps;
 
-export type DayEntry = {
+/** Recette du jour : une version figée et des kcal en blocs. */
+export type RecipeEntry = {
   recipe_version_id: string;
   blocks: number;
   /** Mode macros (v1.2) : cibles P et L ; absent = proportions de la recette. */
@@ -148,6 +153,17 @@ export type DayEntry = {
   /** Moment de repas (v1.11) ; absent = sans moment. */
   meal?: Meal;
 };
+
+/**
+ * Aliment ajouté seul à une journée ou à un modèle (SPEC v1.14 §1) : quantité saisie (pas de blocs), instantané
+ * de l'aliment figé comme dans une version de recette.
+ */
+export type FoodEntry = {
+  food: FoodLine;
+  meal?: Meal;
+};
+
+export type DayEntry = RecipeEntry | FoodEntry;
 
 export type Day = {
   id: string;
@@ -157,7 +173,10 @@ export type Day = {
   entries: DayEntry[];
 } & Timestamps;
 
-export type TemplateEntry = { recipe_id: string; blocks: number; macros?: MacroTarget; meal?: Meal };
+export type TemplateRecipeEntry = { recipe_id: string; blocks: number; macros?: MacroTarget; meal?: Meal };
+
+/** Recette (version courante à l'application) ou aliment (valeurs actuelles à l'application, SPEC v1.14 §4). */
+export type TemplateEntry = TemplateRecipeEntry | FoodEntry;
 
 export type Template = {
   id: string;
@@ -194,8 +213,11 @@ export type Settings = {
   ciqual_version: string;
 };
 
-/** Instantané figé dans une ligne de recette : les versions restent immuables si l'aliment change. */
-export function snapshotOf(food: Food): FoodSnapshot {
+/**
+ * Instantané figé dans une ligne de recette ou une entrée aliment : les versions restent immuables si l'aliment
+ * change. Accepte aussi un instantané (copie simple, mêmes clés dans le même ordre).
+ */
+export function snapshotOf(food: FoodSnapshot): FoodSnapshot {
   const s: FoodSnapshot = {
     name: food.name,
     kcal_100g: food.kcal_100g,
