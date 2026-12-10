@@ -3,6 +3,7 @@
   import { adjustableRoles, daySummary, naturalTarget, portion } from '../../domain/calc';
   import { addDays, dayHeadingFr, isIsoDate, todayLocal } from '../../domain/dates';
   import { fillRemaining, wholeRecipeBlocks, type KcalInput } from '../../domain/dayInput';
+  import { isAdjustableLine } from '../../domain/amountEdit';
   import { fmtInt } from '../../domain/format';
   import { filterByQuery } from '../../ciqual/search';
   import {
@@ -35,6 +36,7 @@
   import DayHero from '../components/DayHero.svelte';
   import Icon from '../components/Icon.svelte';
   import KcalField from '../components/KcalField.svelte';
+  import EntryAdjuster from '../components/EntryAdjuster.svelte';
   import PortionTable from '../components/PortionTable.svelte';
   import MacroFields from '../components/MacroFields.svelte';
   import Macros from '../components/Macros.svelte';
@@ -73,6 +75,8 @@
   let moreOpen = $state(false);
   /** Feuille de détail : clé (version, moment) de l'entrée ouverte (entryKey). */
   let detailId = $state<string | null>(null);
+  /** Entrée en cours d'ajustement (SPEC v1.14 §2) : même clé que la feuille ouverte, sinon sans effet. */
+  let adjustKey = $state<string | null>(null);
 
   // Retour depuis « Voir la recette » : `detail` rouvre la feuille, puis est retiré de l'URL
   // (fermer la feuille ne doit pas la rouvrir au prochain Précédent).
@@ -375,6 +379,19 @@
       return target ? { ...rest, macros: target } : rest;
     });
     void saveEntries(entries);
+  }
+
+  /** Ajustement validé (SPEC v1.14 §2) : kcal et cible de macros du brouillon, en une écriture. */
+  async function applyAdjust(entry: DayEntry, blocks: number, target: MacroTarget | undefined) {
+    const entries = (day?.entries ?? []).map((e) => {
+      if (e !== entry) return { ...e };
+      const { macros: _old, ...rest } = e;
+      return target ? { ...rest, blocks, macros: target } : { ...rest, blocks };
+    });
+    if (await saveEntries(entries)) {
+      adjustKey = null;
+      notify(`Portion ajustée : ${fmtInt(blocks * 100)} kcal.`);
+    }
   }
 
   /** « = reste » : la recette absorbe le reste du jour, au demi-bloc inférieur. */
@@ -791,8 +808,26 @@
   </ul>
 </BottomSheet>
 
-<BottomSheet open={!!detail} title={detail?.recipe?.name ?? 'Recette'} onclose={() => (detailId = null)}>
-  {#if detail}
+<BottomSheet
+  open={!!detail}
+  title={detail?.recipe?.name ?? 'Recette'}
+  onclose={() => {
+    detailId = null;
+    adjustKey = null;
+  }}
+>
+  {#if detail && !readOnly && adjustKey === detail.key}
+    <EntryAdjuster
+      name={detail.recipe?.name ?? 'Recette supprimée'}
+      version={detail.version}
+      blocks={detail.entry.blocks}
+      macros={detail.entry.macros}
+      adjustable={detail.adjustable}
+      disabled={busy}
+      onapply={(b, t) => applyAdjust(detail.entry, b, t)}
+      oncancel={() => (adjustKey = null)}
+    />
+  {:else if detail}
     {@const rid = detail.version.recipe_id}
     {@const name = detail.recipe?.name ?? 'Recette supprimée'}
     {@const fill = fillRemaining(detail.entry.blocks, summary.remaining_kcal)}
@@ -820,6 +855,11 @@
 
     <h3 class="sub-title">Pour cette portion</h3>
     <PortionTable lines={detail.portion.lines} compact />
+    {#if !readOnly && detail.version.lines.some(isAdjustableLine)}
+      <button class="adjust" disabled={busy} onclick={() => (adjustKey = detail.key)}>
+        <span aria-hidden="true">⚖️</span> Ajuster les quantités
+      </button>
+    {/if}
 
     <h3 class="sub-title">Macros</h3>
     <MacroFields
@@ -1155,6 +1195,10 @@
     font-size: 1.6rem;
     background: var(--surface-2);
     border-color: transparent;
+  }
+  .adjust {
+    width: 100%;
+    margin-top: 0.5rem;
   }
   .fill {
     width: 100%;
