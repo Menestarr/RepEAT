@@ -284,6 +284,14 @@ export function resolveEntry(v: EntryVersion, e: EntryInput): Portion {
   };
 }
 
+/**
+ * Cible explicite atteinte par l'entrée entière (partie fixe comprise), à MACRO_TOLERANCE_G près. Une cible de L sous
+ * la partie fixe est inatteignable même si la solution des lignes principales est exacte.
+ */
+export function meetsTarget(m: Pick<Macros, 'prot' | 'fat'>, t: MacroTarget): boolean {
+  return Math.abs(m.prot - t.prot) <= MACRO_TOLERANCE_G && Math.abs(m.fat - t.fat) <= MACRO_TOLERANCE_G;
+}
+
 /** Quantités d'une recette pour N blocs (entrée sans remplacement, cuisson de la version). */
 export function portion(v: EntryVersion, blocks: number, macros?: MacroTarget): Portion {
   return resolveEntry(v, macros ? { blocks, macros } : { blocks });

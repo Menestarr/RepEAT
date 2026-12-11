@@ -154,12 +154,21 @@
 
   // ----- Groupes -----
 
-  let groupEditor = $state<{ id?: string; name: string; foods: Food[]; archived: boolean } | null>(null);
+  /** `hidden` : aliments archivés ou supprimés du groupe, masqués mais gardés dans food_ids (§2.1). */
+  let groupEditor = $state<{ id?: string; name: string; foods: Food[]; hidden: string[]; archived: boolean } | null>(null);
+
+  const visibleFood = (f: Food | undefined): f is Food => !!f && !f.archived && !f.deleted_at;
 
   function editGroup(g?: FoodGroup) {
     groupEditor = g
-      ? { id: g.id, name: g.name, archived: g.archived, foods: g.food_ids.flatMap((id) => (foods.get(id) ? [foods.get(id)!] : [])) }
-      : { name: '', foods: [], archived: false };
+      ? {
+          id: g.id,
+          name: g.name,
+          archived: g.archived,
+          foods: g.food_ids.map((id) => foods.get(id)).filter(visibleFood),
+          hidden: g.food_ids.filter((id) => !visibleFood(foods.get(id))),
+        }
+      : { name: '', foods: [], hidden: [], archived: false };
   }
 
   async function removeFromGroup(f: Food) {
@@ -176,14 +185,13 @@
     e.preventDefault();
     const ed = groupEditor;
     if (!ed) return;
-    const food_ids = ed.foods.map((f) => f.id);
     // Aliments archivés ou supprimés : gardés dans le groupe, seulement masqués (§2.1).
-    const hidden = ed.id ? (groups.find((g) => g.id === ed.id)?.food_ids ?? []).filter((id) => !foods.has(id)) : [];
+    const food_ids = [...ed.foods.map((f) => f.id), ...ed.hidden.filter((h) => !ed.foods.some((f) => f.id === h))];
     const id = ed.id;
     const ok = await attempt(() =>
       id === undefined
         ? repos().cooking.createGroup({ name: ed.name, food_ids })
-        : repos().cooking.updateGroup(id, { name: ed.name, food_ids: [...food_ids, ...hidden] }),
+        : repos().cooking.updateGroup(id, { name: ed.name, food_ids }),
     );
     if (ok) {
       groupEditor = null;
@@ -251,7 +259,7 @@
             <span class="grow">
               <strong>{g.name}</strong>
               {#if g.archived}<span class="badge">archivé</span>{/if}
-              <span class="small muted">· {g.food_ids.filter((id) => foods.has(id) && !foods.get(id)!.archived && !foods.get(id)!.deleted_at).length} aliment(s) · {n} recette{n > 1 ? 's' : ''}</span>
+              <span class="small muted">· {g.food_ids.filter((id) => visibleFood(foods.get(id))).length} aliment(s) · {n} recette{n > 1 ? 's' : ''}</span>
             </span>
           </button>
         </li>
@@ -349,8 +357,8 @@
       </div>
       <ul class="list">
         {#each groupEditor.foods as f (f.id)}
-          <li class:muted={f.archived}>
-            <span class="grow">{f.name}{#if f.archived} <span class="badge">archivé</span>{/if}</span>
+          <li>
+            <span class="grow">{f.name}</span>
             <button type="button" class="ghost" aria-label="Retirer {f.name}" onclick={() => removeFromGroup(f)}>✕</button>
           </li>
         {/each}
@@ -358,7 +366,10 @@
       <FoodPicker
         id="group-edit-food-q"
         label="Ajouter un aliment"
-        onpick={(f) => groupEditor && !groupEditor.foods.some((x) => x.id === f.id) && (groupEditor.foods = [...groupEditor.foods, f])}
+        onpick={(f) => {
+          if (groupEditor && !groupEditor.foods.some((x) => x.id === f.id)) groupEditor.foods = [...groupEditor.foods, f];
+          foods = new Map([...foods, [f.id, f]]);
+        }}
         exclude={groupEditor.foods.map((f) => f.id)}
       />
       <div class="row wrap actions">

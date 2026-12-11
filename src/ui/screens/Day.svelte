@@ -1,6 +1,6 @@
 <script lang="ts">
   import { repos } from '../../data';
-  import { adjustableRoles, daySummary, naturalTarget, resolveEntry } from '../../domain/entry';
+  import { adjustableRoles, daySummary, meetsTarget, naturalTarget, resolveEntry } from '../../domain/entry';
   import { cookingContext, groupChoices } from '../../domain/cooking';
   import {
     addEntries,
@@ -905,7 +905,7 @@
       target={detail.entry.macros}
       natural={naturalTarget(detail.version, detail.entry)}
       achieved={detail.portion.macros}
-      exact={detail.portion.solution?.exact ?? true}
+      exact={detail.entry.macros ? meetsTarget(detail.portion.macros, detail.entry.macros) : true}
       adjustable={detail.adjustable}
       {readOnly}
       disabled={busy}

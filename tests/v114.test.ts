@@ -27,7 +27,7 @@ import {
   withSwap,
 } from '../src/domain/dayEntries';
 import { entityError } from '../src/domain/entities';
-import { daySummary, naturalTarget, resolveEntry, startAmount } from '../src/domain/entry';
+import { daySummary, meetsTarget, naturalTarget, resolveEntry, startAmount } from '../src/domain/entry';
 import { MACRO_TOLERANCE_G, solveRoleScales } from '../src/domain/macroTarget';
 import { sharedSheet, shoppingList } from '../src/domain/shopping';
 import { suggest } from '../src/domain/suggest';
@@ -149,6 +149,8 @@ describe('resolveEntry : partie fixe (§3.1)', () => {
     const q = resolveEntry(v, { blocks: 5, macros: { prot: 40, fat: 5 } });
     const zero = solveRoleScales(groups, 500 - HUILE_KCAL, { prot: 40, fat: 0 })!;
     expect(q.solution!.scales.prot).toBeCloseTo(zero.scales.prot);
+    // Cible de L sous la partie fixe : jamais atteinte par l'entrée entière.
+    expect(meetsTarget(q.macros, { prot: 40, fat: 5 })).toBe(false);
   });
 
   it('naturalTarget : calculé sur l’entrée résolue, partie fixe comprise', () => {
