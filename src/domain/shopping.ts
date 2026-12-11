@@ -3,7 +3,8 @@
  * fournies par l'appelant (journées de l'appareil, et journées partagées du foyer lues en ligne).
  */
 import { formatParts } from './amountFormat';
-import { aggregate, BLOCK_KCAL, portion, type AggregatedLine, type DayItem, type Portion } from './calc';
+import { BLOCK_KCAL } from './calc';
+import { aggregate, aggregatePortions, resolveEntry, type AggregatedLine, type DayItem, type Portion } from './entry';
 import { addDays } from './dates';
 import { groupByMeal } from './meals';
 import { latestByDate } from './progress';
@@ -75,8 +76,9 @@ export function shoppingList(people: PersonDays[], versions: ReadonlyMap<string,
           missing++;
           continue;
         }
-        items.push({ version: v, blocks: e.blocks, macros: e.macros });
-        for (const l of v.lines) foods.add(l.food_id);
+        const item = { version: v, entry: e };
+        items.push(item);
+        for (const l of resolvedLines(item)) foods.add(l.food_id);
       }
       for (const f of foods) foodDays.set(f, (foodDays.get(f) ?? 0) + 1);
     }
@@ -84,6 +86,12 @@ export function shoppingList(people: PersonDays[], versions: ReadonlyMap<string,
   }
   const lines = aggregate(items).map((a) => ({ ...a, days: foodDays.get(a.food_id) ?? 0 }));
   return { lines, counted, validatedSkipped, missing };
+}
+
+/** Aliments d'une entrée : lignes principales après remplacement et partie fixe. */
+function resolvedLines({ version, entry }: DayItem): { food_id: string }[] {
+  const p = resolveEntry(version, entry);
+  return [...p.lines, ...p.fixed];
 }
 
 /** Texte brut de la liste, pour le partage (« - Riz : 1 200 g »). Articles cochés omis. */
@@ -102,6 +110,8 @@ export type SharePart = {
   blocks: number;
   macros?: MacroTarget;
   version: RecipeVersion;
+  /** Entrée de la personne : remplacements et cuisson compris (v1.14). */
+  entry: DayEntry;
   portion: Portion;
 };
 
@@ -148,14 +158,14 @@ export function sharedSheet(people: PersonEntries[], versions: ReadonlyMap<strin
         if (e.meal) r.meal = e.meal;
         recipes.set(key, r);
       }
-      const part: SharePart = { personId: p.id, personName: p.name, blocks: e.blocks, version: v, portion: portion(v, e.blocks, e.macros) };
+      const part: SharePart = { personId: p.id, personName: p.name, blocks: e.blocks, version: v, entry: e, portion: resolveEntry(v, e) };
       if (e.macros) part.macros = e.macros;
       r.parts.push(part);
-      all.push({ version: v, blocks: e.blocks, macros: e.macros });
+      all.push({ version: v, entry: e });
     }
   }
   for (const r of recipes.values()) {
-    r.total = aggregate(r.parts.map((p) => ({ version: p.version, blocks: p.blocks, macros: p.macros })));
+    r.total = aggregatePortions(r.parts.map((p) => p.portion));
     r.kcal = r.parts.reduce((s, p) => s + p.blocks * BLOCK_KCAL, 0);
   }
   const groups = groupByMeal([...recipes.values()], (r) => r.meal).map((g) => ({

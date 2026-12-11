@@ -29,10 +29,26 @@ async function setup() {
 }
 
 describe('schéma Dexie', () => {
-  it('ouvre la version 4 avec les tables attendues', () => {
-    expect(db.verno).toBe(4);
+  it('ouvre la version 5 avec les tables attendues', () => {
+    expect(db.verno).toBe(5);
     expect(db.tables.map((t) => t.name).sort()).toEqual(
-      ['cycleSettings', 'days', 'foods', 'outbox', 'periods', 'phases', 'recipeDrafts', 'recipeVersions', 'recipes', 'settings', 'syncState', 'templates'].sort(),
+      [
+        'cookingModes',
+        'cookingOverrides',
+        'cycleSettings',
+        'days',
+        'foodGroups',
+        'foods',
+        'outbox',
+        'periods',
+        'phases',
+        'recipeDrafts',
+        'recipeVersions',
+        'recipes',
+        'settings',
+        'syncState',
+        'templates',
+      ].sort(),
     );
   });
 });

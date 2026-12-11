@@ -24,7 +24,7 @@ describe('v1.5 : fondations', () => {
 
     const db = new RepeatDB(name);
     await db.open();
-    expect(db.verno).toBe(4);
+    expect(db.verno).toBe(5);
     expect(await db.foods.get('f1')).toMatchObject({ name: 'Riz' });
     expect(await db.foods.where('barcode').equals('3017620422003').count()).toBe(0);
     expect(await db.outbox.count()).toBe(0);

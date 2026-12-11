@@ -1,4 +1,4 @@
-import { daySummary, type DayItem } from './calc';
+import { daySummary, type DayItem } from './entry';
 import { addDays, toLocalDate } from './dates';
 import { latestByDate, type Progress } from './progress';
 import type { Day, Food, Phase, Recipe, RecipeVersion, Template } from './types';
@@ -158,7 +158,7 @@ export function computeAchievements(input: AchievementInput): AchievementState[]
     for (const e of day.entries) {
       const version = versions.get(e.recipe_version_id);
       if (!version) break;
-      items.push(e.macros ? { version, blocks: e.blocks, macros: e.macros } : { version, blocks: e.blocks });
+      items.push({ version, entry: e });
     }
     if (items.length !== day.entries.length) continue;
     if (Math.round(daySummary(items, day.kcal_target_snapshot).macros.prot) >= target) protDates.push(day.date);

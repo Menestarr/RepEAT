@@ -3,12 +3,18 @@
    * Quantités à peser pour N blocs, arrondies au pas de leur unité (SPEC v1.1 §5),
    * avec l'écart d'arrondi par ingrédient et le signalement « arrondi fort ».
    * `compact` (feuille de détail du Jour, SPEC v1.4 §1) : quantité et équivalence seules.
+   * `fixed` (v1.14 §5) : cuisson et assaisonnement, quantités indicatives par portion, non pesées.
    */
   import { formatAmount, hintFor } from '../../domain/amountFormat';
   import type { PortionLine } from '../../domain/calc';
   import { fmtSigned } from '../../domain/format';
 
-  let { lines, big = false, compact = false }: { lines: PortionLine[]; big?: boolean; compact?: boolean } = $props();
+  let {
+    lines,
+    fixed = [],
+    big = false,
+    compact = false,
+  }: { lines: (PortionLine & { swapped?: boolean })[]; fixed?: PortionLine[]; big?: boolean; compact?: boolean } = $props();
 </script>
 
 <table class="data" class:big class:compact>
@@ -19,6 +25,7 @@
       <tr class:strong={l.strong}>
         <td>
           {l.name}
+          {#if l.swapped}<span class="badge accent">remplacé</span>{/if}
           {#if l.strong && !compact}<span class="badge warn">arrondi fort</span>{/if}
         </td>
         <td class="r num">
@@ -31,6 +38,17 @@
         </td>
       </tr>
     {/each}
+    {#if fixed.length > 0}
+      <tr class="fixed-head">
+        <th colspan="2" scope="rowgroup">Cuisson et assaisonnement <span class="muted small">· par portion, non pesé</span></th>
+      </tr>
+      {#each fixed as l, i (i)}
+        <tr class="fixed">
+          <td>{l.name}</td>
+          <td class="r num">{formatAmount(l.rounded, l.snapshot)}</td>
+        </tr>
+      {/each}
+    {/if}
   </tbody>
 </table>
 
@@ -47,5 +65,15 @@
   }
   tr.strong td {
     color: var(--warn);
+  }
+  .fixed-head th {
+    text-align: left;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--muted);
+    padding-top: 0.75rem;
+  }
+  tr.fixed td {
+    color: var(--muted);
   }
 </style>

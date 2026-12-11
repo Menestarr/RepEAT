@@ -12,7 +12,8 @@
    */
   import { onDestroy } from 'svelte';
   import { repos } from '../../data';
-  import { perBlock, versionTotals } from '../../domain/calc';
+  import { versionTotals } from '../../domain/calc';
+  import { perBlock } from '../../domain/entry';
   import { autoRole, ROLE_LABELS, ROLE_SHORT } from '../../domain/macroTarget';
   import { formatAgoFr, formatDateTimeFr, nowIso } from '../../domain/dates';
   import { DRAFT_SAVE_DELAY_MS, restoreDraftLines, type RestoredLine } from '../../domain/drafts';
@@ -32,7 +33,7 @@
   } from '../../domain/types';
   import { availableUnits, defaultUnit, unitOptionLabel } from '../../domain/units';
   import { validateLines } from '../../domain/validation';
-  import { sameLines } from '../../domain/versions';
+  import { sameContent } from '../../domain/versions';
   import { Autosave } from '../autosave';
   import FoodPicker from '../components/FoodPicker.svelte';
   import Macros from '../components/Macros.svelte';
@@ -230,7 +231,7 @@
   const errors = $derived(validateLines(preview));
   const totals = $derived(versionTotals({ lines: preview.filter((l) => Number.isFinite(l.quantity)) }));
   const per = $derived(errors.length === 0 ? perBlock({ lines: preview }) : []);
-  const linesChanged = $derived(!current || !sameLines(current.lines, preview));
+  const linesChanged = $derived(!current || !sameContent({ lines: current.lines }, { lines: preview }));
   const metaChanged = $derived(!recipe || recipe.name !== name.trim() || recipe.category !== category);
   const dirty = $derived(loaded && (isNew ? lines.length > 0 || name.trim() !== '' : linesChanged || metaChanged));
 

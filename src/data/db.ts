@@ -1,15 +1,40 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { CycleSettings, Day, Food, Period, Phase, Recipe, RecipeDraft, RecipeVersion, Template } from '../domain/types';
+import type {
+  CookingMode,
+  CookingOverride,
+  CycleSettings,
+  Day,
+  Food,
+  FoodGroup,
+  Period,
+  Phase,
+  Recipe,
+  RecipeDraft,
+  RecipeVersion,
+  Template,
+} from '../domain/types';
 import { outboxMiddleware } from './outbox';
 
 export type SettingRow = { key: string; value: unknown };
 
-/** Tables synchronisées avec le compte (SPEC v1.5 §3, cycle : v1.9). Brouillons et réglages restent locaux. */
-export const SYNCED_TABLES = ['foods', 'recipes', 'recipeVersions', 'phases', 'days', 'templates', 'cycleSettings', 'periods'] as const;
+/** Tables synchronisées avec le compte (SPEC v1.5 §3, cycle : v1.9, cuisine : v1.14). Brouillons et réglages restent locaux. */
+export const SYNCED_TABLES = [
+  'foods',
+  'recipes',
+  'recipeVersions',
+  'phases',
+  'days',
+  'templates',
+  'cycleSettings',
+  'periods',
+  'foodGroups',
+  'cookingModes',
+  'cookingOverrides',
+] as const;
 export type SyncedTable = (typeof SYNCED_TABLES)[number];
 
 /** Catalogue : partagé par le foyer, s'il y en a un (SPEC v1.6 §3.1). Le reste est toujours personnel. */
-export const CATALOG_TABLES: readonly SyncedTable[] = ['foods', 'recipes', 'recipeVersions'];
+export const CATALOG_TABLES: readonly SyncedTable[] = ['foods', 'recipes', 'recipeVersions', 'foodGroups', 'cookingModes'];
 
 export function isCatalogTable(kind: string): boolean {
   return (CATALOG_TABLES as readonly string[]).includes(kind);
@@ -33,6 +58,10 @@ export class RepeatDB extends Dexie {
   /** v1.9 : suivi du cycle (consentement, durée) et débuts de règles. */
   cycleSettings!: EntityTable<CycleSettings, 'id'>;
   periods!: EntityTable<Period, 'id'>;
+  /** v1.14 : groupes interchangeables et modes de cuisson (catalogue), réglage personnel de cuisson. */
+  foodGroups!: EntityTable<FoodGroup, 'id'>;
+  cookingModes!: EntityTable<CookingMode, 'id'>;
+  cookingOverrides!: EntityTable<CookingOverride, 'id'>;
   settings!: EntityTable<SettingRow, 'key'>;
   /** v1.1 : brouillons de l'écran Recette, locaux à l'appareil (jamais exportés). */
   recipeDrafts!: EntityTable<RecipeDraft, 'id'>;
@@ -72,6 +101,20 @@ export class RepeatDB extends Dexie {
       .stores({
         cycleSettings: 'id',
         periods: 'id, start_date',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('syncState')
+          .filter((r: SyncStateRow) => r.key === 'cursor' || r.key.startsWith('cursor:'))
+          .delete();
+      });
+    // v1.14 : tables de la cuisine. Même raison que la version 4 : une app v1.13 a pu recevoir ces types, les ignorer
+    // et avancer ses curseurs ; ils repartent de 0.
+    this.version(5)
+      .stores({
+        foodGroups: 'id',
+        cookingModes: 'id',
+        cookingOverrides: 'id',
       })
       .upgrade(async (tx) => {
         await tx

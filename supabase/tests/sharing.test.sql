@@ -17,21 +17,21 @@ select tests.act_as('alice');
 select public.create_household('Maison');
 select set_config('tests.c1', public.create_invite() ->> 'code', true);
 select set_config('tests.c2', public.create_invite() ->> 'code', true);
-select public.push_entities(jsonb_build_array(
+select tests.push(jsonb_build_array(
   pg_temp.day('70000000-0000-4000-8000-0000000000a1', '2026-03-02'),
   pg_temp.day('70000000-0000-4000-8000-0000000000a2', '2026-03-03', 'validated'),
   pg_temp.day('70000000-0000-4000-8000-0000000000a3', '2026-05-01')));
 -- Journée supprimée : jamais partagée.
-select public.push_entities(jsonb_build_array(tests.entity('days', '70000000-0000-4000-8000-0000000000a4', '2026-01-02T00:00:00.000Z',
+select tests.push(jsonb_build_array(tests.entity('days', '70000000-0000-4000-8000-0000000000a4', '2026-01-02T00:00:00.000Z',
   '{"date": "2026-03-04", "status": "draft", "kcal_target_snapshot": 1900, "entries": [], "deleted_at": "2026-01-02T00:00:00.000Z"}')));
 reset role;
 select tests.act_as('bob');
 select tests.check(public.join_household(current_setting('tests.c1')), 'bob rejoint');
-select public.push_entities(jsonb_build_array(pg_temp.day('70000000-0000-4000-8000-0000000000b1', '2026-03-02')));
+select tests.push(jsonb_build_array(pg_temp.day('70000000-0000-4000-8000-0000000000b1', '2026-03-02')));
 reset role;
 select tests.act_as('carol');
 select tests.check(public.join_household(current_setting('tests.c2')), 'carol rejoint');
-select public.push_entities(jsonb_build_array(pg_temp.day('70000000-0000-4000-8000-0000000000c1', '2026-03-02')));
+select tests.push(jsonb_build_array(pg_temp.day('70000000-0000-4000-8000-0000000000c1', '2026-03-02')));
 reset role;
 
 -- Personne ne partage : rien.

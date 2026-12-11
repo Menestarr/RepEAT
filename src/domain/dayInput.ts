@@ -4,6 +4,7 @@
  * une saisie en kcal en blocs, avec les mêmes règles partout.
  */
 import { BLOCK_KCAL, versionTotals } from './calc';
+import { fixedKcal, type EntryInput, type EntryVersion } from './entry';
 import { parseNumber } from './format';
 import { roundHalfUp } from './rounding';
 
@@ -17,9 +18,11 @@ export function kcalToBlocks(kcal: number): number {
 /**
  * Blocs proposés à l'ajout d'une recette dans la journée (SPEC v1.2 §5) : la recette
  * entière, arrondie au demi-bloc (530 kcal → 5,5 blocs), au moins un demi-bloc.
+ * Partie fixe d'une portion comprise (v1.14 §8), avec la cuisson de l'entrée à ajouter
+ * (`entry.cooking` : réglage personnel déjà appliqué).
  */
-export function wholeRecipeBlocks(v: Parameters<typeof versionTotals>[0]): number {
-  return Math.max(0.5, kcalToBlocks(versionTotals(v).kcal));
+export function wholeRecipeBlocks(v: EntryVersion, entry: Pick<EntryInput, 'cooking'> = {}): number {
+  return Math.max(0.5, kcalToBlocks(versionTotals(v).kcal + fixedKcal(v, entry)));
 }
 
 export type KcalInput =

@@ -3,7 +3,7 @@ begin;
 
 select tests.act_as('alice');
 select tests.check(
-  public.push_entities(jsonb_build_array(
+  tests.push(jsonb_build_array(
     tests.entity('foods', '10000000-0000-4000-8000-000000000001', '2026-01-02T00:00:00.000Z', '{"name": "Riz"}'))) = 1,
   'alice écrit sa ligne');
 select tests.check((select count(*) from public.entities) = 1, 'alice lit sa ligne');
@@ -15,7 +15,7 @@ select tests.act_as('bob');
 select tests.check((select count(*) from public.entities) = 0, 'bob ne lit pas les lignes d''alice');
 
 -- Même (kind, id) que la ligne d'alice : bob crée sa propre ligne, celle d'alice est intacte.
-select public.push_entities(jsonb_build_array(
+select tests.push(jsonb_build_array(
   tests.entity('foods', '10000000-0000-4000-8000-000000000001', '2026-06-01T00:00:00.000Z', '{"name": "Pirate"}')));
 select tests.check((select count(*) from public.entities) = 1, 'bob ne voit que sa ligne');
 
@@ -52,7 +52,7 @@ select tests.check(
 
 select tests.act_as(null);
 select tests.expect_error('select * from public.entities', '42501');
-select tests.expect_error($$select public.push_entities('[]')$$, '42501');
+select tests.expect_error($$select public.push_entities('[]', 2)$$, '42501');
 select tests.expect_error('select public.delete_account()', '42501');
 select tests.expect_error('select * from public.off_products', '42501');
 select tests.expect_error('select * from public.api_usage', '42501');

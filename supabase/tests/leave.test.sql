@@ -24,7 +24,7 @@ $$;
 -- Foyer d'alice (propriétaire), bob, carol, dave, arrivés dans cet ordre.
 select tests.act_as('alice');
 select set_config('tests.h', public.create_household('Maison')::text, true);
-select public.push_entities(jsonb_build_array(
+select tests.push(jsonb_build_array(
   pg_temp.food('80000000-0000-4000-8000-000000000001', 'Riz') || jsonb_build_object('owner', current_setting('tests.h')),
   tests.entity('days', '80000000-0000-4000-8000-000000000002', '2026-01-01T00:00:00.000Z')));
 reset role;
@@ -67,7 +67,7 @@ select tests.check((select name from public.households) = 'Coloc', 'renommé par
 
 -- Un membre supprime son compte : il quitte le foyer, ses données personnelles disparaissent, le catalogue reste.
 select tests.act_as('carol');
-select public.push_entities(jsonb_build_array(
+select tests.push(jsonb_build_array(
   tests.entity('phases', '80000000-0000-4000-8000-000000000003', '2026-01-01T00:00:00.000Z'),
   pg_temp.food('80000000-0000-4000-8000-000000000004', 'Pâtes') || jsonb_build_object('owner', current_setting('tests.h'))));
 insert into public.profiles (display_name) values ('Carol');
@@ -82,7 +82,7 @@ select tests.check(
 
 -- Dernier membre qui part : le foyer est supprimé, son catalogue serveur devient le catalogue personnel du partant.
 select tests.act_as('bob');
-select public.push_entities(jsonb_build_array(
+select tests.push(jsonb_build_array(
   -- Copie personnelle périmée (app v1.5) : la version du foyer, plus récente, gagne.
   tests.entity('foods', '80000000-0000-4000-8000-000000000001', '2025-12-01T00:00:00.000Z', '{"name": "Riz perso"}')));
 select public.leave_household();
@@ -97,7 +97,7 @@ select tests.check(not exists (select from public.entities where owner_id = curr
 -- Dernier membre qui supprime son compte : foyer et catalogue serveur supprimés.
 select tests.act_as('alice');
 select set_config('tests.h', public.create_household('Solo')::text, true);
-select public.push_entities(jsonb_build_array(
+select tests.push(jsonb_build_array(
   pg_temp.food('80000000-0000-4000-8000-000000000005', 'Lentilles') || jsonb_build_object('owner', current_setting('tests.h'))));
 select set_config('tests.code', public.create_invite() ->> 'code', true);
 select public.delete_account();

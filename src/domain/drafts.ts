@@ -2,7 +2,7 @@
  * Règles des brouillons de recette (SPEC v1.1 §6), indépendantes du stockage.
  */
 import { daysSince } from './dates';
-import type { Food, MacroRole, RecipeDraft, Unit } from './types';
+import type { DraftExtraLine, Food, MacroRole, RecipeDraft, Unit } from './types';
 import { hasUnitWeight } from './units';
 
 /** Délai après la dernière frappe avant l'enregistrement du brouillon. */
@@ -38,6 +38,9 @@ export type RestoredLine = {
   unit: Unit;
   /** Rôle choisi (mode macros) ; absent = automatique. */
   role?: MacroRole;
+  /** Ligne interchangeable (v1.14). */
+  group_id?: string;
+  slot_id?: string;
   /** La ligne était en `u` mais l'aliment n'a plus de poids unitaire : repassée en g. */
   unitReset: boolean;
 };
@@ -66,7 +69,19 @@ export function restoreDraftLines(lines: RecipeDraft['lines'], foods: Map<string
     const unitReset = l.unit === 'u' && !hasUnitWeight(food);
     const r: RestoredLine = { food, quantity: l.quantity, unit: unitReset ? 'g' : l.unit, unitReset };
     if (l.role !== undefined) r.role = l.role;
+    if (l.group_id !== undefined && l.slot_id !== undefined) {
+      r.group_id = l.group_id;
+      r.slot_id = l.slot_id;
+    }
     out.push(r);
   }
   return { lines: out, removed };
+}
+
+export type RestoredExtra = { food: Food; quantity: string; unit: Unit; unitReset: boolean };
+
+/** Assaisonnement d'un brouillon relu avec les aliments actuels (mêmes règles que les lignes). */
+export function restoreDraftExtras(lines: readonly DraftExtraLine[], foods: Map<string, Food | undefined>): { lines: RestoredExtra[]; removed: string[] } {
+  const r = restoreDraftLines([...lines], foods);
+  return { lines: r.lines.map(({ food, quantity, unit, unitReset }) => ({ food, quantity, unit, unitReset })), removed: r.removed };
 }

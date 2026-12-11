@@ -7,7 +7,7 @@ import { cloudConfig } from './config';
 import { acceptConsent, cachedConsent, resolveConsent, storageConsentCache, type ConsentDecision, type ConsentRpc } from './consent';
 import { PRIVACY_VERSION } from './privacy';
 import { syncOnce } from './engine';
-import { SyncError } from './remote';
+import { isUpdateRequired, SyncError } from './remote';
 import { createScheduler, type Scheduler } from './scheduler';
 import { account, syncView } from './session.svelte';
 import { readStoredUser, type StoredUser } from './storedSession';
@@ -65,6 +65,7 @@ function startScheduler(userId: string): void {
         const report = await syncOnce(repos().sync, createSupabaseRemote(client()), userId, nowIso);
         syncView.mismatch = false;
         syncView.error = null;
+        syncView.updateRequired = false;
         syncView.invalid = report.invalid.length;
         account.household = report.household;
         if (report.invalid.length > 0) console.warn('Lignes du compte ignorées :', report.invalid);
@@ -81,6 +82,7 @@ function startScheduler(userId: string): void {
         return;
       }
       if (e instanceof SyncError && e.kind === 'network' && failures < SILENT_NETWORK_FAILURES) return;
+      if (isUpdateRequired(e)) syncView.updateRequired = true;
       const error = errorMessage(e);
       syncView.error = error;
       void repos().sync.recordResult({ ok: false, error });

@@ -7,12 +7,13 @@ import { buildIndex, editDistance, filterByQuery, queryVariants, search } from '
 import { RepeatDB } from '../src/data/db';
 import { createDexieRepos } from '../src/data/dexieRepos';
 import { DataError, type Repos } from '../src/data/repos';
-import { adjustableRoles, aggregate, daySummary, lineFactors, naturalTarget, portion, scaleFactor, solveMacros } from '../src/domain/calc';
+import { lineFactors, scaleFactor, solveMacros } from '../src/domain/calc';
+import { adjustableRoles, aggregate, daySummary, naturalTarget, portion } from '../src/domain/entry';
 import { wholeRecipeBlocks } from '../src/domain/dayInput';
 import { entityError } from '../src/domain/entities';
 import { autoRole, roleOf } from '../src/domain/macroTarget';
 import { unitDefaultsFor } from '../src/domain/unitDefaults';
-import { sameLines } from '../src/domain/versions';
+import { sameContent } from '../src/domain/versions';
 import { GENERIC_FOODS, genericByCode, searchGeneric } from '../src/generic/foods';
 import { line, snap, version } from './helpers';
 
@@ -176,7 +177,7 @@ describe('mode macros : calcul', () => {
     for (const r of ['prot', 'carb', 'fat'] as const) expect(sol.scales[r]).toBeGreaterThan(0);
   });
   it('cible naturelle = proportions de la recette, au gramme près (facteurs quasi égaux)', () => {
-    const t = naturalTarget(BOL, 6);
+    const t = naturalTarget(BOL, { blocks: 6 });
     expect(t).toEqual({ prot: 49, fat: 13 }); // 53,8 × 600/660 = 48,9 ; 14 × 600/660 = 12,7
     const g = scaleFactor(BOL, 6);
     for (const x of lineFactors(BOL, 6, t)) expect(Math.abs(x - g) / g).toBeLessThan(0.03);
@@ -206,10 +207,10 @@ describe('mode macros : calcul', () => {
     const p = portion(BOL, 6, target);
     expect(p.macros.kcal).toBeCloseTo(600, 6);
     expect(p.macros.prot).toBeCloseTo(60, 1);
-    const s = daySummary([{ version: BOL, blocks: 6, macros: target }], 2000);
+    const s = daySummary([{ version: BOL, entry: { blocks: 6, macros: target } }], 2000);
     expect(s.total_kcal).toBe(600);
     expect(s.macros.prot).toBeCloseTo(60, 1);
-    const agg = aggregate([{ version: BOL, blocks: 6, macros: target }]);
+    const agg = aggregate([{ version: BOL, entry: { blocks: 6, macros: target } }]);
     const poulet = agg.find((a) => a.food_id === 'poulet')!;
     expect(poulet.rounded_grams).toBe(p.lines[0]!.rounded_grams);
   });
@@ -251,7 +252,7 @@ describe('données v1.2', () => {
     const v2 = await repos.recipes.addVersion(recipe.id, [{ food_id: riz.id, quantity: 100, unit: 'g', role: 'prot' }]);
     expect(v2.id).not.toBe(v1.id);
     expect(v2.lines[0]!.role).toBe('prot');
-    expect(sameLines(v1.lines, v2.lines)).toBe(false);
+    expect(sameContent(v1, v2)).toBe(false);
   });
 
   it('cible de macros d\'une journée : enregistrée, refusée si négative', async () => {
