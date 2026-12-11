@@ -10,6 +10,7 @@
   import { isStoragePersisted, requestPersistentStorage } from '../../platform';
   import AccountPanel from '../components/AccountPanel.svelte';
   import AppearanceCard from '../components/AppearanceCard.svelte';
+  import CookingCard from '../components/CookingCard.svelte';
   import ReminderCard from '../components/ReminderCard.svelte';
   import { href } from '../router.svelte';
   import { data } from '../store.svelte';
@@ -57,6 +58,8 @@
 {/if}
 
 <AppearanceCard />
+
+<CookingCard />
 
 <section class="card">
   <h2><span aria-hidden="true">🌸</span> Cycle menstruel</h2>

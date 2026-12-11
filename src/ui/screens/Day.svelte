@@ -102,6 +102,8 @@
   let foodsById = $state(new Map<string, Food>());
   /** Sélecteur ouvert depuis une puce : aliment d'une ligne interchangeable, ou cuisson (v1.14 §5). */
   let chooser = $state<{ key: string; kind: 'slot'; slot_id: string } | { key: string; kind: 'cooking' } | null>(null);
+  /** Le sélecteur reste rempli pendant sa fermeture (animation) : seule l'ouverture bascule. */
+  let chooserOpen = $state(false);
   /** Recherche « Ajouter au groupe » ouverte dans le sélecteur. */
   let addingToGroup = $state(false);
 
@@ -568,6 +570,7 @@
   function choose(c: NonNullable<typeof chooser>) {
     addingToGroup = false;
     chooser = c;
+    chooserOpen = true;
   }
 
   /** « Ajouter au groupe » (changement partagé), puis choix de cet aliment pour l'entrée. */
@@ -580,7 +583,7 @@
     foodGroups = foodGroups.map((x) => (x.id === g.id ? g : x));
     foodsById = new Map([...foodsById, [food.id, food]]);
     addingToGroup = false;
-    chooser = null;
+    chooserOpen = false;
     setSwap(i, slotId, food);
   }
 </script>
@@ -950,9 +953,9 @@
 {/snippet}
 
 <BottomSheet
-  open={!!chooser && !!chosen}
+  open={chooserOpen && !!chosen}
   title={chooser?.kind === 'cooking' ? 'Cuisson' : 'Aliment'}
-  onclose={() => ((chooser = null), (addingToGroup = false))}
+  onclose={() => ((chooserOpen = false), (addingToGroup = false))}
 >
   {#if chooser && chosen}
     {@const i = chosen}
@@ -965,7 +968,7 @@
       <ul class="picks">
         {#each slotFoods(i, slotId) as c (c.food.id)}
           <li>
-            <button class="pick" class:in={c.food.id === current} disabled={busy} onclick={() => ((chooser = null), setSwap(i, slotId, c.food))}>
+            <button class="pick" class:in={c.food.id === current} disabled={busy} onclick={() => ((chooserOpen = false), setSwap(i, slotId, c.food))}>
               <span class="grow">{c.food.name}</span>
               {#if c.isDefault}<span class="badge">par défaut</span>{/if}
               {#if c.food.id === current}<span class="badge ok">✓</span>{/if}
@@ -992,7 +995,7 @@
       <ul class="picks">
         {#each liveModes as m (m.id)}
           <li>
-            <button class="pick" class:in={m.id === current} disabled={busy} onclick={() => ((chooser = null), setCooking(i, m))}>
+            <button class="pick" class:in={m.id === current} disabled={busy} onclick={() => ((chooserOpen = false), setCooking(i, m))}>
               <span class="grow">{m.name}</span>
               {#if m.id === i.version.cooking?.mode_id}<span class="badge">recette</span>{/if}
               {#if m.id === current}<span class="badge ok">✓</span>{/if}
@@ -1003,7 +1006,7 @@
           <li><span class="pick in"><span class="grow">{i.portion.cooking?.name}</span><span class="badge ok">✓</span></span></li>
         {/if}
         <li>
-          <button class="pick" class:in={current === null} disabled={busy} onclick={() => ((chooser = null), setCooking(i, null))}>
+          <button class="pick" class:in={current === null} disabled={busy} onclick={() => ((chooserOpen = false), setCooking(i, null))}>
             <span class="grow">Aucune</span>
             {#if current === null}<span class="badge ok">✓</span>{/if}
           </button>
