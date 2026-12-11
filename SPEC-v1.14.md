@@ -1,10 +1,9 @@
 # SPEC v1.14 : recettes modulables, cuisson et assaisonnement
 
 Suite de [SPEC-v1.13.md](SPEC-v1.13.md). Serveur : migration 7 (`20261211000000_cooking.sql`, §9). Dexie : version 5 (§9).
-Deux entités de catalogue ajoutées (`foodGroups`, `cookingModes`). Champs optionnels ajoutés à `RecipeLine`,
-`RecipeVersion`, `DayEntry`, `TemplateEntry`, `RecipeDraft` et `DraftLine` (§2).
-
-> **À trancher avant implémentation** : règle de calcul d'un remplacement (§3.3) et points ouverts (§11).
+Entités ajoutées : `foodGroups` et `cookingModes` (catalogue, partagées par le foyer), `cookingOverrides` (personnelle).
+Champs optionnels ajoutés à `RecipeLine`, `RecipeVersion`, `DayEntry`, `TemplateEntry`, `RecipeDraft` et `DraftLine` (§2).
+Les apps antérieures ne peuvent plus envoyer de données (§9.2).
 
 ## 1. Décisions actées
 
@@ -13,10 +12,14 @@ Deux entités de catalogue ajoutées (`foodGroups`, `cookingModes`). Champs opti
 - Le choix se fait **dans la journée**, sur l'entrée. La recette garde son aliment par défaut. Changer l'aliment par
   défaut se fait dans l'écran Recette et crée une nouvelle version.
 - Pas de mémoire du dernier choix : chaque ajout part des aliments par défaut.
+- Remplacement : kcal de l'entrée exactes, protéines de la recette d'origine tenues, lipides au plus près, glucides en
+  complément (§3.4).
 - **Cuisson** et **assaisonnement** sortent des lignes principales : quantités fixes **par portion** (par entrée du jour),
-  indicatives, non pesées, comptées dans les kcal et les macros.
+  quelle que soit la taille de la portion, indicatives, non pesées, comptées dans les kcal et les macros.
 - **Modes de cuisson** globaux, partagés par le foyer, réglables (Réglages, §6). Un mode peut ne rien ajouter
   (« Poêle à l'eau », « Four »).
+- **Réglage personnel** par mode : « Pour moi, {mode} devient {autre mode | aucune cuisson} ». Synchronisé, jamais
+  partagé.
 - Écran Recette : protéines, lipides, glucides d'abord, puis cuisson et assaisonnement.
 - Recettes existantes inchangées. L'app propose leur conversion, jamais automatiquement (§7).
 
@@ -31,6 +34,9 @@ type FoodGroup = { id: string; name: string; food_ids: string[]; archived: boole
 
 /** Mode de cuisson (catalogue, partagé par le foyer). lines vide : n'ajoute rien. */
 type CookingMode = { id: string; name: string; lines: ExtraLine[]; archived: boolean } & Timestamps;
+
+/** Remplacement personnel d'un mode (personnel). id = id du mode remplacé : un seul par mode et par compte. */
+type CookingOverride = { id: string; replacement_id: string | null } & Timestamps;
 
 /** Instantané d'un mode, figé dans une version ou une entrée du jour. */
 type CookingSnapshot = { mode_id: string; name: string; lines: ExtraLine[] };
@@ -61,8 +67,8 @@ type RecipeDraft = { /* v1.1 */ cooking_mode_id?: string | null; extras?: DraftE
   reste dans `food_ids`, il est seulement masqué.
 - Ajouter ou retirer un aliment d'un groupe ne crée aucune version : le groupe est lu au moment du choix, et le choix
   est figé dans l'entrée (`Swap.food_snapshot`).
-- `DayEntry.cooking` : absent = cuisson de la version ; `null` = aucune cuisson ce jour ; objet = mode choisi ce jour
-  (instantané). Stocké seulement s'il diffère de la version.
+- `DayEntry.cooking` : absent = cuisson de la version ; `null` = aucune cuisson ; objet = autre mode (instantané).
+  Stocké seulement s'il diffère de la version.
 - `DayEntry.swaps` : seulement les lignes remplacées, au plus une par `slot_id`, `slot_id` présent dans la version.
   Remplacer par l'aliment par défaut retire le `Swap`.
 - Modification d'un mode de cuisson : les versions gardent leur instantané. L'app liste les recettes dont la version
@@ -71,21 +77,36 @@ type RecipeDraft = { /* v1.1 */ cooking_mode_id?: string | null; extras?: DraftE
 - `sameLines` (`versions.ts`) compare aussi `cooking` et `extras` (renommée `sameContent`).
 - Champs omis quand absents : versions, journées et modèles existants gardent le même JSON.
 
-### 2.2 Validation (`entities.ts` à la réception, `dexieRepos.ts` à l'écriture)
+### 2.2 Réglage personnel de cuisson
+
+- `CookingOverride.id` = id du mode remplacé : deux appareils hors ligne écrivent la même ligne (LWW), jamais deux.
+  Supprimer le réglage = tombstone.
+- `replacement_id` : un autre mode, ou `null` (aucune cuisson). Égal à `id` : invalide. Mode de remplacement archivé
+  ou supprimé : réglage ignoré, signalé dans Réglages.
+- **Appliqué à la création de l'entrée, puis figé** (l'historique n'est jamais recalculé, v1 §2) : si la version a une
+  cuisson et qu'un réglage valide la remplace, l'entrée reçoit `cooking` = instantané du mode de remplacement, ou `null`.
+  Moments d'application : ajout d'une recette au jour, suggestion, application d'un modèle sans `cooking_mode_id`,
+  nouvelle version appliquée à une entrée sans `cooking`. « Comme hier » copie les entrées telles quelles.
+- Modifier ou retirer le réglage ne change aucune entrée existante.
+
+### 2.3 Validation (`entities.ts` à la réception, `dexieRepos.ts` à l'écriture)
 
 - `ExtraLine` : mêmes règles qu'une `RecipeLine` (unité, `u` exige un poids unitaire, instantané valide), quantité > 0.
 - `FoodGroup` : `name` non vide, `food_ids` liste de textes sans doublon.
 - `CookingMode` : `name` non vide, `lines` liste d'`ExtraLine`.
+- `CookingOverride` : `replacement_id` texte ou `null`, différent de `id`.
 - `RecipeVersion` : `group_id` et `slot_id` ensemble, `slot_id` unique ; `cooking` et `extras` valides.
 - `DayEntry` : `swaps` valides et `slot_id` uniques ; `cooking` absent, `null` ou instantané valide. La présence du
   `slot_id` dans la version n'est pas vérifiable à la réception (version parfois absente) : un `Swap` orphelin est ignoré
   au calcul.
+- `TemplateEntry` : `swaps` (`slot_id`, `food_id`) sans doublon de `slot_id` ; `cooking_mode_id` absent, `null` ou texte.
 
 ## 3. Calcul d'une entrée (`src/domain/entry.ts`, pur, testé)
 
 Point d'entrée unique : `resolveEntry(version, entry)` rend les lignes principales après remplacement, la partie fixe,
 la cible de macros appliquée et les avertissements. `portion`, `aggregate`, `daySummary`, `shoppingList`, `sharedSheet`,
 la feuille du jour, `cycleMatch` et les suggestions passent tous par lui. `DayItem` devient `{ version, entry }`.
+Le réglage personnel n'y intervient pas : il est déjà figé dans `entry.cooking` (§2.2).
 
 ### 3.1 Partie fixe
 
@@ -109,34 +130,31 @@ la feuille du jour, `cycleMatch` et les suggestions passent tous par lui. `DayIt
 - Quantité de départ en g : `q' = q × m_r(défaut) / m_r(remplaçant)`, `m_r` = teneur pour 100 g de la macro du rôle.
   Remplaçant sans cette macro : équivalence en kcal ; sans kcal : mêmes grammes.
 - Unité : `u` si la ligne d'origine est en `u` et que le remplaçant a un poids unitaire, sinon `g`.
+- La quantité de départ fixe les proportions entre lignes d'un même rôle ; la mise à la portion (§3.4) agit par rôle.
 
-### 3.4 Remplacement : mise à la portion (**à trancher**)
+### 3.4 Remplacement : mise à la portion
 
-Ta règle : kcal de l'entrée fixes, P et L de la recette d'origine fixes, G complètent. Elle n'est tenable que si la
-recette garde une ligne réglable dans chaque rôle concerné. Avec l'huile passée en cuisson (partie fixe), beaucoup de
-recettes n'auront plus de ligne L : un remplaçant plus gras ne peut alors être compensé qu'en le réduisant lui-même.
+Au moins un remplacement, sans cible explicite :
+
+- Cible implicite : P et L des lignes principales **par défaut** mises à `K_main` (non arrondies).
+- Priorités : kcal exactes (`K_main`) ; puis P tenues (à `MACRO_TOLERANCE_G` près) si c'est possible avec des facteurs
+  ≥ 0 ; puis L au plus près ; les glucides complètent.
+- Méthode : `solveRoleScales` (v1.2 §7.3) avec des pondérations par équation, en kcal : kcal × 100, P × 100, L × 1.
+  Recalage final des kcal inchangé. Fonction pure avec pondérations en paramètre ; le mode macros garde les siennes
+  (kcal × 100, P × 1, L × 1).
+- Lignes sans kcal : facteur global, comme en v1.2.
+- Avertissement seulement si les P ne sont pas tenues : « Avec {remplaçant} : P x g au lieu de y g ». L'écart de L est
+  affiché sans avertissement (« L 25 g, 4 g avec la recette d'origine »).
+- Cible explicite (mode macros) : la cible de l'utilisateur prime, règle de §3.2.
 
 Exemple, valeurs arrondies et illustratives (pour 100 g : poulet 110 kcal, P 23, L 2 ; saumon 200 kcal, P 20, L 13 ;
-riz cru 350 kcal, P 7, G 77, L 1). Recette : 150 g poulet, 100 g riz. Entrée de 500 kcal.
+riz cru 350 kcal, P 7, G 77, L 1). Recette : 150 g poulet, 100 g riz, sans cuisson. Entrée de 500 kcal.
 
 - Par défaut : 146 g poulet, 97 g riz. P 40 g, L 4 g.
-- Remplacement par du saumon, quantité de départ (§3.3) : 172,5 g.
-
-| Option | Saumon | Riz | P | L |
-|---|---|---|---|---|
-| A. P et L au plus près (solveur actuel, moindres carrés) | 62 g | 108 g | 20 g | 9 g |
-| B. P exactes, L libres, G complètent | 189 g | 35 g | 40 g | 25 g |
-| C. Équivalence de rôle, puis facteur unique vers les kcal | 124 g | 72 g | 30 g | 17 g |
-
-- **A** applique ta règle à la lettre : le saumon fond pour tenir les lipides, et les protéines sont divisées par deux.
-- **B** garde les protéines et les kcal : les glucides absorbent l'excès de lipides. Si le remplaçant est très calorique
-  par gramme de protéines (bœuf haché, tofu), les glucides peuvent tomber à 0.
-- **C** garde la structure de l'assiette : P et L suivent l'aliment choisi.
-- Recommandation : **B**, cohérent avec une app pilotée par kcal et protéines. Le mode macros reste disponible pour
-  imposer des L.
-- Implémentation de B : variante de `solveRoleScales` avec P à la même pondération que les kcal (contrainte quasi dure),
-  L à pondération faible. L'avertissement de cible inatteignable n'apparaît que si les P ne sont pas tenues.
-- Une cible explicite (mode macros) garde toujours la règle actuelle (A) : l'utilisateur a demandé ces L.
+- Saumon : départ 172,5 g (§3.3), puis 189 g saumon, 35 g riz. P 40 g, L 25 g.
+- Si la recette avait une ligne L réglable (avocat), elle diminuerait pour rapprocher les L de 4 g.
+- Remplaçant très calorique par gramme de protéines (bœuf haché, tofu) : les glucides peuvent tomber à 0. Au-delà, les P
+  ne sont plus tenables à ces kcal : avertissement.
 
 ## 4. Écran Recette (`RecipeEdit.svelte`)
 
@@ -146,7 +164,8 @@ riz cru 350 kcal, P 7, G 77, L 1). Recette : 150 g poulet, 100 g riz. Entrée de
   Si l'aliment de la ligne n'est pas dans le groupe, proposition « Ajouter {aliment} à {groupe} ? » (changement partagé).
 - Changer l'aliment par défaut d'une ligne interchangeable : sélecteur limité au groupe, puis recherche complète.
 - Section 🍳 Cuisson : « Mode : aucun / {mode} ▾ », lignes du mode affichées en lecture seule (« 1 c. à soupe huile
-  d'olive »), lien « Régler les modes » (§6).
+  d'olive »). Avec un réglage personnel : « Pour toi : {mode de remplacement | aucune cuisson} ». Lien « Régler les
+  modes » (§6).
 - Section 🧂 Assaisonnement : lignes aliment + quantité par portion, unités `u`, `cac`, `cas`, `pincee`, `g`, `ml`.
   Mention « par portion, non pesé ».
 - Totaux : kcal, P, L, G de la recette entière (lignes principales) ; partie fixe affichée à part (« + 135 kcal par
@@ -155,19 +174,20 @@ riz cru 350 kcal, P 7, G 77, L 1). Recette : 150 g poulet, 100 g riz. Entrée de
 
 ## 5. Écran Jour (`Day.svelte`)
 
-- Ajout d'une recette : inchangé, aliments par défaut, cuisson de la recette.
+- Ajout d'une recette : aliments par défaut, cuisson de la recette après réglage personnel (§2.2).
 - Entrée au menu : une puce par ligne interchangeable (« 🥩 Poulet ▾ »), et une puce de cuisson si la recette a un mode
   ou si l'entrée en a un. Un appui ouvre le sélecteur : aliments du groupe (défaut en tête, marqué), lien « Ajouter
   au groupe » (recherche, changement partagé). Pour la cuisson : modes non archivés et « Aucune ».
-- Puce remplacée en accent. Avertissement de §3.1 ou §3.4 sous l'entrée.
+- Puce remplacée en accent. Avertissements de §3.1 et §3.4 sous l'entrée.
 - Détail d'une entrée : mêmes sélecteurs ; tableau des portions avec les lignes principales arrondies (v1.1 §5) puis
   « Cuisson et assaisonnement » en quantités indicatives.
 - **Identité d'une entrée** : (recette, moment, remplacements, cuisson). Deux entrées de la même recette au même moment
   avec des remplacements différents restent distinctes. Changer un remplacement vers une combinaison déjà présente
   fusionne les deux entrées (règle v1.11 §1).
-- « Comme hier », modèles (enregistrement et application) : remplacements et cuisson conservés. Application d'un modèle :
-  instantanés relus depuis l'aliment et le mode actuels. `slot_id` absent de la version courante, aliment ou mode
-  supprimé : remplacement ignoré, toast « 1 remplacement n'existe plus ».
+- « Comme hier » : entrées copiées telles quelles. Modèles : remplacements et cuisson enregistrés ; à l'application,
+  instantanés relus depuis l'aliment et le mode actuels, réglage personnel appliqué si `cooking_mode_id` est absent.
+  `slot_id` absent de la version courante, aliment ou mode supprimé : remplacement ignoré, toast « 1 remplacement
+  n'existe plus ».
 - Nouvelle version d'une recette proposée sur une journée (comportement existant) : remplacements gardés si leur
   `slot_id` existe dans la nouvelle version.
 
@@ -177,7 +197,9 @@ riz cru 350 kcal, P 7, G 77, L 1). Recette : 150 g poulet, 100 g riz. Entrée de
   Préréglages proposés à la création (formulaires pré-remplis, pas d'entité créée d'office) : Poêle (1 c. à soupe
   d'huile d'olive), Poêle à l'eau (rien), Four (rien), Vapeur (rien), Air fryer (rien).
   Pas de modes créés automatiquement : des identifiants fixes entreraient en collision dans `move_catalog` à l'arrivée
-  dans un foyer, des identifiants aléatoires créés hors ligne par deux membres donneraient des doublons.
+  dans un foyer, des identifiants aléatoires créés hors ligne sur deux appareils donneraient des doublons.
+- Par mode : « Pour moi : {ce mode | autre mode | aucune cuisson} » (`CookingOverride`). Réglage invalide (mode de
+  remplacement archivé ou supprimé) : signalé, ignoré.
 - **Groupes interchangeables** : liste, création (nom, aliments par recherche), modification, archivage. Nombre de
   recettes qui utilisent chaque groupe.
 - Modification d'un mode : flux de §2.1 (recettes concernées, nouvelles versions proposées).
@@ -201,46 +223,63 @@ riz cru 350 kcal, P 7, G 77, L 1). Recette : 150 g poulet, 100 g riz. Entrée de
 - Liste de courses, « Total par aliment », feuille du jour : remplaçants et partie fixe comptés. Partie fixe en quantité
   saisie, additionnée par unité (v1.1 §5.4).
 - Journées partagées du foyer (v1.11) : remplacements et cuisson affichés ; instantanés dans l'entrée, aucune lecture
-  supplémentaire.
+  supplémentaire. Le réglage personnel d'un membre n'est jamais lu par les autres.
 - `cycleMatch` (v1.12) : lignes principales après remplacement ; partie fixe exclue.
 - Suggestions « Pour compléter » et « recette entière » (`wholeRecipeBlocks`) : lignes principales + partie fixe d'une
-  portion.
+  portion, réglage personnel appliqué.
 - Succès `classic-10` et `classic-50` : même recette, quels que soient les remplacements.
 - `naturalTarget` (bouton « Macros ») : calculé sur l'entrée résolue (remplacements et partie fixe compris).
 
 ## 9. Serveur, Dexie, compatibilité
 
-- Migration 7 : `entities_kind` accepte `foodGroups` et `cookingModes` ; ces deux types rejoignent la liste des types
-  de catalogue dans le déclencheur d'écriture (`in_household`) et dans `move_catalog`. Tests SQL : écriture par un
-  membre, passage au foyer, refus d'un type personnel dans le foyer inchangé.
-- Client : `SYNCED_TABLES` et `CATALOG_TABLES` les incluent. Serveur pas à jour : message existant (v1.13.1).
-- Dexie version 5 : tables `foodGroups: 'id'`, `cookingModes: 'id'`. Remise à 0 des curseurs, comme la version 4 : une
-  app v1.13 a pu ignorer ces types et avancer ses curseurs.
-- **Compatibilité** : une app v1.13 accepte les nouveaux champs (validation tolérante) mais les ignore. Elle calcule
-  donc les entrées remplacées avec l'aliment par défaut et sans partie fixe. Elle retire aussi groupes, cuisson et
-  assaisonnement d'une recette qu'elle réenregistre. Mise à jour en mode `prompt` : le risque dure tant qu'un membre du
-  foyer n'a pas accepté la mise à jour. Récupération : « Restaurer » une version précédente.
+### 9.1 Entités
+
+- Migration 7 : `entities_kind` accepte `foodGroups`, `cookingModes` et `cookingOverrides`. `foodGroups` et
+  `cookingModes` rejoignent la liste des types de catalogue dans le déclencheur d'écriture (`in_household`) et dans
+  `move_catalog`. `cookingOverrides` reste personnel : refusé avec un propriétaire foyer (règle existante).
+- Client : `SYNCED_TABLES` inclut les trois, `CATALOG_TABLES` les deux premiers.
+- Dexie version 5 : tables `foodGroups: 'id'`, `cookingModes: 'id'`, `cookingOverrides: 'id'`. Remise à 0 des curseurs,
+  comme la version 4 : une app v1.13 a pu ignorer ces types et avancer ses curseurs.
+
+### 9.2 Blocage des apps antérieures
+
+Une app v1.13 accepterait les nouveaux champs sans les comprendre, et retirerait groupes, cuisson et assaisonnement
+d'une recette qu'elle réenregistre. Elle ne peut donc plus envoyer.
+
+- `public.min_client_format()` : fonction SQL immuable, renvoie `2`. Relever le format plus tard = une migration
+  d'une ligne.
+- Nouvelle signature `push_entities(changes jsonb, client_format integer)` : refuse si `client_format <
+  min_client_format()`, erreur `RPE18` « Mets à jour l'app pour enregistrer. », sans rien écrire.
+- L'ancienne signature `push_entities(changes jsonb)` est remplacée par une fonction qui lève toujours `RPE18`. Une
+  app v1.13 affiche « Refus du serveur : Mets à jour l'app pour enregistrer. » (repli générique de `toSyncError`) et
+  garde ses modifications dans sa file d'envoi.
+- Client : `CLIENT_FORMAT = 2` (`src/cloud/remote.ts`), envoyé à chaque `push`. `RPE18` : `SyncError('server')`, sans
+  nouvel essai automatique, message « Une nouvelle version de l'app est disponible : mets-la à jour pour enregistrer. »
+  et affichage de l'invite de mise à jour du service worker.
+- La lecture n'est pas bloquée : une app v1.13 affiche des quantités fausses (aliments par défaut, sans partie fixe)
+  jusqu'à sa mise à jour, sans rien abîmer.
+- Limite : ce qu'une app v1.13 a modifié hors ligne reste dans sa file d'envoi et part après sa mise à jour. Une
+  recette qu'elle a réenregistrée perd groupes, cuisson et assaisonnement dans cette version : « Restaurer » la
+  précédente.
+- Ordre de déploiement : migration 7 avant l'app (workflow existant, migrations appliquées à la fusion, v1.13.1).
+  Entre les deux, l'app v1.13 en service ne peut plus envoyer : fenêtre de quelques minutes.
 
 ## 10. Tests
 
-- Vitest : `resolveEntry` (partie fixe, `K_main ≤ 0`, quantité de départ par rôle et repli kcal / grammes, unité `u`,
-  règle retenue en §3.4, cible explicite moins `F`, `Swap` orphelin), validation des nouvelles entités et champs,
-  identité et fusion des entrées, application d'un modèle (slot absent, aliment supprimé), `sameContent`, liste de
-  courses et feuille partagée avec remplacements, `cycleMatch` après remplacement, candidats de conversion et portion
-  type, migration Dexie 5.
-- SQL : §9.
+- Vitest :
+  - `resolveEntry` : partie fixe, `K_main ≤ 0`, quantité de départ par rôle et replis kcal / grammes, unité `u`,
+    priorités de §3.4 (P tenues à 0,5 g, kcal exactes, L au plus près avec et sans ligne L, glucides à 0, P intenables
+    et avertissement), cible explicite moins `F`, `Swap` orphelin.
+  - Réglage personnel : appliqué à l'ajout, à la suggestion, au modèle sans `cooking_mode_id`, à la nouvelle version ;
+    ignoré si le mode de remplacement est archivé ; sans effet sur les entrées existantes.
+  - Validation des nouvelles entités et champs, identité et fusion des entrées, application d'un modèle (slot absent,
+    aliment supprimé), `sameContent`, liste de courses et feuille partagée avec remplacements, `cycleMatch` après
+    remplacement, candidats de conversion et portion type, migration Dexie 5, `RPE18` dans `toSyncError`.
+- SQL : types acceptés, `foodGroups` et `cookingModes` dans le foyer et dans `move_catalog`, `cookingOverrides` refusé
+  au foyer, `push_entities` refusé sous `min_client_format()` et par l'ancienne signature, sans écriture.
 
-## 11. Points ouverts
+## 11. Limites
 
-1. **§3.4** : option A, B ou C.
-2. **Assaisonnement par portion** : dans cette spec, oignon, ail et sauce sont fixes par portion, comme l'huile. Une
-   portion de 300 kcal et une de 900 kcal ont le même demi-oignon. L'alternative est de les garder proportionnels à la
-   portion, mais affichés à part et non pesés.
-3. **Huile et modes partagés** : un membre du foyer cuit à la poêle avec de l'huile, l'autre à l'eau. Avec des modes
-   partagés, le second doit changer la cuisson sur chaque entrée. Options :
-   - a) le second crée « Poêle à l'eau » et change la puce de cuisson à chaque fois ;
-   - b) un réglage personnel, synchronisé mais pas partagé : « Pour moi, {mode} devient {mode} ». Cela demande une
-     entité personnelle de plus.
-   - Recommandation : b.
-4. **Compatibilité (§9)** : accepter le risque de la période de mise à jour, ou ajouter une version minimale du client,
-   refusée par `push_entities` ? Cette seconde option demande un changement du protocole d'envoi.
+- Le réglage personnel s'applique au mode de la recette, pas aux lignes d'assaisonnement.
+- Assaisonnement fixe par portion : une portion de 300 kcal et une de 900 kcal ont la même quantité.
+- Groupes sans rôle imposé : un groupe peut mêler protéines et glucides ; le rôle reste celui de la ligne.
