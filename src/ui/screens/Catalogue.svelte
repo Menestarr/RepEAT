@@ -5,7 +5,8 @@
   import { formatAgoFr } from '../../domain/dates';
   import { draftLabel, untitledLabels } from '../../domain/drafts';
   import { fmtInt } from '../../domain/format';
-  import { CATEGORIES, type Recipe, type RecipeDraft, type RecipeVersion } from '../../domain/types';
+  import { conversionCandidates, DEFAULT_PORTION_KCAL } from '../../domain/convert';
+  import { CATEGORIES, type CookingMode, type Recipe, type RecipeDraft, type RecipeVersion } from '../../domain/types';
   import { CATEGORY_EMOJI } from '../categoryStyle';
   import { href } from '../router.svelte';
   import { data } from '../store.svelte';
@@ -13,6 +14,8 @@
   let recipes = $state<Recipe[]>([]);
   let currents = $state(new Map<string, RecipeVersion>());
   let drafts = $state<RecipeDraft[]>([]);
+  let modes = $state<CookingMode[]>([]);
+  let dismissed = $state<string[]>([]);
   let query = $state('');
   let showArchived = $state(false);
 
@@ -20,11 +23,15 @@
     void data.rev;
     const all = showArchived;
     const r = repos();
-    void Promise.all([r.recipes.list({ includeArchived: all }), r.recipes.currents(), r.drafts.list()]).then(([rs, c, d]) => {
-      recipes = rs;
-      currents = c;
-      drafts = d;
-    });
+    void Promise.all([r.recipes.list({ includeArchived: all }), r.recipes.currents(), r.drafts.list(), r.cooking.allModes(), r.settings.get()]).then(
+      ([rs, c, d, m, st]) => {
+        recipes = rs;
+        currents = c;
+        drafts = d;
+        modes = m;
+        dismissed = st.convert_dismissed ?? [];
+      },
+    );
   });
 
   /** Recettes existantes ayant un brouillon : badge « brouillon ». */
@@ -32,6 +39,21 @@
   /** Nouvelles recettes non enregistrées, plus récentes d'abord (SPEC v1.1 §6.3). */
   const newDrafts = $derived(drafts.filter((d) => !d.recipe_id).sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1)));
   const untitled = $derived(untitledLabels(drafts));
+
+  /** Recettes candidates à la conversion (v1.14 §7), tant que non converties ni écartées. */
+  const toConvert = $derived(
+    new Set(
+      recipes
+        .filter((r) => !r.archived && !dismissed.includes(r.id))
+        .filter((r) => {
+          const v = currents.get(r.id);
+          if (!v) return false;
+          const c = conversionCandidates(v, modes, DEFAULT_PORTION_KCAL);
+          return c.oilOnly || c.candidates.length > 0;
+        })
+        .map((r) => r.id),
+    ),
+  );
 
   const groups = $derived.by(() => {
     const visible = filterByQuery(recipes, (r) => r.name, query);
@@ -83,6 +105,7 @@
             {r.name}
             {#if r.archived}<span class="badge">Archivée</span>{/if}
             {#if drafted.has(r.id)}<span class="badge warn">brouillon</span>{/if}
+            {#if toConvert.has(r.id)}<span class="badge accent">à convertir</span>{/if}
           </span>
           {#if t}
             <span class="small muted num">{fmtInt(t.kcal)} kcal</span>

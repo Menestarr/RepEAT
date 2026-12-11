@@ -117,7 +117,32 @@ export type RecipeLine = {
   unit: Unit;
   /** Rôle choisi dans l'écran Recette ; absent = automatique (v1.2). */
   role?: MacroRole;
+  /** Groupe d'aliments interchangeables (SPEC v1.14 §2.1) ; toujours avec `slot_id`. */
+  group_id?: string;
+  /** Identifiant stable de la ligne interchangeable, conservé d'une version à l'autre ; toujours avec `group_id`. */
+  slot_id?: string;
 };
+
+/**
+ * Ligne fixe par portion (SPEC v1.14 §2) : cuisson ou assaisonnement. Quantité telle que saisie, jamais mise à
+ * l'échelle, une fois par entrée du jour.
+ */
+export type ExtraLine = { food_id: string; food_snapshot: FoodSnapshot; quantity: number; unit: Unit };
+
+/** Groupe d'aliments interchangeables (catalogue, partagé par le foyer). */
+export type FoodGroup = { id: string; name: string; food_ids: string[]; archived: boolean } & Timestamps;
+
+/** Mode de cuisson (catalogue, partagé par le foyer). `lines` vide : n'ajoute rien. */
+export type CookingMode = { id: string; name: string; lines: ExtraLine[]; archived: boolean } & Timestamps;
+
+/**
+ * Remplacement personnel d'un mode (personnel, jamais partagé). `id` = id du mode remplacé : un seul par mode et par
+ * compte. `replacement_id` : autre mode, ou null (aucune cuisson).
+ */
+export type CookingOverride = { id: string; replacement_id: string | null } & Timestamps;
+
+/** Instantané d'un mode, figé dans une version ou une entrée du jour. */
+export type CookingSnapshot = { mode_id: string; name: string; lines: ExtraLine[] };
 
 /** Immuable : jamais modifié ni supprimé. */
 export type RecipeVersion = {
@@ -125,7 +150,14 @@ export type RecipeVersion = {
   recipe_id: string;
   created_at: string;
   lines: RecipeLine[];
+  /** Cuisson de la recette (v1.14) ; absente : aucune. */
+  cooking?: CookingSnapshot;
+  /** Assaisonnement par portion (v1.14) ; absent : aucun. */
+  extras?: ExtraLine[];
 };
+
+/** Remplacement d'une ligne interchangeable dans une entrée du jour (v1.14). */
+export type Swap = { slot_id: string; food_id: string; food_snapshot: FoodSnapshot };
 
 export type Phase = {
   id: string;
@@ -147,6 +179,10 @@ export type DayEntry = {
   macros?: MacroTarget;
   /** Moment de repas (v1.11) ; absent = sans moment. */
   meal?: Meal;
+  /** Lignes interchangeables remplacées (v1.14), au plus une par slot_id. */
+  swaps?: Swap[];
+  /** Cuisson (v1.14) : absente = celle de la version ; null = aucune ; objet = autre mode. */
+  cooking?: CookingSnapshot | null;
 };
 
 export type Day = {
@@ -157,7 +193,16 @@ export type Day = {
   entries: DayEntry[];
 } & Timestamps;
 
-export type TemplateEntry = { recipe_id: string; blocks: number; macros?: MacroTarget; meal?: Meal };
+export type TemplateEntry = {
+  recipe_id: string;
+  blocks: number;
+  macros?: MacroTarget;
+  meal?: Meal;
+  /** Remplacements (v1.14), instantanés relus à l'application. */
+  swaps?: { slot_id: string; food_id: string }[];
+  /** Cuisson (v1.14) : absente = celle de la recette, réglage personnel appliqué ; null = aucune ; texte = ce mode. */
+  cooking_mode_id?: string | null;
+};
 
 export type Template = {
   id: string;
@@ -191,6 +236,8 @@ export type Settings = {
   persist_granted?: boolean;
   /** Succès déjà vus ou annoncés sur cet appareil (SPEC v1.10 §4.1). Absent : jamais calculé ici. */
   seen_achievements?: string[];
+  /** Recettes dont la conversion (v1.14 §7) est écartée sur cet appareil (« Ne plus proposer »). */
+  convert_dismissed?: string[];
   ciqual_version: string;
 };
 
@@ -220,7 +267,13 @@ export type DraftLine = {
   quantity: string;
   unit: Unit;
   role?: MacroRole;
+  /** Groupe interchangeable (v1.14), toujours avec slot_id. */
+  group_id?: string;
+  slot_id?: string;
 };
+
+/** Ligne d'assaisonnement du brouillon (v1.14). */
+export type DraftExtraLine = { food_id: string; quantity: string; unit: Unit };
 
 /**
  * Brouillon de l'écran Recette (SPEC v1.1 §6). Local à l'appareil :
@@ -236,6 +289,10 @@ export type RecipeDraft = {
   name: string;
   category: Category;
   lines: DraftLine[];
+  /** Mode de cuisson (v1.14) : absent = celui de la version de base ; null = aucun. */
+  cooking_mode_id?: string | null;
+  /** Assaisonnement (v1.14). Absent : celui de la version de base. */
+  extras?: DraftExtraLine[];
   /** Sert à numéroter les brouillons « Sans nom (n) » de façon stable. */
   created_at: string;
   updated_at: string;

@@ -1,16 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  aggregate,
-  CalcError,
-  daySummary,
-  exactAmountFor,
-  gramsFor,
-  lineGrams,
-  perBlock,
-  portion,
-  versionBlocks,
-  versionTotals,
-} from '../src/domain/calc';
+import { CalcError, exactAmountFor, gramsFor, lineGrams, versionBlocks, versionTotals } from '../src/domain/calc';
+import { aggregate, daySummary, perBlock, portion } from '../src/domain/entry';
 import { line, version } from './helpers';
 
 describe('grams / kcal', () => {
@@ -165,8 +155,8 @@ describe('aggregate (quantités arrondies, par unité)', () => {
     const v1 = version([line({ quantity: 100 })], { id: 'a' });
     const v2 = version([line({ quantity: 100 }), line({ food_id: 'f-x', quantity: 100, snapshot: { name: 'X', kcal_100g: 100 } })], { id: 'b' });
     const agg = aggregate([
-      { version: v1, blocks: 1 }, // 28,57 → 29 g
-      { version: v2, blocks: 4.5 }, // 100 g de riz → 100 g
+      { version: v1, entry: { blocks: 1 } }, // 28,57 → 29 g
+      { version: v2, entry: { blocks: 4.5 } }, // 100 g de riz → 100 g
     ]);
     const riz = agg.find((a) => a.food_id === 'f-riz')!;
     expect(riz.parts).toEqual([{ unit: 'g', value: 129 }]);
@@ -177,9 +167,9 @@ describe('aggregate (quantités arrondies, par unité)', () => {
     const huileCac = line({ food_id: 'h', quantity: 1, unit: 'cac', snapshot });
     const huileG = line({ food_id: 'h', quantity: 10, unit: 'g', snapshot });
     const agg = aggregate([
-      { version: version([huileCas]), blocks: 2 }, // 5 c. à café
-      { version: version([huileCac]), blocks: 1 }, // 2 ½ c. à café
-      { version: version([huileG]), blocks: 2 }, // 22,2 → 22 g
+      { version: version([huileCas]), entry: { blocks: 2 } }, // 5 c. à café
+      { version: version([huileCac]), entry: { blocks: 1 } }, // 2 ½ c. à café
+      { version: version([huileG]), entry: { blocks: 2 } }, // 22,2 → 22 g
     ]);
     expect(agg[0]!.parts).toEqual([
       { unit: 'cac', value: 7.5 },
@@ -189,8 +179,8 @@ describe('aggregate (quantités arrondies, par unité)', () => {
   it('unités : somme des unités arrondies et des écarts', () => {
     const oeuf = line({ food_id: 'o', quantity: 2, unit: 'u', snapshot: { name: 'Œuf', kcal_100g: 140, unit_weight_g: 50 } });
     const agg = aggregate([
-      { version: version([oeuf]), blocks: 3 }, // 4
-      { version: version([oeuf]), blocks: 2 }, // 3
+      { version: version([oeuf]), entry: { blocks: 3 } }, // 4
+      { version: version([oeuf]), entry: { blocks: 2 } }, // 3
     ]);
     expect(agg[0]!.parts).toEqual([{ unit: 'u', value: 7 }]);
     expect(agg[0]!.delta_kcal).toBeCloseTo(-10);
@@ -200,17 +190,17 @@ describe('aggregate (quantités arrondies, par unité)', () => {
 describe('daySummary', () => {
   const v = version([line({ quantity: 100 })]);
   it('reste en kcal', () => {
-    const s = daySummary([{ version: v, blocks: 12.5 }, { version: v, blocks: 3 }], 1900);
+    const s = daySummary([{ version: v, entry: { blocks: 12.5 } }, { version: v, entry: { blocks: 3 } }], 1900);
     expect(s.total_kcal).toBe(1550);
     expect(s.remaining_kcal).toBe(350);
     expect(s.done).toBe(false);
   });
   it('vert quand le reste vaut 0', () => {
-    const s = daySummary([{ version: v, blocks: 19 }], 1900);
+    const s = daySummary([{ version: v, entry: { blocks: 19 } }], 1900);
     expect(s.done).toBe(true);
   });
   it('dépassement : reste négatif', () => {
-    const s = daySummary([{ version: v, blocks: 20 }], 1950);
+    const s = daySummary([{ version: v, entry: { blocks: 20 } }], 1950);
     expect(s.remaining_kcal).toBe(-50);
   });
   it('journée vide', () => {

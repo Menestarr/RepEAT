@@ -25,7 +25,7 @@ create function pg_temp.push_as(who text, changes jsonb, tail text default '') r
 language sql
 as $$
   select format('begin; set local role authenticated; set local request.jwt.claims = %L; '
-    'do $d$ begin perform public.push_entities(%L); end $d$; %s',
+    'do $d$ begin perform tests.push(%L); end $d$; %s',
     json_build_object('sub', (select id from tests.ids where name = who))::text, changes, tail)
 $$;
 

@@ -2,11 +2,11 @@
 begin;
 
 select tests.act_as('alice');
-select public.push_entities(jsonb_build_array(
+select tests.push(jsonb_build_array(
   tests.entity('foods', '40000000-0000-4000-8000-000000000001', '2026-01-01T00:00:00.000Z')));
 reset role;
 select tests.act_as('bob');
-select public.push_entities(jsonb_build_array(
+select tests.push(jsonb_build_array(
   tests.entity('foods', '40000000-0000-4000-8000-000000000002', '2026-01-01T00:00:00.000Z')));
 reset role;
 insert into public.api_usage (user_id) select id from tests.ids where name in ('alice', 'bob');
@@ -27,7 +27,7 @@ select tests.check(
 set local role authenticated;
 select set_config('request.jwt.claims', '{"role": "authenticated"}', true);
 select tests.expect_error('select public.delete_account()', '28000');
-select tests.expect_error($$select public.push_entities('[]')$$, '28000');
+select tests.expect_error($$select tests.push('[]')$$, '28000');
 reset role;
 select tests.check((select count(*) from auth.users) = 3, 'bob existe toujours');
 
@@ -37,7 +37,7 @@ select tests.check(
    from pg_proc where pronamespace = 'public'::regnamespace),
   'search_path fixé sur toutes les fonctions');
 select tests.check(not has_function_privilege('anon', 'public.delete_account()', 'execute'), 'anon : pas de delete_account');
-select tests.check(not has_function_privilege('anon', 'public.push_entities(jsonb)', 'execute'), 'anon : pas de push');
+select tests.check(not has_function_privilege('anon', 'public.push_entities(jsonb, integer)', 'execute'), 'anon : pas de push');
 select tests.check(not has_table_privilege('anon', 'public.entities', 'select'), 'anon : pas de select');
 select tests.check(not has_table_privilege('authenticated', 'public.entities', 'delete'), 'authenticated : pas de delete');
 select tests.check(not has_table_privilege('authenticated', 'public.entities', 'truncate'), 'authenticated : pas de truncate');

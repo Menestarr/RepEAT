@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { PulledRow } from '../data';
-import { CLOCK_AHEAD_MESSAGE, SERVER_OUTDATED_MESSAGE, SyncError, type Household, type RemoteStore } from './remote';
+import { CLIENT_FORMAT, CLOCK_AHEAD_MESSAGE, SERVER_OUTDATED_MESSAGE, SyncError, UPDATE_REQUIRED_MESSAGE, type Household, type RemoteStore } from './remote';
 
 const QUOTA_MESSAGE = 'Espace du compte plein : supprimez des données ou contactez l’administrateur.';
 
@@ -13,6 +13,8 @@ export function toSyncError({ error, status }: PostgrestFailure): SyncError | nu
   if (error.code === 'RPE03') return new SyncError('household', 'Vous ne faites plus partie de ce foyer.');
   // Pas de nouvel essai automatique : seul libérer de la place ou l'administrateur y change quelque chose.
   if (error.code === 'RPE14') return new SyncError('server', QUOTA_MESSAGE);
+  // App trop ancienne pour le format des données (v1.14 §9.2) : pas de nouvel essai, mise à jour de l'app proposée.
+  if (error.code === 'RPE18') return new SyncError('server', UPDATE_REQUIRED_MESSAGE, 'RPE18');
   // Type d'entité inconnu du serveur (contrainte entities_kind) ou fonction absente : migration non appliquée.
   // Pas de nouvel essai en boucle : l'envoi repart à la synchronisation suivante, une fois le serveur à jour.
   if ((error.code === '23514' && error.message.includes('entities_kind')) || error.code === 'PGRST202') {
@@ -49,7 +51,7 @@ export function createSupabaseRemote(client: SupabaseClient): RemoteStore {
       return parseHousehold(res.data);
     },
     async push(changes) {
-      const res = await client.rpc('push_entities', { changes });
+      const res = await client.rpc('push_entities', { changes, client_format: CLIENT_FORMAT });
       const err = toSyncError(res);
       if (err) throw err;
     },

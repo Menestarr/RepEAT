@@ -13,7 +13,7 @@ $$;
 -- ---------- Quota : compteurs ----------
 
 select tests.act_as('carol');
-select tests.check(public.push_entities(jsonb_build_array(
+select tests.check(tests.push(jsonb_build_array(
   tests.entity('foods', 'c0000000-0000-4000-8000-000000000001', '2026-01-01T00:00:00.000Z', '{"name": "Riz"}'),
   tests.entity('days', 'c0000000-0000-4000-8000-000000000002', '2026-01-01T00:00:00.000Z'))) = 2, 'carol écrit deux lignes');
 reset role;
@@ -21,7 +21,7 @@ select tests.check(pg_temp.usage('carol') = '2/' || pg_temp.bytes('carol'), 'com
 
 -- Mise à jour plus récente et plus grosse : une ligne de plus jamais comptée, delta d'octets.
 select tests.act_as('carol');
-select public.push_entities(jsonb_build_array(
+select tests.push(jsonb_build_array(
   tests.entity('foods', 'c0000000-0000-4000-8000-000000000001', '2026-01-02T00:00:00.000Z',
     jsonb_build_object('name', 'Riz complet ' || repeat('x', 1000)))));
 reset role;
@@ -31,7 +31,7 @@ select tests.check(pg_temp.bytes('carol') > 1000, 'la mise à jour a bien grossi
 -- Mise à jour ignorée (plus ancienne) : compteur inchangé.
 select set_config('tests.before', pg_temp.usage('carol'), false);
 select tests.act_as('carol');
-select tests.check(public.push_entities(jsonb_build_array(
+select tests.check(tests.push(jsonb_build_array(
   tests.entity('foods', 'c0000000-0000-4000-8000-000000000001', '2025-01-01T00:00:00.000Z', '{"name": "Vieux"}'))) = 0,
   'mise à jour plus ancienne ignorée');
 reset role;
@@ -39,7 +39,7 @@ select tests.check(pg_temp.usage('carol') = current_setting('tests.before'), 'mi
 
 -- Rétrécissement.
 select tests.act_as('carol');
-select public.push_entities(jsonb_build_array(
+select tests.push(jsonb_build_array(
   tests.entity('foods', 'c0000000-0000-4000-8000-000000000001', '2026-01-03T00:00:00.000Z', '{"name": "Riz"}')));
 reset role;
 select tests.check(pg_temp.usage('carol') = '2/' || pg_temp.bytes('carol') and pg_temp.bytes('carol') < 1000,
@@ -47,9 +47,9 @@ select tests.check(pg_temp.usage('carol') = '2/' || pg_temp.bytes('carol') and p
 
 -- Version de recette (immuable) : une insertion, puis rien.
 select tests.act_as('carol');
-select public.push_entities(jsonb_build_array(
+select tests.push(jsonb_build_array(
   tests.entity('recipeVersions', 'c0000000-0000-4000-8000-000000000003', '2026-01-01T00:00:00.000Z')));
-select public.push_entities(jsonb_build_array(
+select tests.push(jsonb_build_array(
   tests.entity('recipeVersions', 'c0000000-0000-4000-8000-000000000003', '2026-02-01T00:00:00.000Z')));
 reset role;
 select tests.check(pg_temp.usage('carol') = '3/' || pg_temp.bytes('carol'), 'version immuable : comptée une fois');
@@ -84,22 +84,22 @@ from (select ('b0000000-0000-4000-8000-' || lpad(i::text, 12, '0'))::uuid as g f
 select tests.check(pg_temp.usage('alice') like '19999/%', '19999 lignes comptées');
 
 select tests.act_as('alice');
-select tests.check(public.push_entities(jsonb_build_array(
+select tests.check(tests.push(jsonb_build_array(
   tests.entity('foods', 'a0000000-0000-4000-8000-000000000001', '2026-01-01T00:00:00.000Z'))) = 1, '20000e ligne : permise');
-select tests.expect_error($$select public.push_entities(jsonb_build_array(
+select tests.expect_error($$select tests.push(jsonb_build_array(
   tests.entity('foods', 'a0000000-0000-4000-8000-000000000002', '2026-01-01T00:00:00.000Z')))$$, 'RPE14');
 select tests.expect_error($$insert into public.entities (owner_id, kind, id, data)
   values ((select id from tests.ids where name = 'alice'), 'foods', 'a0000000-0000-4000-8000-000000000003',
   '{"id": "a0000000-0000-4000-8000-000000000003", "updated_at": "2026-01-01T00:00:00.000Z"}')$$, 'RPE14');
 -- Une ligne existante reste modifiable, même à la limite (taille inchangée ou réduite).
-select tests.check(public.push_entities(jsonb_build_array(
+select tests.check(tests.push(jsonb_build_array(
   tests.entity('foods', 'a0000000-0000-4000-8000-000000000001', '2026-01-02T00:00:00.000Z'))) = 1, 'mise à jour à la limite');
 reset role;
 select tests.check(pg_temp.usage('alice') like '20000/%', 'l''insertion refusée n''est pas comptée');
 
 -- Un autre compte n'est pas touché.
 select tests.act_as('bob');
-select tests.check(public.push_entities(jsonb_build_array(
+select tests.check(tests.push(jsonb_build_array(
   tests.entity('foods', 'a0000000-0000-4000-8000-000000000001', '2026-01-01T00:00:00.000Z'))) = 1, 'bob écrit normalement');
 reset role;
 
@@ -108,7 +108,7 @@ delete from public.entities where owner_id = (select id from tests.ids where nam
   and id = 'b0000000-0000-4000-8000-000000000001';
 select tests.check(pg_temp.usage('alice') like '19999/%', 'suppression : décrément');
 select tests.act_as('alice');
-select tests.check(public.push_entities(jsonb_build_array(
+select tests.check(tests.push(jsonb_build_array(
   tests.entity('foods', 'a0000000-0000-4000-8000-000000000002', '2026-01-01T00:00:00.000Z'))) = 1, 'la place libérée sert');
 reset role;
 delete from public.entities where owner_id = (select id from tests.ids where name = 'alice');
@@ -126,11 +126,11 @@ select tests.check(pg_temp.usage('dave') = '340/' || pg_temp.bytes('dave') and p
   '340 grosses lignes sous les 20 Mio');
 
 select tests.act_as('dave');
-select tests.expect_error($$select public.push_entities(
+select tests.expect_error($$select tests.push(
   (select jsonb_agg(tests.entity('foods', ('d1000000-0000-4000-8000-' || lpad(i::text, 12, '0')), '2026-01-01T00:00:00.000Z',
      jsonb_build_object('pad', repeat('y', 60000)))) from generate_series(1, 20) i))$$, 'RPE14');
 -- Une ligne existante qui grossit au-delà de la limite : refusée aussi.
-select tests.expect_error($$select public.push_entities(
+select tests.expect_error($$select tests.push(
   (select jsonb_agg(tests.entity('foods', ('d0000000-0000-4000-8000-' || lpad(i::text, 12, '0')), '2026-02-01T00:00:00.000Z',
      jsonb_build_object('pad', repeat('z', 65000)))) from generate_series(1, 340) i))$$, 'RPE14');
 reset role;

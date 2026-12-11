@@ -10,10 +10,13 @@ import type { FoodDraft } from '../domain/validation';
 import type { SyncedTable } from './db';
 import type {
   Category,
+  CookingMode,
+  CookingOverride,
   CycleSettings,
   Day,
   DayEntry,
   Food,
+  FoodGroup,
   Phase,
   Recipe,
   RecipeDraft,
@@ -26,7 +29,18 @@ import type {
 
 export type ListOptions = { includeArchived?: boolean };
 
-export type LineInput = { food_id: string; quantity: number; unit: RecipeLine['unit']; role?: RecipeLine['role'] };
+export type LineInput = {
+  food_id: string;
+  quantity: number;
+  unit: RecipeLine['unit'];
+  role?: RecipeLine['role'];
+  /** Ligne interchangeable (v1.14) : les deux ensemble. */
+  group_id?: string;
+  slot_id?: string;
+};
+
+/** Ligne fixe par portion (cuisson, assaisonnement), instantané relu à l'écriture. */
+export type ExtraInput = { food_id: string; quantity: number; unit: RecipeLine['unit'] };
 
 export interface FoodRepo {
   list(opts?: ListOptions): Promise<Food[]>;
@@ -48,7 +62,10 @@ export interface FoodRepo {
    */
   fromOff(product: OffProduct, edits: FoodDraft, source?: 'off' | 'custom'): Promise<Food>;
   update(id: string, patch: Partial<FoodDraft> & { archived?: boolean }): Promise<Food>;
-  /** Recettes dont la version courante utilise cet aliment avec un instantané différent de ses valeurs actuelles. */
+  /**
+   * Recettes dont la version courante utilise cet aliment (lignes ou assaisonnement) avec un instantané différent de
+   * ses valeurs actuelles.
+   */
   outdatedRecipes(foodId: string): Promise<Recipe[]>;
 }
 
@@ -59,6 +76,10 @@ export type RecipeSaveInput = {
   name: string;
   category: Category;
   lines: LineInput[];
+  /** Mode de cuisson (v1.14) ; absent ou null : aucune cuisson. */
+  cookingModeId?: string | null;
+  /** Assaisonnement par portion (v1.14). */
+  extras?: ExtraInput[];
   /** Brouillon supprimé dans la même transaction (SPEC v1.1 §6.1). */
   draftId?: string;
 };
@@ -86,6 +107,28 @@ export interface RecipeRepo {
   getVersions(ids: string[]): Promise<Map<string, RecipeVersion>>;
   /** Nouvelles versions des recettes données avec les valeurs actuelles de l'aliment. */
   refreshFood(recipeIds: string[], foodId: string): Promise<number>;
+  /** Nouvelles versions des recettes données avec le contenu actuel du mode de cuisson (v1.14 §2.1). */
+  refreshMode(recipeIds: string[], modeId: string): Promise<number>;
+}
+
+/** Groupes d'aliments interchangeables et modes de cuisson (v1.14), catalogue partagé par le foyer. */
+export interface CookingRepo {
+  groups(opts?: ListOptions): Promise<FoodGroup[]>;
+  createGroup(input: { name: string; food_ids: string[] }): Promise<FoodGroup>;
+  updateGroup(id: string, patch: Partial<Pick<FoodGroup, 'name' | 'food_ids' | 'archived'>>): Promise<FoodGroup>;
+  /** Ajoute un aliment à un groupe (changement partagé) ; sans effet s'il y est déjà. */
+  addToGroup(groupId: string, foodId: string): Promise<FoodGroup>;
+  modes(opts?: ListOptions): Promise<CookingMode[]>;
+  /** Modes non supprimés, archivés compris, par id (lecture des réglages et des recettes). */
+  allModes(): Promise<CookingMode[]>;
+  createMode(input: { name: string; lines: ExtraInput[] }): Promise<CookingMode>;
+  updateMode(id: string, patch: { name?: string; lines?: ExtraInput[]; archived?: boolean }): Promise<CookingMode>;
+  /** Recettes dont la version courante utilise ce mode avec un autre contenu. */
+  outdatedRecipes(modeId: string): Promise<Recipe[]>;
+  /** Réglages personnels non supprimés. */
+  overrides(): Promise<CookingOverride[]>;
+  /** « Pour moi, {mode} devient {autre mode | aucune cuisson} » ; `undefined` : retire le réglage (tombstone). */
+  setOverride(modeId: string, replacementId: string | null | undefined): Promise<void>;
 }
 
 /**
@@ -230,6 +273,7 @@ export type Repos = {
   days: DayRepo;
   templates: TemplateRepo;
   cycle: CycleRepo;
+  cooking: CookingRepo;
   settings: SettingsRepo;
   sync: SyncRepo;
   /** Notifié après chaque écriture réussie. Renvoie la fonction de désabonnement. */

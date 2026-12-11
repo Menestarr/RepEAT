@@ -2,7 +2,7 @@
 begin;
 select tests.act_as('alice');
 
-select public.push_entities(jsonb_build_array(
+select tests.push(jsonb_build_array(
   tests.entity('foods', '30000000-0000-4000-8000-000000000001', '2026-01-01T00:00:00.000Z'),
   tests.entity('foods', '30000000-0000-4000-8000-000000000002', '2026-01-01T00:00:00.000Z'),
   tests.entity('recipes', '30000000-0000-4000-8000-000000000003', '2026-01-01T00:00:00.000Z')));
@@ -15,12 +15,12 @@ select tests.check((select count(distinct seq) from public.entities) = 3, 'un se
 -- Bob écrit entre-temps : son seq est global, invisible pour alice.
 reset role;
 select tests.act_as('bob');
-select public.push_entities(jsonb_build_array(
+select tests.push(jsonb_build_array(
   tests.entity('foods', '30000000-0000-4000-8000-000000000009', '2026-01-01T00:00:00.000Z')));
 reset role;
 select tests.act_as('alice');
 
-select public.push_entities(jsonb_build_array(
+select tests.push(jsonb_build_array(
   tests.entity('foods', '30000000-0000-4000-8000-000000000001', '2026-01-02T00:00:00.000Z', '{"name": "Modifié"}'),
   tests.entity('phases', '30000000-0000-4000-8000-000000000004', '2026-01-02T00:00:00.000Z')));
 

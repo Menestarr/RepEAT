@@ -16,8 +16,16 @@ export function currentVersion<T extends Ordered>(versions: T[]): T | undefined 
   return sortVersions(versions).at(-1);
 }
 
-export function sameLines(a: RecipeVersion['lines'], b: RecipeVersion['lines']): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+/** Contenu d'une version comparé pour décider d'une nouvelle version : lignes, cuisson et assaisonnement (v1.14). */
+export type VersionContent = Pick<RecipeVersion, 'lines' | 'cooking' | 'extras'>;
+
+/** Même contenu : mêmes lignes, même cuisson, même assaisonnement (champs absents = vides). */
+export function sameContent(a: VersionContent, b: VersionContent): boolean {
+  return (
+    JSON.stringify(a.lines) === JSON.stringify(b.lines) &&
+    JSON.stringify(a.cooking ?? null) === JSON.stringify(b.cooking ?? null) &&
+    JSON.stringify(a.extras ?? []) === JSON.stringify(b.extras ?? [])
+  );
 }
 
 /** Phase active à une date : la plus récente dont start_date <= date. */

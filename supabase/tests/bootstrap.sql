@@ -104,4 +104,16 @@ as $$
       || extra)
 $$;
 
+/*
+ * Envoi au format courant du client (push_entities v1.14, migration 7). Les tests de mise à jour, qui s'arrêtent
+ * avant la migration 7, appellent l'ancienne signature directement.
+ */
+create function tests.push(changes jsonb) returns integer
+language plpgsql
+as $$
+begin
+  return public.push_entities(changes, public.min_client_format());
+end;
+$$;
+
 grant execute on all functions in schema tests to anon, authenticated, service_role;

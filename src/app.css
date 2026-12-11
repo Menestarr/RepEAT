@@ -404,6 +404,13 @@ label.check {
   background: var(--danger-soft);
   color: var(--danger);
 }
+.warn-text {
+  color: var(--warn);
+}
+.badge.accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
 
 .banner {
   border-radius: var(--radius);
