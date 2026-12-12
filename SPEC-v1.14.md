@@ -284,6 +284,12 @@ d'une recette qu'elle réenregistre. Elle ne peut donc plus envoyer.
 - Assaisonnement fixe par portion : une portion de 300 kcal et une de 900 kcal ont la même quantité.
 - Groupes sans rôle imposé : un groupe peut mêler protéines et glucides ; le rôle reste celui de la ligne.
 
+## 12. v1.14.1 : marges des listes en carte
+
+- `ul.list.card` retrouve une marge horizontale de 1,1rem : `ul.list { padding: 0 }`, plus spécifique, écrasait celle de
+  `.card`. Concerne le choix « Nouveau mode » (Cuisine), Aliments, Phases, Catalogue et le choix de l'aliment par défaut
+  d'un groupe (édition de recette). Séparateurs de lignes en retrait d'autant.
+
 ## Suite
 
 v1.15 : [SPEC-v1.15.md](SPEC-v1.15.md).
