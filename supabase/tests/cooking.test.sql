@@ -15,7 +15,6 @@ select tests.check(tests.push(jsonb_build_array(
     '{"name": "Poêle", "lines": [], "archived": false}'),
   tests.entity('cookingOverrides', '70000000-0000-4000-8000-000000000002', '2026-01-01T00:00:00.000Z',
     '{"replacement_id": null}'))) = 3, 'foodGroups, cookingModes et cookingOverrides acceptés');
-select tests.check(public.min_client_format() = 2, 'min_client_format() = 2');
 
 -- Format du client : refusé sous min_client_format(), sans rien écrire ; ancienne signature toujours refusée.
 select tests.expect_error(format('select public.push_entities(%L, 1)', jsonb_build_array(
@@ -26,8 +25,8 @@ select tests.expect_error(format('select public.push_entities(%L)', jsonb_build_
   tests.entity('phases', '70000000-0000-4000-8000-000000000009', '2026-01-01T00:00:00.000Z'))), 'RPE18');
 select tests.check(not exists (select from public.entities where kind = 'phases'), 'refus RPE18 : rien d''écrit');
 select tests.check(public.push_entities(jsonb_build_array(
-  tests.entity('phases', '70000000-0000-4000-8000-000000000009', '2026-01-01T00:00:00.000Z')), 3) = 1,
-  'format plus récent accepté');
+  tests.entity('phases', '70000000-0000-4000-8000-000000000009', '2026-01-01T00:00:00.000Z')),
+  public.min_client_format() + 1) = 1, 'format plus récent accepté');
 
 -- Création du foyer : groupes et modes passent dans le foyer (move_catalog), le réglage personnel reste.
 select set_config('tests.h', public.create_household('Maison')::text, true);

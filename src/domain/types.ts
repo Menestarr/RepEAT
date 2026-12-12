@@ -183,6 +183,11 @@ export type DayEntry = {
   swaps?: Swap[];
   /** Cuisson (v1.14) : absente = celle de la version ; null = aucune ; objet = autre mode. */
   cooking?: CookingSnapshot | null;
+  /**
+   * Quantités saisies (v1.15) : une par ligne principale après remplacement, dans l'unité de cette ligne. Présentes :
+   * les lignes principales prennent ces quantités, les kcal de l'entrée en découlent (arrondies à 50 kcal).
+   */
+  quantities?: number[];
 };
 
 export type Day = {

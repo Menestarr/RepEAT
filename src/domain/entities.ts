@@ -3,7 +3,7 @@ import { validateCycleLength } from './cycle';
 import type { CookingMode, CookingOverride, CycleSettings, Day, Food, FoodGroup, Period, Phase, Recipe, RecipeVersion, Template } from './types';
 import { CATEGORIES, MACRO_ROLES } from './types';
 import { UNITS } from './units';
-import { validateTolerance } from './validation';
+import { validateQuantities, validateTolerance } from './validation';
 import { MEAL_IDS } from './meals';
 
 /**
@@ -232,6 +232,10 @@ function checkDay(c: Checker, o: Obj) {
     checkMeal(c, e);
     checkSwaps(c, e, true);
     if (e.cooking !== undefined && e.cooking !== null) checkCookingSnapshot(c, e.cooking);
+    if (e.quantities !== undefined) {
+      const err = validateQuantities(e.quantities);
+      if (err) throw c.err(err);
+    }
   }
   c.timestamps(o);
 }

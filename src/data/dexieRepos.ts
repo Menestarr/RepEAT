@@ -38,6 +38,7 @@ import {
   validateExtraLines,
   validateLines,
   validateProtTarget,
+  validateQuantities,
   validateTolerance,
 } from '../domain/validation';
 import { byRecentUse } from '../domain/templates';
@@ -154,7 +155,7 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
     return out;
   }
 
-  /** Blocs, cible de macros, moment, remplacements et cuisson de chaque entrée de journée ou de modèle. */
+  /** Blocs, cible de macros, moment, remplacements, cuisson et quantités saisies de chaque entrée de journée ou de modèle. */
   function checkEntries(entries: readonly (DayEntry | TemplateEntry)[]): void {
     for (const e of entries) {
       fail(validateBlocks(e.blocks));
@@ -163,6 +164,7 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
       const slots = (e.swaps ?? []).map((x) => x.slot_id);
       if (new Set(slots).size !== slots.length) throw new DataError('Deux remplacements pour la même ligne.');
       if ('cooking' in e && e.cooking) fail(validateExtraLines(e.cooking.lines));
+      if ('quantities' in e && e.quantities !== undefined) fail(validateQuantities(e.quantities));
     }
   }
 

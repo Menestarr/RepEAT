@@ -1,9 +1,13 @@
 /**
- * Entrées du jour (SPEC v1.11 §1, v1.14 §2.1, §2.2, §5) : identité, fusion, remplacements, cuisson, modèles,
- * nouvelle version. Pur : versions, aliments et modes sont fournis par l'appelant.
+ * Entrées du jour (SPEC v1.11 §1, v1.14 §2.1, §2.2, §5, v1.15) : identité, fusion, remplacements, cuisson, quantités
+ * saisies, modèles, nouvelle version. Pur : versions, aliments et modes sont fournis par l'appelant.
  */
 import { cookingForNewEntry, cookingSnapshotOf, plainExtraLine, sameCooking, type CookingContext } from './cooking';
+import { kcalToBlocks } from './dayInput';
+import { resolveEntry, startAmount, swappedLines, validSwaps } from './entry';
 import { canonical } from './merge';
+import { roundAmount } from './rounding';
+import { toGrams, toTeaspoons, TSP_PER_TBSP, UNIT_DEFS, type Amount } from './units';
 import {
   snapshotOf,
   type CookingMode,
@@ -15,9 +19,10 @@ import {
   type RecipeVersion,
   type Swap,
   type TemplateEntry,
+  type Unit,
 } from './types';
 
-type Version = Pick<RecipeVersion, 'id' | 'recipe_id' | 'lines' | 'cooking'>;
+type Version = Pick<RecipeVersion, 'id' | 'recipe_id' | 'lines' | 'cooking' | 'extras'>;
 
 function plainCooking(c: CookingSnapshot | null): CookingSnapshot | null {
   return c === null ? null : { mode_id: c.mode_id, name: c.name, lines: c.lines.map(plainExtraLine) };
@@ -32,18 +37,20 @@ export function plainEntry(e: DayEntry): DayEntry {
     out.swaps = e.swaps.map((s) => ({ slot_id: s.slot_id, food_id: s.food_id, food_snapshot: { ...s.food_snapshot } }));
   }
   if (e.cooking !== undefined) out.cooking = plainCooking(e.cooking);
+  if (e.quantities !== undefined) out.quantities = [...e.quantities];
   return out;
 }
 
 /**
  * Forme canonique d'une entrée pour sa version (§2.1) : remplacements seulement pour les lignes interchangeables
  * de la version, un par slot, jamais vers l'aliment par défaut, dans l'ordre des lignes ; cuisson stockée seulement
- * si elle diffère de celle de la version.
+ * si elle diffère de celle de la version ; quantités saisies gardées seulement si elles comptent une par ligne.
  */
 export function normalizeEntry(v: Pick<Version, 'lines' | 'cooking'>, e: DayEntry): DayEntry {
   const out = plainEntry(e);
   delete out.swaps;
   delete out.cooking;
+  if (out.quantities && out.quantities.length !== v.lines.length) delete out.quantities;
   const bySlot = new Map<string, Swap>();
   for (const s of e.swaps ?? []) if (!bySlot.has(s.slot_id)) bySlot.set(s.slot_id, s);
   const swaps: Swap[] = [];
@@ -99,10 +106,11 @@ export function entryKey(e: Pick<DayEntry, 'recipe_version_id' | 'meal' | 'swaps
 
 /**
  * Fusion de deux entrées de même identité (v1.11 §1) : blocs additionnés ; cibles de macros additionnées si les deux
- * en ont, sinon retour aux proportions de la recette.
+ * en ont, sinon retour aux proportions de la recette ; quantités saisies abandonnées (v1.15 §4).
  */
 export function mergeInto(target: DayEntry, e: { blocks: number; macros?: MacroTarget }): void {
   target.blocks += e.blocks;
+  delete target.quantities;
   if (target.macros && e.macros) target.macros = { prot: target.macros.prot + e.macros.prot, fat: target.macros.fat + e.macros.fat };
   else delete target.macros;
 }
@@ -144,17 +152,93 @@ export function replaceEntry(entries: readonly DayEntry[], at: number, next: Day
 
 // ---------- Remplacements et cuisson d'une entrée ----------
 
-/** Choisit l'aliment d'une ligne interchangeable ; l'aliment par défaut retire le remplacement. */
-export function withSwap(v: Pick<Version, 'lines' | 'cooking'>, e: DayEntry, slotId: string, food: Pick<Food, 'id'> & Parameters<typeof snapshotOf>[0]): DayEntry {
+/**
+ * Choisit l'aliment d'une ligne interchangeable ; l'aliment par défaut retire le remplacement. Avec des quantités
+ * saisies (v1.15 §4) : la ligne remplacée garde les grammes de la macro de son rôle (même règle que la quantité de
+ * départ, v1.14 §3.3), arrondis au pas de son unité ; les autres lignes ne bougent pas ; kcal recalculées.
+ */
+export function withSwap(v: EntryVersionOf, e: DayEntry, slotId: string, food: Pick<Food, 'id'> & Parameters<typeof snapshotOf>[0]): DayEntry {
   const swaps = (e.swaps ?? []).filter((s) => s.slot_id !== slotId);
   const line = v.lines.find((l) => l.slot_id === slotId);
   if (line && line.food_id !== food.id) swaps.push({ slot_id: slotId, food_id: food.id, food_snapshot: snapshotOf(food) });
-  return normalizeEntry(v, { ...e, swaps });
+  const next = normalizeEntry(v, { ...e, swaps });
+  const before = resolveEntry(v, e);
+  if (!before.manual) {
+    delete next.quantities;
+    return next;
+  }
+  const after = swappedLines(v, validSwaps(v, next.swaps));
+  const q = e.quantities!.map((x, i) => {
+    const a = before.main[i]!;
+    const b = after[i]!;
+    if (a.food_id === b.food_id) return x;
+    const grams = toGrams(startAmount({ ...a, quantity: x }, b.food_snapshot), b.food_snapshot);
+    const perUnit = toGrams({ unit: b.unit, value: 1 }, b.food_snapshot);
+    if (!(grams > 0) || !(perUnit > 0)) return 0;
+    return inLineUnit(roundAmount({ unit: b.unit, value: grams / perUnit }, b.food_snapshot), b.unit);
+  });
+  return withManual(v, next, q);
 }
 
-/** Choisit la cuisson d'une entrée : un mode (instantané), ou null (aucune). */
-export function withCooking(v: Pick<Version, 'lines' | 'cooking'>, e: DayEntry, mode: Pick<CookingMode, 'id' | 'name' | 'lines'> | null): DayEntry {
-  return normalizeEntry(v, { ...e, cooking: mode === null ? null : cookingSnapshotOf(mode) });
+/** Choisit la cuisson d'une entrée : un mode (instantané), ou null (aucune). Quantités saisies : kcal recalculées. */
+export function withCooking(v: EntryVersionOf, e: DayEntry, mode: Pick<CookingMode, 'id' | 'name' | 'lines'> | null): DayEntry {
+  const next = normalizeEntry(v, { ...e, cooking: mode === null ? null : cookingSnapshotOf(mode) });
+  return resolveEntry(v, next).manual ? withManual(v, next, next.quantities!) : next;
+}
+
+// ---------- Quantités saisies (v1.15) ----------
+
+/** Ce que les quantités saisies lisent d'une version. */
+type EntryVersionOf = Pick<Version, 'lines' | 'cooking' | 'extras'>;
+
+/** Blocs d'une entrée à quantités saisies : ses kcal réelles arrondies à 50 kcal, au moins 50 kcal (v1.15 §3). */
+export function manualBlocks(kcal: number): number {
+  return Math.max(0.5, kcalToBlocks(kcal));
+}
+
+/** Valeur d'une quantité dans l'unité d'une ligne de même famille (cuillères : c. à café ou c. à soupe). */
+function inLineUnit(a: Amount, unit: Unit): number {
+  if (UNIT_DEFS[a.unit].family !== 'spoon') return a.value;
+  const tsp = toTeaspoons(a);
+  return unit === 'cas' ? tsp / TSP_PER_TBSP : tsp;
+}
+
+/** Entrée à quantités saisies `q`, blocs recalculés depuis ses kcal réelles (partie fixe comprise). */
+function withManual(v: EntryVersionOf, e: DayEntry, q: number[]): DayEntry {
+  const next: DayEntry = { ...plainEntry(e), quantities: q };
+  next.blocks = manualBlocks(resolveEntry(v, next).macros.kcal);
+  return next;
+}
+
+export type QuantityEdit = { ok: true; entry: DayEntry } | { ok: false; error: string };
+
+/**
+ * Saisit la quantité d'une ligne principale (indice dans les lignes après remplacement), dans l'unité affichée pour
+ * cette ligne (cuillères en c. à café). Les autres lignes gardent leurs quantités : celles déjà saisies, sinon les
+ * quantités à peser affichées. Les kcal de l'entrée en découlent, arrondies à 50 kcal (v1.15 §3).
+ */
+export function withQuantity(v: EntryVersionOf, e: DayEntry, index: number, amount: Amount): QuantityEdit {
+  const p = resolveEntry(v, e);
+  const line = p.main[index];
+  if (!line) return { ok: false, error: 'Ligne introuvable.' };
+  if (!Number.isFinite(amount.value) || amount.value < 0) return { ok: false, error: 'Quantité invalide.' };
+  if (UNIT_DEFS[amount.unit].family !== UNIT_DEFS[line.unit].family) return { ok: false, error: 'Unité incompatible.' };
+  const q = p.manual ? [...e.quantities!] : p.lines.map((pl, i) => inLineUnit(pl.rounded, p.main[i]!.unit));
+  q[index] = inLineUnit(amount, line.unit);
+  if (q.every((x) => x === 0)) return { ok: false, error: 'Toutes les quantités à 0 : retire plutôt la recette du menu.' };
+  return { ok: true, entry: withManual(v, e, q) };
+}
+
+/** Retour au calcul automatique (« Recalculer ») : quantités saisies retirées, kcal et cible de macros gardées. */
+export function withoutQuantities(e: DayEntry): DayEntry {
+  const out = plainEntry(e);
+  delete out.quantities;
+  return out;
+}
+
+/** Nouvelles kcal d'une entrée (− / +, saisie, « = reste ») : retour au calcul automatique (v1.15 §4). */
+export function withBlocks(e: DayEntry, blocks: number): DayEntry {
+  return { ...withoutQuantities(e), blocks };
 }
 
 /**
@@ -177,6 +261,8 @@ export function newEntry(v: Version, blocks: number, ctx: CookingContext, extra:
  */
 export function moveToVersion(e: DayEntry, v: Version, ctx?: CookingContext): DayEntry {
   const next: DayEntry = { ...plainEntry(e), recipe_version_id: v.id };
+  // Quantités saisies : gardées seulement dans la même version (« Comme hier »), les lignes d'une autre diffèrent.
+  if (v.id !== e.recipe_version_id) delete next.quantities;
   if (next.cooking === undefined && ctx) {
     const cooking = cookingForNewEntry(v, ctx.overrides, ctx.modes);
     if (cooking !== undefined) next.cooking = cooking;
@@ -186,7 +272,10 @@ export function moveToVersion(e: DayEntry, v: Version, ctx?: CookingContext): Da
 
 // ---------- Modèles (§5) ----------
 
-/** Entrée de modèle depuis une entrée du jour : remplacements et cuisson enregistrés par identifiant. */
+/**
+ * Entrée de modèle depuis une entrée du jour : remplacements et cuisson enregistrés par identifiant. Quantités
+ * saisies non enregistrées : un modèle suit la version courante de la recette, dont les lignes peuvent changer.
+ */
 export function templateEntryOf(e: DayEntry, recipeId: string): TemplateEntry {
   const out: TemplateEntry = { recipe_id: recipeId, blocks: e.blocks };
   if (e.macros) out.macros = { prot: e.macros.prot, fat: e.macros.fat };

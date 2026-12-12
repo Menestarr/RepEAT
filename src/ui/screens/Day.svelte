@@ -13,13 +13,18 @@
     replaceEntry,
     swapOf,
     templateEntryOf,
+    withBlocks,
     withCooking,
+    withoutQuantities,
+    withQuantity,
     withSwap,
   } from '../../domain/dayEntries';
   import { ROLE_EMOJI } from '../roleStyle';
   import { addDays, dayHeadingFr, isIsoDate, todayLocal } from '../../domain/dates';
   import { fillRemaining, wholeRecipeBlocks, type KcalInput } from '../../domain/dayInput';
-  import { fmtInt } from '../../domain/format';
+  import { fmtInt, parseNumber } from '../../domain/format';
+  import { unitOptionLabel } from '../../domain/units';
+  import { formatAmount } from '../../domain/amountFormat';
   import { filterByQuery } from '../../ciqual/search';
   import {
     CATEGORIES,
@@ -330,14 +335,14 @@
   function changeBlocks(i: Item, delta: number) {
     // « − » jusqu'à 0 retire l'entrée : même confirmation que « Retirer du menu ».
     if (i.entry.blocks + delta <= 0) return void removeEntry(i);
-    updateAt(i.index, (e) => ({ ...e, blocks: Math.round((e.blocks + delta) * 2) / 2 }));
+    updateAt(i.index, (e) => withBlocks(e, Math.round((e.blocks + delta) * 2) / 2));
   }
 
   /** Saisie directe des kcal (KcalField) ; l'arrondi au demi-bloc est signalé. */
   function commitKcal(i: Item, input: Exclude<KcalInput, { kind: 'invalid' }>) {
     if (input.kind === 'remove') return void removeEntry(i);
     if (input.adjusted) notify(`Arrondi à ${fmtInt(input.blocks * 100)} kcal.`);
-    updateAt(i.index, (e) => ({ ...e, blocks: input.blocks }));
+    updateAt(i.index, (e) => withBlocks(e, input.blocks));
   }
 
   async function removeEntry(i: Item) {
@@ -427,19 +432,49 @@
     if (await saveEntries(addEntries(day?.entries ?? [], [e], recipeOf))) notify(`${s.name} ajouté : ${fmtInt(s.blocks * 100)} kcal.`);
   }
 
-  /** Mode macros d'une entrée : cible P/L, ou undefined pour revenir aux proportions. */
+  /** Mode macros d'une entrée : cible P/L, ou undefined pour revenir aux proportions. Quantités saisies abandonnées. */
   function setMacros(i: Item, target: MacroTarget | undefined) {
     updateAt(i.index, (e) => {
       delete e.macros;
+      delete e.quantities;
       if (target) e.macros = { ...target };
       return e;
     });
   }
 
+  // ---------- Quantités saisies (v1.15) ----------
+
+  /** Saisie en cours : entrée, indice de la ligne principale, texte du champ. */
+  let qtyEdit = $state<{ key: string; index: number; text: string } | null>(null);
+  const qtyItem = $derived(qtyEdit ? items.find((i) => i.key === qtyEdit!.key) : undefined);
+  const qtyLine = $derived(qtyEdit && qtyItem ? qtyItem.portion.lines[qtyEdit.index] : undefined);
+
+  function openQuantity(i: Item, index: number) {
+    const l = i.portion.lines[index];
+    if (l) qtyEdit = { key: i.key, index, text: String(l.rounded.value).replace('.', ',') };
+  }
+
+  /** Quantité d'une ligne : les autres lignes ne bougent pas, les kcal suivent (arrondies à 50 kcal). */
+  function commitQuantity(ev: SubmitEvent) {
+    ev.preventDefault();
+    if (!qtyEdit || !qtyItem || !qtyLine) return;
+    const n = parseNumber(qtyEdit.text);
+    if (n === null || n < 0) return void notify('Quantité invalide.');
+    const r = withQuantity(qtyItem.version, qtyItem.entry, qtyEdit.index, { unit: qtyLine.rounded.unit, value: n });
+    if (!r.ok) return void notify(r.error);
+    qtyEdit = null;
+    updateAt(qtyItem.index, () => r.entry);
+  }
+
+  /** « Recalculer » : retour au calcul automatique, kcal et cible de macros gardées. */
+  function resetQuantities(i: Item) {
+    updateAt(i.index, (e) => withoutQuantities(e));
+  }
+
   /** « = reste » : la recette absorbe le reste du jour, au demi-bloc inférieur. */
   function fillWithRemaining(i: Item) {
     const b = fillRemaining(i.entry.blocks, summary.remaining_kcal);
-    if (b !== null) updateAt(i.index, (e) => ({ ...e, blocks: b }));
+    if (b !== null) updateAt(i.index, (e) => withBlocks(e, b));
   }
 
   /**
@@ -668,7 +703,8 @@
                   <span class="name">{name}</span>
                   <span class="meta num">
                     <Macros values={m} />
-                    {#if i.entry.macros}<span class="tag">macros réglées</span>{/if}
+                    {#if i.portion.manual}<span class="tag">quantités saisies</span>
+                    {:else if i.entry.macros}<span class="tag">macros réglées</span>{/if}
                     {#if !readOnly && outdated(i.version)}<span class="tag warn">nouvelle version</span>{/if}
                   </span>
                 </span>
@@ -892,7 +928,24 @@
 
     <h3 class="sub-title">Pour cette portion</h3>
     {#each detail.portion.warnings as w (w)}<p class="small warn-text">{w}</p>{/each}
-    <PortionTable lines={detail.portion.lines} fixed={detail.portion.fixed} compact />
+    <PortionTable
+      lines={detail.portion.lines}
+      fixed={detail.portion.fixed}
+      compact
+      disabled={busy}
+      onedit={readOnly ? undefined : (index) => openQuantity(detail, index)}
+    />
+    {#if detail.portion.manual}
+      <div class="manual">
+        <p class="small muted num">
+          Quantités saisies : {fmtInt(detail.portion.macros.kcal)} kcal{#if Math.round(detail.portion.manual_gap_kcal) !== 0}, comptées
+            {fmtInt(detail.entry.blocks * 100)} kcal{/if}.
+        </p>
+        {#if !readOnly}<button class="ghost" disabled={busy} onclick={() => resetQuantities(detail)}>Recalculer</button>{/if}
+      </div>
+    {:else if !readOnly}
+      <p class="small muted">Touche une quantité pour la modifier : les autres ne bougent pas, les kcal suivent.</p>
+    {/if}
     {#if detail.portion.reference && !detail.entry.macros && Math.round(detail.portion.macros.fat) !== Math.round(detail.portion.reference.fat)}
       <p class="small muted num">
         L {fmtInt(detail.portion.macros.fat)} g, {fmtInt(detail.portion.reference.fat)} g avec la recette d'origine
@@ -902,10 +955,10 @@
     <h3 class="sub-title">Macros</h3>
     <MacroFields
       {name}
-      target={detail.entry.macros}
+      target={detail.portion.manual ? undefined : detail.entry.macros}
       natural={naturalTarget(detail.version, detail.entry)}
       achieved={detail.portion.macros}
-      exact={detail.entry.macros ? meetsTarget(detail.portion.macros, detail.entry.macros) : true}
+      exact={detail.entry.macros && !detail.portion.manual ? meetsTarget(detail.portion.macros, detail.entry.macros) : true}
       adjustable={detail.adjustable}
       {readOnly}
       disabled={busy}
@@ -1014,6 +1067,20 @@
       </ul>
       <p class="small muted sheet-intro">Régler les modes : <a href={href('/reglages')}>Réglages</a>.</p>
     {/if}
+  {/if}
+</BottomSheet>
+
+<BottomSheet open={!!qtyEdit && !!qtyLine} title={qtyLine?.name ?? 'Quantité'} onclose={() => (qtyEdit = null)}>
+  {#if qtyEdit && qtyLine}
+    <form class="qty-form" onsubmit={commitQuantity}>
+      <label for="qty-input">Quantité, actuellement {formatAmount(qtyLine.rounded, qtyLine.snapshot)}</label>
+      <div class="qty-row">
+        <input id="qty-input" inputmode="decimal" autocomplete="off" bind:value={qtyEdit.text} required />
+        <span class="muted">{unitOptionLabel(qtyLine.rounded.unit, qtyLine.snapshot)}</span>
+      </div>
+      <p class="small muted">Les autres ingrédients ne bougent pas. Les kcal de la recette suivent, arrondies à 50 kcal.</p>
+      <button class="primary" type="submit" disabled={busy}>Valider</button>
+    </form>
   {/if}
 </BottomSheet>
 
@@ -1349,6 +1416,25 @@
     border-color: var(--warn);
     color: var(--warn);
     background: var(--warn-soft);
+  }
+  .manual {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .qty-form {
+    display: grid;
+    gap: 0.6rem;
+  }
+  .qty-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .qty-row input {
+    flex: 1;
+    min-width: 0;
   }
   .detail-actions {
     display: flex;

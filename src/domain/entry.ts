@@ -6,6 +6,9 @@
  * à la portion tient alors les kcal, puis les protéines de la recette d'origine, puis les lipides au plus près.
  *
  * Le réglage personnel de cuisson n'intervient pas ici : il est déjà figé dans `entry.cooking` (§2.2).
+ *
+ * Quantités saisies (v1.15) : les lignes principales prennent `entry.quantities` telles quelles, sans mise à la
+ * portion ; les kcal comptées (blocs × 100) en sont l'arrondi à 50 kcal, l'écart est compté dans `delta_kcal`.
  */
 import {
   addMacros,
@@ -49,7 +52,7 @@ import { unitWeightOf, type Amount } from './units';
 export type EntryVersion = Pick<RecipeVersion, 'lines' | 'cooking' | 'extras'>;
 
 /** Ce que le calcul lit d'une entrée. */
-export type EntryInput = Pick<DayEntry, 'blocks' | 'macros' | 'swaps' | 'cooking'>;
+export type EntryInput = Pick<DayEntry, 'blocks' | 'macros' | 'swaps' | 'cooking' | 'quantities'>;
 
 /** Une recette de la journée : sa version et son entrée. */
 export type DayItem = { version: EntryVersion; entry: EntryInput };
@@ -71,8 +74,15 @@ export type Portion = {
   fixed_macros: Macros;
   /** Mode macros ou remplacement : solution retenue ; null sinon. */
   solution: MacroSolution | null;
-  /** Somme des écarts d'arrondi des lignes principales. */
+  /**
+   * kcal des quantités à peser moins kcal comptées : écarts d'arrondi des lignes principales, plus, avec des quantités
+   * saisies, l'écart entre leurs kcal et blocs × 100 (`manual_gap_kcal`).
+   */
   delta_kcal: number;
+  /** Quantités saisies appliquées (v1.15). */
+  manual: boolean;
+  /** Avec des quantités saisies : kcal réelles de l'entrée (partie fixe comprise) moins blocs × 100 ; 0 sinon. */
+  manual_gap_kcal: number;
   /** Avertissements (§3.1, §3.4), à afficher sous l'entrée. */
   warnings: string[];
   /** Remplacements appliqués (les orphelins sont ignorés). */
@@ -217,6 +227,15 @@ function implicitTarget(lines: readonly RecipeLine[], kcal: number): MacroTarget
 }
 
 /**
+ * Quantités saisies utilisables pour ces lignes principales (v1.15) : une par ligne, nombres finis ≥ 0.
+ * Sinon null : l'entrée est calculée comme sans quantités (liste reçue d'un autre appareil sur une autre version).
+ */
+export function validQuantities(main: readonly RecipeLine[], q: readonly number[] | undefined): number[] | null {
+  if (!q || q.length !== main.length) return null;
+  return q.every((x) => Number.isFinite(x) && x >= 0) ? [...q] : null;
+}
+
+/**
  * Lignes principales, partie fixe, cible appliquée et avertissements d'une entrée (§3).
  * Le compteur du jour reste blocs × 100 ; `macros` compte la partie fixe réelle.
  */
@@ -228,11 +247,15 @@ export function resolveEntry(v: EntryVersion, e: EntryInput): Portion {
   const kMain = K - fixedMacros.kcal;
   const swaps = validSwaps(v, e.swaps).filter((s) => v.lines.some((l) => l.slot_id === s.slot_id && l.food_id !== s.food_id));
   const main = swaps.length > 0 ? swappedLines(v, swaps) : v.lines;
+  const manual = validQuantities(main, e.quantities);
   const warnings: string[] = [];
 
   let scaled: Scaled;
   let reference: Macros | null = null;
-  if (!(kMain > 0)) {
+  if (manual) {
+    // Quantités saisies : ni mise à la portion, ni cible, ni avertissement (v1.15 §3).
+    scaled = { factors: main.map((l, i) => (l.quantity > 0 ? manual[i]! / l.quantity : 0)), solution: null };
+  } else if (!(kMain > 0)) {
     scaled = { factors: main.map(() => 0), solution: null };
     warnings.push(`Cuisson et assaisonnement : ${fmtInt(fixedMacros.kcal)} kcal, plus que la portion.`);
   } else if (e.macros) {
@@ -247,7 +270,7 @@ export function resolveEntry(v: EntryVersion, e: EntryInput): Portion {
   }
 
   const mainMacros = sumScaled(main, scaled.factors);
-  if (swaps.length > 0 && kMain > 0) {
+  if (!manual && swaps.length > 0 && kMain > 0) {
     const def = scaleLines(v.lines, kMain, null, MACRO_MODE_WEIGHTS);
     reference = addMacros(sumScaled(v.lines, def.factors), fixedMacros);
     if (!e.macros) {
@@ -267,14 +290,18 @@ export function resolveEntry(v: EntryVersion, e: EntryInput): Portion {
     if (l.group_id) pl.group_id = l.group_id;
     return pl;
   });
+  const macros = addMacros(mainMacros, fixedMacros);
+  const gap = manual ? macros.kcal - K : 0;
   return {
     lines,
     fixed,
-    macros: addMacros(mainMacros, fixedMacros),
+    macros,
     main_macros: mainMacros,
     fixed_macros: fixedMacros,
     solution: scaled.solution,
-    delta_kcal: lines.reduce((s, l) => s + l.delta_kcal, 0),
+    delta_kcal: lines.reduce((s, l) => s + l.delta_kcal, 0) + gap,
+    manual: manual !== null,
+    manual_gap_kcal: gap,
     warnings,
     swaps,
     cooking,
