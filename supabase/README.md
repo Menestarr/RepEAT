@@ -13,6 +13,7 @@ migrations/                 schéma : entities, push_entities, delete_account, o
                             journées partagées du foyer, abonnements au rappel, tâche pg_cron (6) ;
                             cuisine : groupes, modes de cuisson, réglage personnel, format du client (7)
                             aliments seuls dans la journée : format du client 3 (8)
+                            quantités saisies d'une recette du jour : format du client 4 (9)
 functions/off-product/      Edge Function du code-barres (proxy Open Food Facts)
 functions/send-reminders/   Edge Function du rappel de validation (web push, appelée par pg_cron)
 tests/                      tests SQL (npm run test:db), sur un Postgres local
@@ -197,7 +198,7 @@ synchronisation suivante (app rouverte, nouvelle modification) une fois la migra
 
 - `entities_kind` accepte `foodGroups`, `cookingModes` (catalogue : partagés par le foyer, déplacés par `move_catalog`)
   et `cookingOverrides` (personnel : refusé sous un propriétaire foyer, `RPE09`).
-- `public.min_client_format()` (immuable, renvoie `2` ; `3` depuis la migration 8) et `push_entities(changes jsonb, client_format integer)` : un
+- `public.min_client_format()` (immuable, renvoie `2` ; `3` depuis la migration 8, `4` depuis la 9) et `push_entities(changes jsonb, client_format integer)` : un
   format absent ou inférieur est refusé (`RPE18`, « Mets à jour l'app pour enregistrer. »), sans rien écrire. Relever le
   format plus tard : une migration d'une ligne qui redéfinit `min_client_format()`.
 - L'ancienne signature `push_entities(changes jsonb)` lève toujours `RPE18` : une app v1.13 garde ses modifications dans
@@ -213,6 +214,14 @@ voit « Le serveur n'est pas encore à jour… » (fonction absente, `PGRST202`)
 `3`. Une app v1.14 rejette à la lecture une journée contenant un aliment seul et, en réenregistrant sa copie antérieure,
 l'effacerait : elle ne peut plus envoyer (`RPE18`) et garde ses modifications dans sa file d'envoi jusqu'à sa mise à
 jour. La lecture n'est pas bloquée. Ordre indifférent : une app v1.15 (format 3) est acceptée par la migration 7.
+
+### Migration 9 : quantités saisies d'une recette du jour (v1.16)
+
+`migrations/20261213000000_entry_quantities.sql` ([SPEC-v1.16.md](../SPEC-v1.16.md) §6) : `min_client_format()` renvoie
+`4`. Une app v1.15 copie les entrées champ par champ et retirerait `quantities` d'une journée qu'elle réenregistre : elle
+ne peut plus envoyer (`RPE18`). La lecture n'est pas bloquée. Une app v1.16 (format 4) est acceptée par la migration 8 :
+ordre indifférent, mais tant que la migration 9 n'est pas appliquée, une app v1.15 peut encore effacer des quantités
+saisies.
 
 ## 3. Authentification par code à usage unique
 

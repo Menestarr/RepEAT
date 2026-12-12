@@ -225,13 +225,15 @@
           <span class="badge num">{fmtInt(i.kcal)} kcal</span>
         </div>
         {#if p.cooking}<p class="small muted">🍳 {p.cooking.name}</p>{/if}
-        {#if i.tuned}
+        {#if p.manual}
+          <p class="small muted num">Quantités saisies : <Macros values={p.macros} /></p>
+        {:else if i.tuned}
           <p class="small muted num">Macros réglées : <Macros values={p.macros} /></p>
         {/if}
         {#each p.warnings as w (w)}<p class="small warn-text">{w}</p>{/each}
         <PortionTable lines={p.lines} fixed={p.fixed} big />
         {#if Math.round(p.delta_kcal) !== 0}
-          <p class="small muted">Écart d'arrondi : {fmtSigned(p.delta_kcal)} kcal</p>
+          <p class="small muted">{p.manual ? 'Écart avec les kcal comptées' : "Écart d'arrondi"} : {fmtSigned(p.delta_kcal)} kcal</p>
         {/if}
       </section>
     {/each}
