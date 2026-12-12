@@ -456,6 +456,10 @@ ul.list > li {
 ul.list > li:last-child {
   border-bottom: 0;
 }
+/* ul.list resets padding with higher specificity than .card; restore the horizontal inset. */
+ul.list.card {
+  padding: 0 1.1rem;
+}
 ul.list a.item {
   color: inherit;
   text-decoration: none;
