@@ -92,15 +92,15 @@ describe('feuille du foyer (SPEC v1.11 §4)', () => {
       ],
       VERSIONS,
     );
-    expect(sheet.groups.map((g) => [g.meal, g.recipes.map((r) => r.recipe_id)])).toEqual([
+    expect(sheet.groups.map((g) => [g.meal, g.recipes.map((r) => (r.ref.kind === 'recipe' ? r.ref.recipe_id : r.ref.food_id))])).toEqual([
       ['petit-dejeuner', ['r-oeufs']],
       ['dejeuner', ['r-bol']],
       ['diner', ['r-bol']],
     ]);
     const diner = sheet.groups[2]!.recipes[0]!;
-    expect(diner.parts.map((p) => [p.personName, p.blocks])).toEqual([
-      ['Moi', 3.5],
-      ['Bob', 7],
+    expect(diner.parts.map((p) => [p.personName, p.kcal])).toEqual([
+      ['Moi', 350],
+      ['Bob', 700],
     ]);
     expect(diner.total[0]!.parts).toEqual([{ unit: 'g', value: 300 }]);
     expect(diner.kcal).toBe(1050);

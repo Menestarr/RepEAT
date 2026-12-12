@@ -1,6 +1,7 @@
 import { repos } from '../data';
 import { computeAchievements, unseen, type AchievementState } from '../domain/achievements';
 import { todayLocal } from '../domain/dates';
+import { recipeVersionIds } from '../domain/foodEntries';
 import { fmtSigned } from '../domain/format';
 import { computeProgress, type Progress } from '../domain/progress';
 import type { RecipeVersion } from '../domain/types';
@@ -36,7 +37,7 @@ async function compute(): Promise<Computed> {
     r.templates.list(),
     r.settings.get(),
   ]);
-  const ids = uniq(days.filter((d) => d.status === 'validated').flatMap((d) => d.entries.map((e) => e.recipe_version_id)));
+  const ids = uniq(days.filter((d) => d.status === 'validated').flatMap((d) => recipeVersionIds(d.entries)));
   const versions: Map<string, RecipeVersion> = ids.length ? await r.recipes.getVersions(ids) : new Map();
   const progress = computeProgress(days, phases, today);
   const achievements = computeAchievements({ today, progress, days, phases, versions, recipes, foods, templates });

@@ -16,7 +16,7 @@ export function validateBlocks(n: number): string | null {
   return null;
 }
 
-/** Quantités saisies d'une entrée du jour (v1.15) : liste non vide de nombres finis ≥ 0, pas toutes nulles. */
+/** Quantités saisies d'une entrée du jour (v1.16) : liste non vide de nombres finis ≥ 0, pas toutes nulles. */
 export function validateQuantities(q: unknown): string | null {
   if (!Array.isArray(q) || q.length === 0) return 'Les quantités saisies doivent être une liste non vide.';
   if (!q.every((x) => typeof x === 'number' && Number.isFinite(x) && x >= 0)) return 'Les quantités saisies doivent être des nombres positifs ou nuls.';

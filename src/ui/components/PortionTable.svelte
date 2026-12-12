@@ -4,7 +4,7 @@
    * avec l'écart d'arrondi par ingrédient et le signalement « arrondi fort ».
    * `compact` (feuille de détail du Jour, SPEC v1.4 §1) : quantité et équivalence seules.
    * `fixed` (v1.14 §5) : cuisson et assaisonnement, quantités indicatives par portion, non pesées.
-   * `onedit` (v1.15) : la quantité d'une ligne principale devient un bouton qui ouvre sa saisie.
+   * `onedit` (v1.16) : la quantité d'une ligne principale devient un bouton qui ouvre sa saisie.
    */
   import { formatAmount, hintFor } from '../../domain/amountFormat';
   import type { PortionLine } from '../../domain/calc';

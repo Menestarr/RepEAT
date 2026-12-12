@@ -38,9 +38,10 @@ export type SyncErrorKind = 'network' | 'auth' | 'clock' | 'household' | 'server
 /**
  * Format des données envoyées par cette app (SPEC v1.14 §9.2), passé à chaque `push`. Le serveur refuse un format
  * inférieur à min_client_format() (RPE18) : une app trop ancienne effacerait des champs qu'elle ne connaît pas.
- * 3 : quantités saisies des entrées du jour (v1.15, migration 8).
+ * 3 : aliments seuls dans les journées et les modèles (SPEC v1.15 §5).
+ * 4 : quantités saisies des entrées de recette (SPEC v1.16 §6, migration 9).
  */
-export const CLIENT_FORMAT = 3;
+export const CLIENT_FORMAT = 4;
 
 export class SyncError extends Error {
   constructor(

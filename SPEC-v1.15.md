@@ -1,101 +1,87 @@
-# SPEC v1.15 : quantités saisies d'une entrée du jour
+# SPEC v1.15 : aliments seuls dans la journée
 
-Suite de [SPEC-v1.14.md](SPEC-v1.14.md). Serveur : migration 8 (`20261212000000_entry_quantities.sql`, §6).
-Champ optionnel ajouté à `DayEntry` (§2). Dexie inchangé. Les apps v1.14 ne peuvent plus envoyer de données (§6).
+Suite de [SPEC-v1.14.md](SPEC-v1.14.md). Dexie : inchangé (version 5). Nouvelle forme d'entrée dans `Day.entries` et
+`Template.entries` (§1). Serveur : migration 8, format du client relevé à 3 (§5) ; les apps v1.14 ne peuvent plus
+envoyer.
 
-## 1. Décisions actées
+Besoin : compléter une journée (« il me manque 300 kcal ») avec un aliment, sans créer une recette à un ingrédient.
 
-- Dans une recette du jour, on peut saisir la quantité d'un ingrédient (« je n'ai que 125 g de riz »). Les autres
-  ingrédients **ne bougent pas** : ce sont les kcal de l'entrée qui suivent, à la baisse comme à la hausse.
-- La valeur saisie est gardée telle quelle. Le compteur reste en blocs de 50 kcal : les kcal comptées sont les kcal
-  réelles arrondies à 50 kcal ; l'écart (25 kcal au plus) est affiché comme un écart d'arrondi.
-- Toucher ensuite aux kcal de l'entrée (− / +, saisie, « = reste ») ou à sa cible de macros : retour au calcul
-  automatique, quantités saisies abandonnées.
+## 1. Données
 
-## 2. Modèle de données
+- `DayEntry = RecipeEntry | FoodEntry` :
+  - `RecipeEntry` : forme v1.14 inchangée (`recipe_version_id`, `blocks`, `macros?`, `meal?`, `swaps?`, `cooking?`) ;
+  - `FoodEntry` : `{ food: FoodLine, meal? }`, `FoodLine = { food_id, food_snapshot, quantity, unit }` (même forme qu'une
+    ligne de recette, sans rôle). L'instantané fige les valeurs de l'aliment, comme une version de recette.
+- `TemplateEntry = TemplateRecipeEntry | FoodEntry` (`TemplateRecipeEntry` : forme v1.14). Un modèle enregistre l'aliment avec son instantané (kcal affichées
+  sans lecture des aliments).
+- Pas de blocs pour un aliment seul : la quantité saisie fait foi.
+- Validation à la réception (`entities.ts`) : `food` présent, instantané complet, unité connue, `u` avec poids unitaire,
+  quantité > 0, aucun champ de recette (`recipe_version_id`, `recipe_id`, `blocks`, `macros`, `swaps`, `cooking`,
+  `cooking_mode_id`) ; moment connu.
+- Validation à l'écriture (`dexieRepos.ts`, `validateFoodLine`) : aliment avec kcal, unité utilisable, quantité au pas de
+  son unité (§2). Copie simple de l'entrée (proxys Svelte).
+- Identité d'une entrée aliment : (aliment, moment), clé `aliment:<food_id>|<moment>`. Pas de remplacement ni de
+  cuisson : un aliment seul n'a pas de variante (v1.14 §5).
 
-```ts
-type DayEntry = {
-  /* v1.14 */
-  /** Une quantité par ligne principale après remplacement, dans l'unité de cette ligne. */
-  quantities?: number[];
-};
-```
+## 2. Calculs (`entry.ts`, `foodEntries.ts`, `dayEntries.ts`)
 
-- Présent : l'entrée est « à quantités saisies ». Absent : calcul v1.14 inchangé.
-- Unité : celle de la ligne principale résolue (v1.14 §3.3 : `u` ou `g` pour un remplaçant, unité de la recette
-  sinon). Cuillères : unité de la ligne (`cac` ou `cas`).
-- Valeurs : nombres finis ≥ 0, pas toutes nulles. Une ligne à 0 est permise (« pas d'avocat »).
-- Champ omis quand absent : journées existantes inchangées.
-- Non enregistré dans les modèles : un modèle suit la version courante de la recette, dont les lignes peuvent changer.
+- Pas de saisie : 1 g, 1 ml, ½ cuillère, pas de l'aliment en unités (½ banane, 1 œuf), 1 pincée. La saisie est ramenée au
+  pas (« Arrondi à 33 g. »), au moins un pas.
+- Portion : la quantité saisie est celle qu'on pèse, sans arrondi d'affichage ni écart d'arrondi. Cuillères affichées en
+  c. à café (règle v1.1).
+- kcal d'un aliment seul : kcal exactes arrondies à la kcal. Le total du jour reste entier : `done`, la progression
+  (`computeProgress`, marge de réussite) et les succès comparent des entiers. Macros exactes.
+- `DayItem = RecipeItem | FoodItem` (`RecipeItem = { version, entry }`, v1.14 ; `FoodItem = { food }`) : `itemPortion`
+  (`resolveEntry` ou `foodPortion`, portion sans partie fixe), `daySummary`, `aggregate`, liste de courses, feuille du
+  foyer et succès (protéines, variété) prennent les deux. Un aliment seul n'est pas une recette : il ne compte pas dans « recettes les plus utilisées ».
+- Fusion de deux entrées du même aliment au même moment : même unité, quantités additionnées ; sinon conversion en
+  grammes (au gramme), instantané de l'entrée existante conservé. `addEntries` et `replaceEntry` (v1.14) fusionnent
+  recettes et aliments selon leur identité.
 
-## 3. Calcul (`resolveEntry`, `withQuantity`)
+## 3. Écran Jour
 
-- `resolveEntry` : si `quantities` compte une valeur valide par ligne principale (`validQuantities`), facteur de
-  chaque ligne = quantité saisie / quantité de la ligne. Ni mise à la portion, ni cible de macros, ni avertissement
-  de remplacement (§3.4 v1.14), ni référence « avec la recette d'origine ». Liste invalide (autre version, longueur) :
-  ignorée, calcul automatique.
-- Partie fixe (cuisson, assaisonnement) : inchangée, comptée dans les kcal réelles.
-- `blocks` = `manualBlocks(kcal réelles)` = kcal arrondies à 50 kcal (`kcalToBlocks`), au moins 0,5 bloc.
-- `Portion.manual`, `Portion.manual_gap_kcal` = kcal réelles − blocs × 100. `delta_kcal` l'inclut : il reste « kcal
-  de ce qu'on pèse − kcal comptées ». Le compteur du jour reste blocs × 100, les macros du jour sont les réelles.
-- `withQuantity(version, entrée, indice, quantité)` (`dayEntries.ts`, pur) :
-  - quantités de départ : celles déjà saisies, sinon les quantités **affichées** (arrondies) de chaque ligne, dans
-    l'unité de la ligne. Ce qui est figé est ce que l'utilisateur voyait et pèse ;
-  - la ligne saisie prend la valeur donnée (unité affichée : cuillères en c. à café, converties) ;
-  - refus : ligne inconnue, valeur négative ou non finie, unité d'une autre famille, toutes les quantités à 0
-    (« retire plutôt la recette du menu »).
+- Bouton « Ajouter au menu » (au lieu de « Ajouter une recette »), feuille à deux onglets : 📖 Recettes (contenu v1.14
+  inchangé) et 🥕 Aliments.
+- Onglet Aliments : recherche commune (`FoodPicker` : mes aliments, base commune, génériques, Ciqual), scanner,
+  « Créer un aliment personnalisé » (retour au Jour, quantité demandée tout de suite, paramètre `ajout`), rappel du reste,
+  « Récents » : 6 aliments seuls au plus des 30 dernières journées, non archivés, kcal déjà au menu signalées.
+- Feuille de quantité (`FoodAmountForm`) : quantité, unité (`availableUnits`, unité par défaut de la recette :
+  `defaultUnit`), kcal et macros en direct, équivalent en grammes hors g, « Compléter le reste → N » (plus grande quantité, au
+  pas de l'unité, qui n'excède pas le reste du jour, comme une recette au demi-bloc inférieur ; masqué si le reste n'est
+  pas positif ou si un pas le dépasse déjà), moment (« Sans moment » par défaut).
+  Aliment sans kcal : ajout bloqué, lien « Compléter l'aliment ».
+- Ajout au même moment qu'une entrée du même aliment : fusion (§2), un seul élément au menu.
+- Au menu : pastille 🥕, quantité, macros, kcal ; pas de puces (ni remplacement ni cuisson). Détail : même formulaire (« Enregistrer », le reste disponible inclut
+  les kcal de l'entrée), « Voir l'aliment », « Retirer du menu ». Changer le moment vers un moment où l'aliment existe
+  déjà fusionne les deux entrées. Journée validée : lecture seule.
+- Aliment modifié depuis l'ajout (instantané différent des valeurs actuelles, ordre des clés ignoré) : repère « aliment
+  modifié » et bouton « L'aliment a changé : utiliser ses valeurs actuelles » (quantité gardée). Pas de bascule silencieuse.
+- « Comme hier » et application d'un modèle : valeurs actuelles de l'aliment ; aliment supprimé, ou devenu inutilisable
+  (kcal retirées, poids unitaire retiré), ignoré (et compté dans le message du modèle : « N éléments supprimés ignorés »). « Enregistrer comme modèle » garde les aliments.
 
-Exemple (pour 100 g : thon 116 kcal, riz 350 kcal, avocat 160 kcal). Recette : 100 g thon, 150 g riz, 50 g avocat.
-Entrée de 700 kcal : 97 g, 145 g, 49 g. Riz saisi à 120 g : 97 g, 120 g, 49 g, 610,9 kcal réelles, 600 kcal comptées,
-écart + 11 kcal.
+## 4. Feuille, courses, foyer, modèles
 
-## 4. Opérations sur une entrée à quantités saisies
+- Feuille du jour : une carte par aliment seul (quantité à peser), compté dans « Total par aliment ».
+- Feuille du foyer : un aliment au même moment regroupe les parts de chacun (`SharedRef` : recette ou aliment).
+- Liste de courses : les aliments seuls s'additionnent aux mêmes aliments des recettes.
+- Modèles : « 2 recettes · 1 aliment » ; kcal depuis l'instantané enregistré.
 
-- − / +, saisie des kcal, « = reste » (`withBlocks`) : quantités retirées, nouvelles kcal, calcul automatique.
-- Cible de macros réglée ou « Auto » : quantités retirées. La cible enregistrée est gardée mais sans effet tant que
-  les quantités sont saisies ; « Macros » propose les P et L réelles (`naturalTarget`).
-- « Recalculer » (`withoutQuantities`) : quantités retirées, kcal et cible de macros gardées.
-- Cuisson changée : quantités gardées, kcal recalculées avec la nouvelle partie fixe.
-- Remplacement d'une ligne interchangeable : la ligne remplacée garde les grammes de la macro de son rôle (règle de
-  la quantité de départ, v1.14 §3.3), arrondis au pas de son unité ; autres lignes inchangées ; kcal recalculées.
-  Retour à l'aliment par défaut : même règle.
-- Fusion de deux entrées (même identité) : blocs additionnés, quantités abandonnées.
-- Nouvelle version appliquée : quantités retirées. « Comme hier » dans la même version : gardées.
-- Journée validée : lecture seule, quantités non modifiables.
+## 5. Compatibilité : format du client 3
 
-## 5. Interface
+- Une app v1.14 rejette à la réception (validation stricte de `recipe_version_id` et `blocks`) une journée ou un modèle
+  contenant un aliment seul : la ligne est ignorée sur cet appareil. En modifiant ensuite sa propre copie antérieure de
+  la même journée, elle l'enverrait et la dernière écriture gagnerait (règle v1.5) : l'aliment seul serait perdu.
+- Migration 8 (`supabase/migrations/20261212000000_food_entries.sql`) : `min_client_format()` renvoie `3`. Client :
+  `CLIENT_FORMAT = 3`. Une app v1.14 (format 2) est refusée à l'envoi (`RPE18`, v1.14 §9.2), garde ses modifications
+  dans sa file d'envoi et les envoie après sa mise à jour. La lecture n'est pas bloquée.
+- Ordre indifférent : une app v1.15 envoie le format 3, accepté par la migration 7 comme par la migration 8.
+- Feuille du foyer et courses d'un membre encore en v1.14 : journées concernées comptées « reçues invalides » jusqu'à sa
+  mise à jour.
+- `household_shared_days` projette `entries` tel quel : pas d'autre changement serveur.
 
-- Feuille de détail, « Pour cette portion » : chaque quantité d'une ligne principale est un bouton (souligné en
-  pointillés). Il ouvre la feuille « {aliment} » : champ numérique (décimales à virgule), unité affichée, rappel
-  « Les autres ingrédients ne bougent pas. Les kcal de la recette suivent, arrondies à 50 kcal. », bouton Valider.
-- Sans quantités saisies : aide « Touche une quantité pour la modifier : les autres ne bougent pas, les kcal
-  suivent. ».
-- Avec : « Quantités saisies : 611 kcal, comptées 600 kcal. » (la seconde partie si l'écart arrondi n'est pas nul)
-  et bouton « Recalculer ».
-- Liste « Au menu » : étiquette « quantités saisies » (à la place de « macros réglées »).
-- Feuille du jour : « Quantités saisies : P · G · L » et « Écart avec les kcal comptées : ± N kcal ».
-- Validation à l'écriture (`dexieRepos`) et à la réception (`entities.ts`) : `validateQuantities`.
+## 6. Tests
 
-## 6. Serveur et compatibilité
-
-- Une app v1.14 copie les entrées champ par champ (`plainEntry`) : elle retirerait `quantities` d'une journée
-  qu'elle réenregistre, sans le signaler.
-- Migration 8 : `min_client_format()` renvoie `3` (`create or replace`, droits de la migration 7 conservés).
-- Client : `CLIENT_FORMAT = 3`. Une app v1.14 reçoit `RPE18` à l'envoi (message de mise à jour, v1.14 §9.2).
-- Lecture non bloquée : une app v1.14 affiche le calcul automatique aux kcal comptées, sans rien abîmer.
-- Ordre de déploiement : migration 8 avant l'app (workflow existant).
-
-## 7. Tests
-
-- Vitest (`tests/v115.test.ts`) : saisie (exemple de §3, valeur gardée, deuxième saisie, refus, plancher à 50 kcal,
-  cuillères, pièces), `resolveEntry` (liste invalide ignorée, cible sans effet, pas d'avertissement de remplacement),
-  `daySummary`, liste de courses, opérations de §4, validation à l'écriture et à la réception, `CLIENT_FORMAT`.
-- SQL (`entry_quantities.test.sql`) : `min_client_format() = 3`, format 2 refusé sans écriture, journée avec
-  quantités acceptée telle quelle, droits inchangés.
-
-## 8. Limites
-
-- L'écart entre kcal réelles et comptées peut atteindre 25 kcal par entrée.
-- Une entrée à quantités saisies ne suit plus les nouvelles kcal : les changer revient au calcul automatique.
-- Après un remplacement, la quantité du remplaçant est arrondie au pas de son unité (125 g, pas 126 g).
+`tests/v115.test.ts` : portion et kcal d'un aliment seul, journée mixte, pas de saisie, « Compléter le reste »,
+validation (écriture et réception), fusion (`addEntries`, `replaceEntry`), aliment modifié, progression, liste de courses, feuille du foyer, succès,
+modèles, écriture Dexie (proxys, refus, JSON de l'instantané). `supabase/tests/food_entries.test.sql` : format 2 refusé,
+journée avec un aliment seul acceptée au format 3.

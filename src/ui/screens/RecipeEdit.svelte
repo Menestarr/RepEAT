@@ -30,6 +30,7 @@
   import { formatAmount } from '../../domain/amountFormat';
   import { cookingContext, cookingSnapshotOf, overrideState } from '../../domain/cooking';
   import { conversionCandidates, typicalPortionKcal, type Candidate } from '../../domain/convert';
+  import { isFoodEntry, recipeVersionIds } from '../../domain/foodEntries';
   import { normalizeSpoons } from '../../domain/rounding';
   import {
     CATEGORIES,
@@ -176,9 +177,9 @@
     groupFoods = new Map([...foods].flatMap(([k, f]) => (f && !f.deleted_at ? [[k, f] as [string, Food]] : [])));
     if (!isNew) {
       const [days, templates] = await Promise.all([r.days.list(), r.templates.list()]);
-      const versionsOf = await r.recipes.getVersions(days.flatMap((d) => d.entries.map((e) => e.recipe_version_id)));
+      const versionsOf = await r.recipes.getVersions(days.flatMap((d) => recipeVersionIds(d.entries)));
       portionKcal = typicalPortionKcal(id, days, (v) => versionsOf.get(v)?.recipe_id);
-      usedBy = templates.filter((t) => t.entries.some((e) => e.recipe_id === id));
+      usedBy = templates.filter((t) => t.entries.some((e) => !isFoodEntry(e) && e.recipe_id === id));
     }
   }
 

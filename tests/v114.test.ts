@@ -39,6 +39,7 @@ import type {
   ExtraLine,
   Food,
   FoodSnapshot,
+  RecipeEntry,
   RecipeLine,
   RecipeVersion,
   Swap,
@@ -368,7 +369,7 @@ describe('validation des nouvelles entités et champs', () => {
 describe('identité et fusion des entrées', () => {
   const versions = new Map([[BOL.id, BOL]]);
   const recipeOf = (id: string) => versions.get(id)?.recipe_id;
-  const base: DayEntry = { recipe_version_id: BOL.id, blocks: 5, meal: 'dejeuner' };
+  const base: RecipeEntry = { recipe_version_id: BOL.id, blocks: 5, meal: 'dejeuner' };
   const saumon = withSwap(BOL, base, SLOT, { ...food({ id: 'saumon' }), ...SAUMON });
 
   it('remplacements différents : entrées distinctes ; même combinaison : fusionnées', () => {
@@ -377,7 +378,7 @@ describe('identité et fusion des entrées', () => {
     const day1 = addEntries([base], [saumon], recipeOf);
     expect(day1).toHaveLength(2);
     const day2 = addEntries(day1, [{ ...saumon, blocks: 2 }], recipeOf);
-    expect(day2.map((e) => e.blocks)).toEqual([5, 7]);
+    expect(day2.map((e) => (e as RecipeEntry).blocks)).toEqual([5, 7]);
   });
 
   it('changer un remplacement vers une combinaison déjà présente fusionne (blocs additionnés)', () => {
@@ -386,7 +387,7 @@ describe('identité et fusion des entrées', () => {
     expect(back.swaps).toBeUndefined();
     const r = replaceEntry(entries, 1, back, recipeOf);
     expect(r.entries).toHaveLength(1);
-    expect(r.entries[0]!.blocks).toBe(8);
+    expect((r.entries[0] as RecipeEntry).blocks).toBe(8);
     expect(r.index).toBe(0);
   });
 

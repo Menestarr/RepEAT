@@ -3,6 +3,7 @@
  */
 import { lineGrams, versionTotals } from './calc';
 import { MAIN_SHARE } from './cycleMatch';
+import { recipeEntries } from './foodEntries';
 import { latestByDate } from './progress';
 import { roundAmount } from './rounding';
 import type { CookingMode, Day, RecipeLine, RecipeVersion, Unit } from './types';
@@ -23,7 +24,7 @@ export function typicalPortionKcal(recipeId: string, days: readonly Day[], recip
     .sort((a, b) => (a.date < b.date ? 1 : -1))
     .slice(0, PORTION_DAYS);
   const kcals = validated
-    .flatMap((d) => d.entries)
+    .flatMap((d) => recipeEntries(d.entries))
     .filter((e) => recipeOf(e.recipe_version_id) === recipeId)
     .map((e) => e.blocks * 100)
     .sort((a, b) => a - b);

@@ -4,7 +4,7 @@
  */
 import { roleOf, solveRoleScales, type MacroSolution } from './macroTarget';
 import { isStrongRounding, normalizeSpoons, roundAmount } from './rounding';
-import type { FoodSnapshot, MacroRole, MacroTarget, RecipeLine, RecipeVersion } from './types';
+import type { FoodLine, FoodSnapshot, MacroRole, MacroTarget, RecipeLine, RecipeVersion } from './types';
 import { toGrams, type Amount } from './units';
 
 export { densityOf } from './units';
@@ -20,7 +20,7 @@ export class CalcError extends Error {}
 type Lines = Pick<RecipeVersion, 'lines'>;
 
 /** grams(line) : quantité saisie convertie en grammes (toutes unités, voir units.toGrams). */
-export function lineGrams(line: RecipeLine): number {
+export function lineGrams(line: FoodLine): number {
   return toGrams({ unit: line.unit, value: line.quantity }, line.food_snapshot);
 }
 
@@ -33,7 +33,7 @@ export function macrosForGrams(s: FoodSnapshot, grams: number): Macros {
   };
 }
 
-export function lineMacros(line: RecipeLine): Macros {
+export function lineMacros(line: FoodLine): Macros {
   return macrosForGrams(line.food_snapshot, lineGrams(line));
 }
 
@@ -126,7 +126,7 @@ export type PortionLine = {
 };
 
 /** Ligne du tableau des portions pour un facteur donné (arrondi au pas de l'unité, écart en kcal). */
-export function portionLine(line: RecipeLine, factor: number): PortionLine {
+export function portionLine(line: FoodLine, factor: number): PortionLine {
   const s = line.food_snapshot;
   const exact = normalizeSpoons({ unit: line.unit, value: line.quantity * factor });
   const rounded = roundAmount(exact, s);
