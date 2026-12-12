@@ -42,6 +42,6 @@ export function phaseEmoji(name: string): string {
   return '🎯';
 }
 
-/** Aliment seul de la journée (SPEC v1.14) : emoji et teinte de sa pastille. */
+/** Aliment seul de la journée (SPEC v1.15) : emoji et teinte de sa pastille. */
 export const FOOD_EMOJI = '🥕';
 export const FOOD_TINT = '#5f8f86';

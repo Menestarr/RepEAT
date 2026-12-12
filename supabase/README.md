@@ -10,7 +10,9 @@ migrations/                 schéma : entities, push_entities, delete_account, o
                             base commune des produits : products, scans, propositions, recherche (3) ;
                             durcissement : quotas, texte sûr, droits par défaut, consentement (4) ;
                             cycle menstruel : types d'entités cycleSettings et periods (5) ;
-                            journées partagées du foyer, abonnements au rappel, tâche pg_cron (6)
+                            journées partagées du foyer, abonnements au rappel, tâche pg_cron (6) ;
+                            cuisine : groupes, modes de cuisson, réglage personnel, format du client (7)
+                            aliments seuls dans la journée : format du client 3 (8)
 functions/off-product/      Edge Function du code-barres (proxy Open Food Facts)
 functions/send-reminders/   Edge Function du rappel de validation (web push, appelée par pg_cron)
 tests/                      tests SQL (npm run test:db), sur un Postgres local
@@ -188,6 +190,29 @@ Aucune fonction ni aucun droit ajouté.
 que la migration manque, un compte qui active le suivi du cycle voit sa synchronisation refusée (violation de
 `entities_kind`, affichée « Le serveur n'est pas à jour… » depuis la v1.13.1) ; rien n'est perdu, l'envoi repart à la
 synchronisation suivante (app rouverte, nouvelle modification) une fois la migration appliquée.
+
+### Migration 7 : recettes modulables, cuisson et assaisonnement (v1.14)
+
+`migrations/20261211000000_cooking.sql` ([SPEC-v1.14.md](../SPEC-v1.14.md) §9) :
+
+- `entities_kind` accepte `foodGroups`, `cookingModes` (catalogue : partagés par le foyer, déplacés par `move_catalog`)
+  et `cookingOverrides` (personnel : refusé sous un propriétaire foyer, `RPE09`).
+- `public.min_client_format()` (immuable, renvoie `2` ; `3` depuis la migration 8) et `push_entities(changes jsonb, client_format integer)` : un
+  format absent ou inférieur est refusé (`RPE18`, « Mets à jour l'app pour enregistrer. »), sans rien écrire. Relever le
+  format plus tard : une migration d'une ligne qui redéfinit `min_client_format()`.
+- L'ancienne signature `push_entities(changes jsonb)` lève toujours `RPE18` : une app v1.13 garde ses modifications dans
+  sa file d'envoi et les envoie après sa mise à jour. La lecture n'est pas bloquée.
+
+**Ordre** : migration 7 avant l'app (workflow *Supabase* à la fusion sur `main`, puis déploiement de l'app). Entre les
+deux, l'app v1.13 encore en service ne peut plus envoyer (quelques minutes). Une app v1.14 servie avant la migration
+voit « Le serveur n'est pas encore à jour… » (fonction absente, `PGRST202`) et reprend l'envoi ensuite.
+
+### Migration 8 : aliments seuls dans la journée (v1.15)
+
+`migrations/20261212000000_food_entries.sql` ([SPEC-v1.15.md](../SPEC-v1.15.md) §5) : `min_client_format()` renvoie
+`3`. Une app v1.14 rejette à la lecture une journée contenant un aliment seul et, en réenregistrant sa copie antérieure,
+l'effacerait : elle ne peut plus envoyer (`RPE18`) et garde ses modifications dans sa file d'envoi jusqu'à sa mise à
+jour. La lecture n'est pas bloquée. Ordre indifférent : une app v1.15 (format 3) est acceptée par la migration 7.
 
 ## 3. Authentification par code à usage unique
 

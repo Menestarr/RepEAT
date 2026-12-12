@@ -1,10 +1,10 @@
 <script lang="ts">
   /**
-   * Quantité d'un aliment seul dans la journée (SPEC v1.14 §3) : quantité et unité saisies, kcal et macros en direct,
+   * Quantité d'un aliment seul dans la journée (SPEC v1.15 §3) : quantité et unité saisies, kcal et macros en direct,
    * raccourci « Compléter le reste », moment du repas. La quantité est ramenée au pas de son unité à l'envoi.
    */
-  import { foodPortion } from '../../domain/calc';
-  import { foodQuantityForKcal, roundFoodQuantity } from '../../domain/dayEntries';
+  import { foodPortion } from '../../domain/entry';
+  import { foodQuantityForKcal, roundFoodQuantity } from '../../domain/foodEntries';
   import { formatAmount } from '../../domain/amountFormat';
   import { fmtInt, parseNumber } from '../../domain/format';
   import { normalizeSpoons } from '../../domain/rounding';

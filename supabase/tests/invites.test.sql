@@ -106,14 +106,14 @@ select tests.check(
 -- Arrivée : le catalogue personnel passe dans le foyer (dernière écriture gagnante), le reste ne bouge pas.
 select tests.act_as('bob');
 select public.leave_household();
-select public.push_entities(jsonb_build_array(
+select tests.push(jsonb_build_array(
   tests.entity('foods', '71000000-0000-4000-8000-000000000001', '2026-01-05T00:00:00.000Z', '{"name": "Récent"}'),
   tests.entity('foods', '71000000-0000-4000-8000-000000000002', '2026-01-01T00:00:00.000Z', '{"name": "Vieux"}'),
   tests.entity('recipeVersions', '71000000-0000-4000-8000-000000000003', '2026-01-01T00:00:00.000Z', '{"lines": [1]}'),
   tests.entity('templates', '71000000-0000-4000-8000-000000000004', '2026-01-01T00:00:00.000Z')));
 reset role;
 select tests.act_as('alice');
-select public.push_entities(jsonb_build_array(
+select tests.push(jsonb_build_array(
   tests.entity('foods', '71000000-0000-4000-8000-000000000001', '2026-01-02T00:00:00.000Z', '{"name": "Foyer"}')
     || jsonb_build_object('owner', public.my_household_id()),
   tests.entity('foods', '71000000-0000-4000-8000-000000000002', '2026-01-02T00:00:00.000Z', '{"name": "Foyer"}')

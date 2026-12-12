@@ -1,7 +1,7 @@
 import { repos } from '../data';
 import { computeAchievements, unseen, type AchievementState } from '../domain/achievements';
 import { todayLocal } from '../domain/dates';
-import { recipeVersionIds } from '../domain/dayEntries';
+import { recipeVersionIds } from '../domain/foodEntries';
 import { fmtSigned } from '../domain/format';
 import { computeProgress, type Progress } from '../domain/progress';
 import type { RecipeVersion } from '../domain/types';

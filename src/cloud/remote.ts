@@ -35,13 +35,29 @@ export const PULL_PAGE = 1000;
  */
 export type SyncErrorKind = 'network' | 'auth' | 'clock' | 'household' | 'server';
 
+/**
+ * Format des données envoyées par cette app (SPEC v1.14 §9.2), passé à chaque `push`. Le serveur refuse un format
+ * inférieur à min_client_format() (RPE18) : une app trop ancienne effacerait des champs qu'elle ne connaît pas.
+ * 3 : aliments seuls dans les journées et les modèles (SPEC v1.15 §5).
+ */
+export const CLIENT_FORMAT = 3;
+
 export class SyncError extends Error {
   constructor(
     readonly kind: SyncErrorKind,
     message: string,
+    /** Code d'erreur du serveur quand il change le comportement de l'app (RPE18 : mise à jour requise). */
+    readonly code?: string,
   ) {
     super(message);
   }
+}
+
+/** RPE18 : le serveur exige une app plus récente pour enregistrer. */
+export const UPDATE_REQUIRED_MESSAGE = "Une nouvelle version de l'app est disponible : mets-la à jour pour enregistrer.";
+
+export function isUpdateRequired(e: unknown): boolean {
+  return e instanceof SyncError && e.code === 'RPE18';
 }
 
 /** Migration du serveur pas encore appliquée (type d'entité refusé, fonction absente). */

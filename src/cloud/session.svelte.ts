@@ -38,4 +38,6 @@ export const syncView = $state({
   rejected: 0,
   /** Lignes du compte ignorées à la dernière récupération (invalides). */
   invalid: 0,
+  /** Le serveur refuse l'envoi tant que l'app n'est pas mise à jour (RPE18, v1.14 §9.2). */
+  updateRequired: false,
 });

@@ -1,4 +1,4 @@
-import { entryKcal, isFoodEntry } from './dayEntries';
+import { entryKcal, isFoodEntry } from './foodEntries';
 import type { Template } from './types';
 
 /** Tri des modèles : utilisés le plus récemment d'abord, puis jamais utilisés, par nom. */

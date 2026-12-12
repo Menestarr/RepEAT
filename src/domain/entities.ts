@@ -1,6 +1,6 @@
 import { isIsoDate } from './dates';
 import { validateCycleLength } from './cycle';
-import type { CycleSettings, Day, Food, Period, Phase, Recipe, RecipeVersion, Template } from './types';
+import type { CookingMode, CookingOverride, CycleSettings, Day, Food, FoodGroup, Period, Phase, Recipe, RecipeVersion, Template } from './types';
 import { CATEGORIES, MACRO_ROLES } from './types';
 import { UNITS } from './units';
 import { validateTolerance } from './validation';
@@ -20,6 +20,11 @@ export type EntityTables = {
   templates: Template[];
   cycleSettings: CycleSettings[];
   periods: Period[];
+  /** v1.14 : catalogue, partagé par le foyer. */
+  foodGroups: FoodGroup[];
+  cookingModes: CookingMode[];
+  /** v1.14 : personnel, jamais partagé. */
+  cookingOverrides: CookingOverride[];
 };
 export type EntityTableName = keyof EntityTables;
 
@@ -124,17 +129,8 @@ function checkRecipe(c: Checker, o: Obj) {
   c.timestamps(o);
 }
 
-function checkRecipeVersion(c: Checker, o: Obj) {
-  c.str(o, 'recipe_id');
-  c.str(o, 'created_at');
-  for (const l of c.arr(o, 'lines')) {
-    checkFoodLine(c, l);
-    if (l.role !== undefined) c.oneOf(l, 'role', MACRO_ROLES);
-  }
-}
-
-/** Aliment, instantané, quantité et unité : ligne de recette ou entrée aliment (SPEC v1.14). */
-function checkFoodLine(c: Checker, l: unknown): asserts l is Obj {
+/** Aliment, quantité, unité et instantané d'une ligne (recette, cuisson, assaisonnement). */
+function checkLineBase(c: Checker, l: unknown): Obj {
   if (!isObj(l)) throw c.err('ligne invalide.');
   c.str(l, 'food_id');
   c.num(l, 'quantity');
@@ -144,19 +140,40 @@ function checkFoodLine(c: Checker, l: unknown): asserts l is Obj {
   if (l.unit === 'u' && !(typeof s.unit_weight_g === 'number' && s.unit_weight_g > 0)) {
     throw c.err('ligne en unités sans poids unitaire.');
   }
+  return l;
 }
 
-/**
- * Entrée aliment d'une journée ou d'un modèle (SPEC v1.14 §1) : `food` seul, sans champ de recette ; quantité
- * strictement positive.
- */
-function checkFoodEntry(c: Checker, e: Obj) {
-  checkFoodLine(c, e.food);
-  if ((e.food.quantity as number) <= 0) throw c.err('« food.quantity » doit être strictement positive.');
-  for (const k of ['recipe_version_id', 'recipe_id', 'blocks', 'macros']) {
-    if (e[k] !== undefined) throw c.err(`entrée aliment avec « ${k} ».`);
+/** Ligne fixe par portion (v1.14 §2.3) : mêmes règles qu'une ligne de recette, quantité > 0. */
+function checkExtraLine(c: Checker, l: unknown) {
+  const o = checkLineBase(c, l);
+  if (!((o.quantity as number) > 0)) throw c.err('quantité de cuisson ou d’assaisonnement nulle ou négative.');
+}
+
+function checkCookingSnapshot(c: Checker, x: unknown) {
+  if (!isObj(x)) throw c.err('« cooking » invalide.');
+  c.str(x, 'mode_id');
+  c.str(x, 'name');
+  for (const l of c.arr(x, 'lines')) checkExtraLine(c, l);
+}
+
+function checkRecipeVersion(c: Checker, o: Obj) {
+  c.str(o, 'recipe_id');
+  c.str(o, 'created_at');
+  const slots = new Set<string>();
+  for (const l of c.arr(o, 'lines')) {
+    checkLineBase(c, l);
+    const x = l as Obj;
+    if (x.role !== undefined) c.oneOf(x, 'role', MACRO_ROLES);
+    c.str(x, 'group_id', true);
+    c.str(x, 'slot_id', true);
+    if ((x.group_id === undefined) !== (x.slot_id === undefined)) throw c.err('« group_id » et « slot_id » vont ensemble.');
+    if (typeof x.slot_id === 'string') {
+      if (slots.has(x.slot_id)) throw c.err('« slot_id » en double.');
+      slots.add(x.slot_id);
+    }
   }
-  checkMeal(c, e);
+  if (o.cooking !== undefined) checkCookingSnapshot(c, o.cooking);
+  if (o.extras !== undefined) for (const l of c.arr(o, 'extras')) checkExtraLine(c, l);
 }
 
 /** Cible de macros optionnelle d'une entrée (v1.2) : grammes ≥ 0. */
@@ -174,6 +191,20 @@ function checkMeal(c: Checker, e: Obj) {
   if (e.meal !== undefined) c.oneOf(e, 'meal', MEAL_IDS);
 }
 
+/** Champs d'une entrée de recette, interdits dans une entrée aliment. */
+const RECIPE_ENTRY_KEYS = ['recipe_version_id', 'recipe_id', 'blocks', 'macros', 'swaps', 'cooking', 'cooking_mode_id'];
+
+/**
+ * Entrée aliment seul d'une journée ou d'un modèle (SPEC v1.15 §1) : `food` (ligne avec instantané), sans champ de
+ * recette ; quantité strictement positive.
+ */
+function checkFoodEntry(c: Checker, e: Obj) {
+  const l = checkLineBase(c, e.food);
+  if (!((l.quantity as number) > 0)) throw c.err('« food.quantity » doit être strictement positive.');
+  for (const k of RECIPE_ENTRY_KEYS) if (e[k] !== undefined) throw c.err(`entrée aliment avec « ${k} ».`);
+  checkMeal(c, e);
+}
+
 function checkPhase(c: Checker, o: Obj) {
   c.str(o, 'name');
   c.num(o, 'kcal_target');
@@ -187,6 +218,20 @@ function checkPhase(c: Checker, o: Obj) {
     throw c.err('« tolerance_kcal » doit être un multiple de 50 compris entre 0 et 300.');
   }
   c.timestamps(o);
+}
+
+/** Remplacements d'une entrée (v1.14 §2.3) : `slot_id` uniques ; `withSnapshot` : instantané exigé (journée). */
+function checkSwaps(c: Checker, e: Obj, withSnapshot: boolean) {
+  if (e.swaps === undefined) return;
+  const seen = new Set<string>();
+  for (const s of c.arr(e, 'swaps')) {
+    if (!isObj(s)) throw c.err('remplacement invalide.');
+    c.str(s, 'slot_id');
+    c.str(s, 'food_id');
+    if (withSnapshot) checkSnapshot(c, s.food_snapshot);
+    if (seen.has(s.slot_id as string)) throw c.err('remplacement en double.');
+    seen.add(s.slot_id as string);
+  }
 }
 
 function checkDay(c: Checker, o: Obj) {
@@ -203,6 +248,8 @@ function checkDay(c: Checker, o: Obj) {
     c.num(e, 'blocks');
     checkMacros(c, e);
     checkMeal(c, e);
+    checkSwaps(c, e, true);
+    if (e.cooking !== undefined && e.cooking !== null) checkCookingSnapshot(c, e.cooking);
   }
   c.timestamps(o);
 }
@@ -219,8 +266,32 @@ function checkTemplate(c: Checker, o: Obj) {
     c.num(e, 'blocks');
     checkMacros(c, e);
     checkMeal(c, e);
+    checkSwaps(c, e, false);
+    if (e.cooking_mode_id !== undefined && e.cooking_mode_id !== null) c.str(e, 'cooking_mode_id');
   }
   c.str(o, 'last_used_at', true);
+  c.timestamps(o);
+}
+
+function checkFoodGroup(c: Checker, o: Obj) {
+  if (typeof o.name !== 'string' || !o.name.trim()) throw c.err('« name » doit être un texte non vide.');
+  const ids = c.arr(o, 'food_ids');
+  if (!ids.every((x) => typeof x === 'string' && x !== '')) throw c.err('« food_ids » doit être une liste de textes.');
+  if (new Set(ids).size !== ids.length) throw c.err('« food_ids » contient un doublon.');
+  c.bool(o, 'archived');
+  c.timestamps(o);
+}
+
+function checkCookingMode(c: Checker, o: Obj) {
+  if (typeof o.name !== 'string' || !o.name.trim()) throw c.err('« name » doit être un texte non vide.');
+  for (const l of c.arr(o, 'lines')) checkExtraLine(c, l);
+  c.bool(o, 'archived');
+  c.timestamps(o);
+}
+
+function checkCookingOverride(c: Checker, o: Obj) {
+  if (o.replacement_id !== null) c.str(o, 'replacement_id');
+  if (o.replacement_id === o.id) throw c.err('un mode ne peut pas se remplacer lui-même.');
   c.timestamps(o);
 }
 
@@ -254,6 +325,9 @@ const ENTITY_CHECKS: Record<EntityTableName, (c: Checker, o: Obj) => void> = {
   templates: checkTemplate,
   cycleSettings: checkCycleSettings,
   periods: checkPeriod,
+  foodGroups: checkFoodGroup,
+  cookingModes: checkCookingMode,
+  cookingOverrides: checkCookingOverride,
 };
 
 /**

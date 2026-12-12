@@ -6,7 +6,7 @@
   import { repos } from '../../data';
   import { formatParts, hintFor } from '../../domain/amountFormat';
   import { addDays, formatDateFr, isIsoDate, todayLocal } from '../../domain/dates';
-  import { recipeVersionIds } from '../../domain/dayEntries';
+  import { recipeVersionIds } from '../../domain/foodEntries';
   import { shoppingList, shoppingText, validatePeriod, type PersonDays, type ShoppingList } from '../../domain/shopping';
   import type { RecipeVersion } from '../../domain/types';
   import { shareOrCopyText } from '../../platform';

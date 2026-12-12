@@ -44,7 +44,7 @@ insert into allowed_funcs values
   ('accept_privacy(text)'), ('create_household(text)'), ('create_invite()'), ('delete_account()'), ('fold_text(text)'),
   ('has_unsafe_chars(text)'), ('household_members()'), ('join_household(text)'), ('leave_household()'),
   ('my_household()'), ('my_household_id()'), ('my_privacy_consent()'), ('note_product(text)'),
-  ('propose_product(text,text,text,numeric,numeric,numeric,numeric,text)'), ('push_entities(jsonb)'),
+  ('propose_product(text,text,text,numeric,numeric,numeric,numeric,text)'), ('push_entities(jsonb)'), ('push_entities(jsonb,integer)'), ('min_client_format()'),
   ('remove_member(uuid)'), ('rename_household(text)'), ('search_products(text)'),
   -- Migration 6 (v1.11).
   ('set_day_sharing(boolean,text)'), ('household_day_sharing()'), ('household_shared_days(date,date)'),

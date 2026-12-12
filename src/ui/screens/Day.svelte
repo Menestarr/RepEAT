@@ -1,20 +1,38 @@
 <script lang="ts">
   import { repos } from '../../data';
-  import { adjustableRoles, daySummary, foodKcal, foodPortion, naturalTarget, portion, type DayItem, type Portion } from '../../domain/calc';
+  import { adjustableRoles, daySummary, foodKcal, foodPortion, meetsTarget, naturalTarget, resolveEntry, type DayItem, type Portion } from '../../domain/entry';
+  import { foodOutdated, isFoodEntry, plainFoodEntry, plainFoodLine, recipeVersionIds, validateFoodLine } from '../../domain/foodEntries';
+  import { formatAmount } from '../../domain/amountFormat';
+  import { cookingContext, groupChoices } from '../../domain/cooking';
+  import {
+    addEntries,
+    entryFromTemplate,
+    entryIdentity,
+    entryKey,
+    moveToVersion,
+    newEntry,
+    plainEntry,
+    replaceEntry,
+    swapOf,
+    templateEntryOf,
+    withCooking,
+    withSwap,
+  } from '../../domain/dayEntries';
+  import { ROLE_EMOJI } from '../roleStyle';
   import { addDays, dayHeadingFr, isIsoDate, todayLocal } from '../../domain/dates';
   import { fillRemaining, wholeRecipeBlocks, type KcalInput } from '../../domain/dayInput';
-  import { foodOutdated, isFoodEntry, mergeFoodLines, recipeVersionIds } from '../../domain/dayEntries';
-  import { formatAmount } from '../../domain/amountFormat';
   import { fmtInt } from '../../domain/format';
   import { filterByQuery } from '../../ciqual/search';
   import {
     CATEGORIES,
     snapshotOf,
+    type CookingMode,
+    type CookingOverride,
     type Day,
     type DayEntry,
     type Food,
     type FoodEntry,
-    type FoodLine,
+    type FoodGroup,
     type MacroTarget,
     type Meal,
     type Phase,
@@ -22,7 +40,6 @@
     type RecipeEntry,
     type RecipeVersion,
     type Template,
-    type TemplateEntry,
     type Unit,
   } from '../../domain/types';
   import { defaultUnit } from '../../domain/units';
@@ -31,7 +48,8 @@
   import { PHASE_ADVICE } from '../../domain/cycleAdvice';
   import { MAX_PHASE_PICKS, phasePicks } from '../../domain/cycleMatch';
   import { suggest, type Suggestion } from '../../domain/suggest';
-  import { defaultMeal, entryKey, groupByMeal, mealLabel, sameSlot } from '../../domain/meals';
+  import { defaultMeal, groupByMeal, mealLabel, sameSlot } from '../../domain/meals';
+  import { roleOf } from '../../domain/macroTarget';
   import { canValidate } from '../../domain/progress';
   import { activePhase } from '../../domain/versions';
   import { currentPath, go, href, replace, route } from '../router.svelte';
@@ -44,7 +62,6 @@
   import CycleCard from '../components/CycleCard.svelte';
   import DayHero from '../components/DayHero.svelte';
   import FoodAmountForm from '../components/FoodAmountForm.svelte';
-  import FoodPicker from '../components/FoodPicker.svelte';
   import Icon from '../components/Icon.svelte';
   import KcalField from '../components/KcalField.svelte';
   import PortionTable from '../components/PortionTable.svelte';
@@ -53,6 +70,7 @@
   import { attempt, notify } from '../toast.svelte';
   import { confirmAction } from '../confirm.svelte';
   import MealPicker from '../components/MealPicker.svelte';
+  import FoodPicker from '../components/FoodPicker.svelte';
   import WeekStrip from '../components/WeekStrip.svelte';
   import { swipe } from '../swipe';
 
@@ -69,33 +87,45 @@
   let currents = $state(new Map<string, RecipeVersion>());
   let dayVersions = $state(new Map<string, RecipeVersion>());
   let templates = $state<Template[]>([]);
-  /** Aliments non supprimés (archivés compris) : valeurs actuelles des aliments seuls (SPEC v1.14). */
-  let foods = $state(new Map<string, Food>());
-  /** Aliments seuls des journées récentes, du plus récent au plus ancien (ids). */
-  let recentFoodIds = $state<string[]>([]);
   /** Suivi du cycle (v1.9) : durée moyenne et débuts de règles ; null si désactivé. */
   let cycle = $state<{ length: number; starts: string[] } | null>(null);
   let query = $state('');
   let templateName = $state('');
   let showTemplateForm = $state(false);
   let busy = $state(false);
-  /** Feuille « Ajouter au menu » et son onglet : recettes ou aliments (SPEC v1.14 §3). */
+  /** Feuille « Ajouter au menu » et son onglet : recettes ou aliments (SPEC v1.15 §3). */
   let addOpen = $state(false);
   let addTab = $state<'recettes' | 'aliments'>('recettes');
   /** Aliment choisi dans la feuille d'ajout, en attente de sa quantité. */
   let adding = $state<Food | null>(null);
-  /** Feuille « Modèles » (liste complète). */
-  let templatesOpen = $state(false);
-  /** Modèles proposés en tête de la feuille d'ajout ; les autres via « Tous les modèles… ». */
-  const RECENT_TEMPLATES = 3;
+  /** Aliments seuls des journées récentes, du plus récent au plus ancien (ids). */
+  let recentFoodIds = $state<string[]>([]);
   /** Aliments récents proposés dans l'onglet Aliments. */
   const RECENT_FOODS = 6;
   /** Journées parcourues pour les aliments récents. */
   const RECENT_FOOD_DAYS = 30;
+  /** Feuille « Modèles » (liste complète). */
+  let templatesOpen = $state(false);
+  /** Modèles proposés en tête de la feuille d'ajout ; les autres via « Tous les modèles… ». */
+  const RECENT_TEMPLATES = 3;
   /** Feuille « Plus » (⋯) : modèle, courses, recommencer (SPEC v1.13 §3). */
   let moreOpen = $state(false);
-  /** Feuille de détail : clé (version ou aliment, moment) de l'entrée ouverte (entryKey). */
+  /** Feuille de détail : clé (version ou aliment, moment, variante) de l'entrée ouverte (entryKey). */
   let detailId = $state<string | null>(null);
+  /**
+   * Cuisine (v1.14) : modes (archivés compris, pour les instantanés), réglages personnels, groupes, aliments
+   * (non supprimés, archivés compris : aussi valeurs actuelles des aliments seuls, v1.15).
+   */
+  let modes = $state<CookingMode[]>([]);
+  let overrides = $state<CookingOverride[]>([]);
+  let foodGroups = $state<FoodGroup[]>([]);
+  let foodsById = $state(new Map<string, Food>());
+  /** Sélecteur ouvert depuis une puce : aliment d'une ligne interchangeable, ou cuisson (v1.14 §5). */
+  let chooser = $state<{ key: string; kind: 'slot'; slot_id: string } | { key: string; kind: 'cooking' } | null>(null);
+  /** Le sélecteur reste rempli pendant sa fermeture (animation) : seule l'ouverture bascule. */
+  let chooserOpen = $state(false);
+  /** Recherche « Ajouter au groupe » ouverte dans le sélecteur. */
+  let addingToGroup = $state(false);
 
   // Retour depuis « Voir la recette » ou « Voir l'aliment » : `detail` rouvre la feuille, puis est retiré de l'URL
   // (fermer la feuille ne doit pas la rouvrir au prochain Précédent).
@@ -120,7 +150,7 @@
       });
   });
 
-  /** « Voir la recette » : l'entrée courante mémorise la feuille ouverte (Précédent et ‹ Retour y ramènent). */
+  /** « Voir la recette » ou « Voir l'aliment » : l'entrée courante mémorise la feuille ouverte (Précédent et ‹ Retour y ramènent). */
   function openWithReturn(path: string, key: string) {
     const here = withParam(withoutParam(currentPath(), 'detail'), 'detail', key);
     replace(here);
@@ -141,7 +171,7 @@
 
   async function load(d: string) {
     const r = repos();
-    const [ph, dd, yd, rs, cur, tpl, cs, periods, fs, all] = await Promise.all([
+    const [ph, dd, yd, rs, cur, tpl, cs, periods, md, ov, gr, fs, all] = await Promise.all([
       r.phases.list(),
       r.days.getByDate(d),
       r.days.getByDate(addDays(d, -1)),
@@ -150,6 +180,9 @@
       r.templates.list(),
       r.cycle.settings(),
       r.cycle.periods(),
+      r.cooking.allModes(),
+      r.cooking.overrides(),
+      r.cooking.groups({ includeArchived: true }),
       r.foods.list({ includeArchived: true }),
       r.days.list(),
     ]);
@@ -162,7 +195,10 @@
     currents = cur;
     dayVersions = versions;
     templates = tpl;
-    foods = new Map(fs.map((f) => [f.id, f]));
+    modes = md;
+    overrides = ov;
+    foodGroups = gr;
+    foodsById = new Map(fs.map((f) => [f.id, f]));
     recentFoodIds = recentFoods(all);
     cycle = cs?.cycle_length !== undefined ? { length: cs.cycle_length, starts: periods.map((p) => p.start_date) } : null;
     loaded = true;
@@ -185,20 +221,30 @@
   const phase = $derived(activePhase(phases, date));
   const readOnly = $derived(day?.status === 'validated');
   const recipeById = $derived(new Map(recipes.map((r) => [r.id, r])));
+  /** Réglage personnel de cuisson (v1.14 §2.2), appliqué aux entrées créées ici. */
+  const ctx = $derived(cookingContext(overrides, modes));
+  const groupById = $derived(new Map(foodGroups.map((g) => [g.id, g])));
+  const liveModes = $derived(modes.filter((m) => !m.archived).sort((a, b) => a.name.localeCompare(b.name, 'fr')));
 
-  type ItemBase = { key: string; item: DayItem; portion: Portion; kcal: number; name: string; emoji: string; tint: string; outdated: boolean };
+  const recipeOf = (versionId: string) => dayVersions.get(versionId)?.recipe_id;
+
+  type ItemBase = { key: string; index: number; item: DayItem; portion: Portion; kcal: number; name: string; emoji: string; tint: string; outdated: boolean };
   type RecipeMenuItem = ItemBase & { kind: 'recipe'; entry: RecipeEntry; version: RecipeVersion; recipe?: Recipe; adjustable: boolean };
+  /** Aliment seul (SPEC v1.15) ; `food` : l'aliment actuel, absent s'il a été supprimé. */
   type FoodMenuItem = ItemBase & { kind: 'food'; entry: FoodEntry; food?: Food };
   type MenuItem = RecipeMenuItem | FoodMenuItem;
+  type Item = RecipeMenuItem;
 
   const items = $derived(
-    (day?.entries ?? []).flatMap((e): MenuItem[] => {
+    (day?.entries ?? []).flatMap((e, index): MenuItem[] => {
       if (isFoodEntry(e)) {
-        const food = foods.get(e.food.food_id);
+        const f = foodsById.get(e.food.food_id);
+        const food = f && !f.deleted_at ? f : undefined;
         return [
           {
             kind: 'food',
             key: entryKey(e),
+            index,
             entry: e,
             item: { food: e.food },
             portion: foodPortion(e.food),
@@ -218,21 +264,33 @@
         {
           kind: 'recipe',
           key: entryKey(e),
+          index,
           entry: e,
-          item: e.macros ? { version: v, blocks: e.blocks, macros: e.macros } : { version: v, blocks: e.blocks },
-          portion: portion(v, e.blocks, e.macros),
+          item: { version: v, entry: e },
+          portion: resolveEntry(v, e),
           kcal: e.blocks * 100,
           name: recipe?.name ?? 'Recette supprimée',
           emoji: recipe ? CATEGORY_EMOJI[recipe.category] : '🍴',
           tint: recipe ? CATEGORY_TINT[recipe.category] : CATEGORY_TINT.autre,
           version: v,
           recipe,
-          adjustable: adjustableRoles(v).length >= 2,
+          adjustable: adjustableRoles(v, e).length >= 2,
           outdated: outdated(v),
         },
       ];
     }),
   );
+
+  /** Puces d'une entrée (v1.14 §5) : une par ligne interchangeable, et la cuisson si la recette ou l'entrée en a une. */
+  function chipsOf(i: Item) {
+    const slots = i.version.lines.flatMap((l) => {
+      if (!l.slot_id) return [];
+      const s = swapOf(i.entry, l.slot_id);
+      return [{ slot_id: l.slot_id, emoji: ROLE_EMOJI[roleOf(l)], name: s ? s.food_snapshot.name : l.food_snapshot.name, swapped: !!s }];
+    });
+    const hasCooking = !!i.version.cooking || i.entry.cooking !== undefined;
+    return { slots, cooking: hasCooking ? { name: i.portion.cooking?.name ?? 'Sans cuisson', changed: i.entry.cooking !== undefined } : null };
+  }
 
   /** « Au menu » groupé par moment (SPEC v1.11 §1) ; sans aucun moment renseigné, une seule liste sans en-tête. */
   const menuGroups = $derived(groupByMeal(items, (i) => i.entry.meal));
@@ -261,10 +319,12 @@
   });
 
   const recentFoodList = $derived(
-    recentFoodIds.flatMap((id) => {
-      const f = foods.get(id);
-      return f && !f.archived ? [f] : [];
-    }).slice(0, RECENT_FOODS),
+    recentFoodIds
+      .flatMap((id) => {
+        const f = foodsById.get(id);
+        return f && !f.archived && !f.deleted_at ? [f] : [];
+      })
+      .slice(0, RECENT_FOODS),
   );
 
   /** « Pour compléter » (SPEC v1.5 §2) : masqué pendant une recherche et en lecture seule. */
@@ -275,7 +335,11 @@
     const protTarget = phase?.prot_target_g;
     const fatTarget = phase?.fat_target_g;
     return suggest({
-      recipes: recipes.map((recipe) => ({ recipe, version: currents.get(recipe.id) })),
+      recipes: recipes.map((recipe) => {
+        const version = currents.get(recipe.id);
+        // Portion entière avec la cuisson que recevrait l'entrée (réglage personnel, v1.14 §8).
+        return version ? { recipe, version, entry: newEntry(version, 1, ctx) } : { recipe };
+      }),
       remainingKcal: summary.remaining_kcal,
       remainingProt: protTarget === undefined ? null : protTarget - summary.macros.prot,
       remainingFat: fatTarget === undefined ? null : fatTarget - summary.macros.fat,
@@ -314,11 +378,6 @@
     return !!cur && cur.id !== v.id;
   }
 
-  /** Recette d'une entrée du jour ('' pour un aliment seul ou une version inconnue). */
-  function recipeIdOf(e: DayEntry): string {
-    return isFoodEntry(e) ? '' : (dayVersions.get(e.recipe_version_id)?.recipe_id ?? '');
-  }
-
   /**
    * Entrées construites à partir de `day` ($state) : une copie superficielle garde des
    * objets imbriqués proxifiés (ex. `macros`), qu'IndexedDB refuse de cloner
@@ -347,124 +406,80 @@
     }
   }
 
-  /** Copie des entrées du jour, modifiable. */
-  function copyEntries(): DayEntry[] {
-    return (day?.entries ?? []).map((e) => ({ ...e }));
-  }
-
-  /** Emplacement d'une entrée : une recette à un moment (SPEC v1.11 §1). */
-  type Slot = { recipeId: string; meal?: Meal };
-
-  function findSlot(entries: DayEntry[], slot: Slot): number {
-    return entries.findIndex((e) => !isFoodEntry(e) && recipeIdOf(e) === slot.recipeId && sameSlot(e, slot));
-  }
-
-  function slotOf(e: RecipeEntry): Slot {
-    return { recipeId: recipeIdOf(e), meal: e.meal };
-  }
-
   /**
-   * Fixe les blocs d'une recette à un moment : `next` reçoit les blocs actuels
-   * (0 si absente) et renvoie la nouvelle valeur ; ≤ 0 retire l'entrée.
-   * Une entrée absente est ajoutée dans la version courante de la recette.
+   * Remplace l'entrée d'indice `at` (null : la retire). Une entrée qui prend l'identité d'une autre (moment,
+   * remplacements, cuisson) fusionne avec elle (v1.11 §1, v1.14 §5) ; la feuille de détail suit l'entrée.
    */
-  function updateBlocks(slot: Slot, next: (current: number) => number) {
-    const entries = copyEntries();
-    const idx = findSlot(entries, slot);
-    const found = idx >= 0 ? (entries[idx] as RecipeEntry) : undefined;
-    const n = Math.round(next(found?.blocks ?? 0) * 2) / 2;
-    if (found) {
-      if (n <= 0) entries.splice(idx, 1);
-      else found.blocks = n;
-    } else {
-      const cur = currents.get(slot.recipeId);
-      if (n <= 0 || !cur) return;
-      entries.push(withMeal({ recipe_version_id: cur.id, blocks: n }, slot.meal));
-      dayVersions = new Map([...dayVersions, [cur.id, cur]]);
+  function updateAt(at: number, next: (e: DayEntry) => DayEntry | null) {
+    const current = day?.entries ?? [];
+    const self = current[at];
+    if (!self) return;
+    const e = next(plainEntry(self));
+    if (e === null || (!isFoodEntry(e) && e.blocks <= 0)) {
+      void saveEntries(current.filter((_, i) => i !== at).map(plainEntry));
+      return;
     }
-    void saveEntries(entries);
+    const wasOpen = detailId === entryKey(self);
+    const r = replaceEntry(current, at, e, recipeOf);
+    if (wasOpen) detailId = entryKey(r.entries[r.index]!);
+    void saveEntries(r.entries);
+  }
+
+  /** Mise à jour d'une entrée de recette (une entrée d'aliment seul est laissée telle quelle). */
+  function updateRecipe(i: Item, next: (e: RecipeEntry) => DayEntry | null) {
+    updateAt(i.index, (e) => (isFoodEntry(e) ? e : next(e)));
   }
 
   /** Boutons − / + du détail : pas d'un demi-bloc (50 kcal). */
-  function changeBlocks(entry: RecipeEntry, delta: number) {
+  function changeBlocks(i: Item, delta: number) {
     // « − » jusqu'à 0 retire l'entrée : même confirmation que « Retirer du menu ».
-    if (entry.blocks + delta <= 0) return void removeEntry(entry);
-    updateBlocks(slotOf(entry), (b) => b + delta);
+    if (i.entry.blocks + delta <= 0) return void removeEntry(i);
+    updateRecipe(i, (e) => ({ ...e, blocks: Math.round((e.blocks + delta) * 2) / 2 }));
   }
 
   /** Saisie directe des kcal (KcalField) ; l'arrondi au demi-bloc est signalé. */
-  function commitKcal(entry: RecipeEntry, input: Exclude<KcalInput, { kind: 'invalid' }>) {
-    if (input.kind === 'remove') return void removeEntry(entry);
+  function commitKcal(i: Item, input: Exclude<KcalInput, { kind: 'invalid' }>) {
+    if (input.kind === 'remove') return void removeEntry(i);
     if (input.adjusted) notify(`Arrondi à ${fmtInt(input.blocks * 100)} kcal.`);
-    updateBlocks(slotOf(entry), () => input.blocks);
+    updateRecipe(i, (e) => ({ ...e, blocks: input.blocks }));
   }
 
-  async function removeEntry(entry: DayEntry) {
-    const food = isFoodEntry(entry);
-    const name = food ? entry.food.food_snapshot.name : (recipeById.get(recipeIdOf(entry))?.name ?? 'cette recette');
+  async function removeEntry(i: MenuItem) {
     const ok = await confirmAction({
       title: 'Retirer du menu ?',
-      message: food
-        ? `« ${name} » sera retiré de cette journée.`
-        : `« ${name} » sera retirée de cette journée, avec ses kcal et ses macros réglées.`,
+      message:
+        i.kind === 'food'
+          ? `« ${i.name} » sera retiré de cette journée.`
+          : `« ${i.recipe?.name ?? 'cette recette'} » sera retirée de cette journée, avec ses kcal et ses macros réglées.`,
       confirmLabel: 'Retirer',
     });
     if (!ok) return;
     detailId = null;
-    if (food) {
-      const at = (day?.entries ?? []).indexOf(entry);
-      if (at < 0) return;
-      const entries = copyEntries();
-      entries.splice(at, 1);
-      void saveEntries(entries);
-    } else updateBlocks(slotOf(entry), () => 0);
-  }
-
-  /** Index d'une autre entrée du même aliment au moment `meal` (identité d'un aliment seul : aliment et moment). */
-  function findFood(entries: DayEntry[], foodId: string, meal: Meal | undefined, except = -1): number {
-    return entries.findIndex((e, i) => i !== except && isFoodEntry(e) && e.food.food_id === foodId && sameSlot(e, { meal }));
+    updateAt(i.index, () => null);
   }
 
   /**
-   * Change le moment d'une entrée. La même recette (ou le même aliment) déjà présente au nouveau moment : les deux
-   * entrées fusionnent (blocs additionnés et règle de fusion des macros ; quantités additionnées pour un aliment).
+   * Change le moment d'une entrée. Même recette, mêmes remplacements et même cuisson déjà présents au nouveau
+   * moment : les deux entrées fusionnent (blocs additionnés, règle de fusion des macros). Même aliment seul : quantités
+   * additionnées (v1.15).
    */
-  function setMeal(entry: DayEntry, meal: Meal | undefined) {
-    if (sameSlot(entry, { meal })) return;
-    const at = (day?.entries ?? []).indexOf(entry);
-    const entries = copyEntries();
-    const self = entries[at];
-    if (!self) return;
-    if (isFoodEntry(self)) {
-      const other = findFood(entries, self.food.food_id, meal, at);
-      if (other >= 0) {
-        const target = entries[other] as FoodEntry;
-        target.food = mergeFoodLines(target.food, self.food);
-        entries.splice(at, 1);
-        detailId = entryKey(target);
-      } else {
-        setEntryMeal(self, meal);
-        detailId = entryKey(self);
-      }
-      void saveEntries(entries);
-      return;
-    }
-    const rid = recipeIdOf(self);
-    const target = entries.find((e, i): e is RecipeEntry => i !== at && !isFoodEntry(e) && recipeIdOf(e) === rid && sameSlot(e, { meal }));
-    if (target) {
-      mergeInto(target, self);
-      entries.splice(at, 1);
-      detailId = entryKey(target);
-    } else {
-      setEntryMeal(self, meal);
-      detailId = entryKey(self);
-    }
-    void saveEntries(entries);
+  function setMeal(i: MenuItem, meal: Meal | undefined) {
+    if (sameSlot(i.entry, { meal })) return;
+    updateAt(i.index, (e) => {
+      if (meal) e.meal = meal;
+      else delete e.meal;
+      return e;
+    });
   }
 
-  function setEntryMeal(e: DayEntry, meal: Meal | undefined) {
-    if (meal) e.meal = meal;
-    else delete e.meal;
+  /** Aliment d'une ligne interchangeable (l'aliment par défaut retire le remplacement). */
+  function setSwap(i: Item, slotId: string, food: Food) {
+    updateRecipe(i, (e) => withSwap(i.version, e, slotId, food));
+  }
+
+  /** Cuisson de l'entrée : un mode, ou null (aucune). */
+  function setCooking(i: Item, mode: CookingMode | null) {
+    updateRecipe(i, (e) => withCooking(i.version, e, mode));
   }
 
   /** Moment proposé pour une recette ajoutée à la journée (SPEC v1.11 §1). */
@@ -473,26 +488,36 @@
     return r ? defaultMeal(r.category, (day?.entries ?? []).map((e) => e.meal)) : undefined;
   }
 
-  function recipeInMenu(recipeId: string, meal: Meal | undefined): RecipeMenuItem | undefined {
-    return items.find((i): i is RecipeMenuItem => i.kind === 'recipe' && i.version.recipe_id === recipeId && sameSlot(i.entry, { meal }));
+  /** Entrée de même identité déjà au menu. */
+  function sameAs(e: RecipeEntry, recipeId: string): Item | undefined {
+    const id = entryIdentity(recipeId, e);
+    return items.find((i): i is Item => i.kind === 'recipe' && i.version.recipe_id === recipeId && entryIdentity(recipeId, i.entry) === id);
+  }
+
+  /** Versions courantes connues de recipeOf avant d'ajouter des entrées. */
+  function knowCurrents() {
+    dayVersions = new Map([...dayVersions, ...[...currents.values()].map((v) => [v.id, v] as [string, RecipeVersion])]);
   }
 
   /**
-   * Feuille d'ajout : une recette absente du moment proposé y est ajoutée entière (SPEC v1.2 §5) et la feuille
-   * reste ouverte pour en ajouter d'autres ; une recette déjà présente à ce moment ouvre son détail.
+   * Feuille d'ajout : une recette absente du moment proposé y est ajoutée entière (SPEC v1.2 §5) avec ses aliments
+   * par défaut et sa cuisson après réglage personnel (v1.14 §5), et la feuille reste ouverte pour en ajouter
+   * d'autres ; une entrée identique déjà au menu ouvre son détail.
    */
   function pickRecipe(r: Recipe) {
+    const cur = currents.get(r.id);
+    if (!cur) return;
     const meal = mealFor(r.id);
-    const inMenu = recipeInMenu(r.id, meal);
+    const blocks = wholeRecipeBlocks(cur, newEntry(cur, 1, ctx));
+    const e = newEntry(cur, blocks, ctx, { meal });
+    const inMenu = sameAs(e, r.id);
     if (inMenu) {
       addOpen = false;
       detailId = inMenu.key;
       return;
     }
-    const cur = currents.get(r.id);
-    if (!cur) return;
-    const blocks = wholeRecipeBlocks(cur);
-    updateBlocks({ recipeId: r.id, meal }, () => blocks);
+    knowCurrents();
+    void saveEntries(addEntries(day?.entries ?? [], [e], recipeOf));
     notify(`${r.name} ajouté${meal ? ` (${mealLabel(meal).toLowerCase()})` : ''} : ${fmtInt(blocks * 100)} kcal.`);
   }
 
@@ -502,203 +527,156 @@
     adding = f;
   }
 
+  type FoodAmount = { quantity: number; unit: Unit; meal: Meal | undefined };
+
   /**
-   * Ajoute un aliment seul (SPEC v1.14 §3). Déjà au menu au même moment : quantités additionnées (même unité, sinon
+   * Ajoute un aliment seul (SPEC v1.15 §3). Déjà au menu au même moment : quantités additionnées (même unité, sinon
    * en grammes), comme une recette ajoutée deux fois au même moment.
    */
-  async function addFood(f: Food, v: { quantity: number; unit: Unit; meal: Meal | undefined }) {
-    const line: FoodLine = { food_id: f.id, food_snapshot: snapshotOf(f), quantity: v.quantity, unit: v.unit };
-    const entries = copyEntries();
-    const at = findFood(entries, f.id, v.meal);
-    if (at >= 0) {
-      const target = entries[at] as FoodEntry;
-      target.food = mergeFoodLines(target.food, line);
-    } else entries.push(withMeal({ food: line }, v.meal));
-    if (await saveEntries(entries)) {
+  async function addFood(f: Food, v: FoodAmount) {
+    const e: FoodEntry = { food: { food_id: f.id, food_snapshot: snapshotOf(f), quantity: v.quantity, unit: v.unit } };
+    if (v.meal) e.meal = v.meal;
+    if (await saveEntries(addEntries(day?.entries ?? [], [e], recipeOf))) {
       adding = null;
-      notify(`${f.name} ajouté${v.meal ? ` (${mealLabel(v.meal).toLowerCase()})` : ''} : ${fmtInt(foodKcal(line))} kcal.`);
+      notify(`${f.name} ajouté${v.meal ? ` (${mealLabel(v.meal).toLowerCase()})` : ''} : ${fmtInt(foodKcal(e.food))} kcal.`);
     }
   }
 
   /** Détail d'un aliment seul : quantité, unité et moment (fusion si l'aliment existe déjà au nouveau moment). */
-  async function saveFood(entry: FoodEntry, v: { quantity: number; unit: Unit; meal: Meal | undefined }) {
-    const at = (day?.entries ?? []).indexOf(entry);
-    const entries = copyEntries();
-    const self = entries[at];
+  async function saveFood(i: FoodMenuItem, v: FoodAmount) {
+    const current = day?.entries ?? [];
+    const self = current[i.index];
     if (!self || !isFoodEntry(self)) return;
-    self.food = { ...self.food, quantity: v.quantity, unit: v.unit };
-    const other = sameSlot(self, { meal: v.meal }) ? -1 : findFood(entries, self.food.food_id, v.meal, at);
-    let result = self;
-    if (other >= 0) {
-      result = entries[other] as FoodEntry;
-      result.food = mergeFoodLines(result.food, self.food);
-      entries.splice(at, 1);
-    } else setEntryMeal(self, v.meal);
-    if (await saveEntries(entries)) {
-      detailId = null;
-      notify(`${result.food.food_snapshot.name} : ${fmtInt(foodKcal(result.food))} kcal${other >= 0 ? ', regroupé avec l’entrée existante' : ''}.`);
+    const next: FoodEntry = { food: { ...plainFoodLine(self.food), quantity: v.quantity, unit: v.unit } };
+    if (v.meal) next.meal = v.meal;
+    const r = replaceEntry(current, i.index, next, recipeOf);
+    const merged = r.entries.length < current.length;
+    if (!(await saveEntries(r.entries))) return;
+    detailId = null;
+    const result = r.entries[r.index];
+    if (result && isFoodEntry(result)) {
+      notify(`${result.food.food_snapshot.name} : ${fmtInt(foodKcal(result.food))} kcal${merged ? ', regroupé avec l’entrée existante' : ''}.`);
     }
   }
 
   /** Aliment modifié depuis l'ajout : l'utilisateur choisit de prendre ses valeurs actuelles (quantité gardée). */
-  function refreshFood(entry: FoodEntry) {
-    const cur = foods.get(entry.food.food_id);
+  function refreshFood(i: FoodMenuItem) {
+    const cur = i.food;
     if (!cur) return;
-    const entries = (day?.entries ?? []).map((e) => (e === entry ? { ...e, food: { ...e.food, food_snapshot: snapshotOf(cur) } } : { ...e }));
-    void saveEntries(entries);
+    updateAt(i.index, (e) => (isFoodEntry(e) ? { ...e, food: { ...e.food, food_snapshot: snapshotOf(cur) } } : e));
   }
 
   /**
-   * « + » d'une suggestion : ajoutée à la journée, ou fusionnée avec l'entrée de la recette
-   * déjà au menu. Entrée en mode macros : la cible gagne les P et L de la portion ajoutée,
-   * aux proportions de la recette (la cible réglée est gardée).
+   * Aliment seul d'un modèle ou de la veille, avec les valeurs actuelles de l'aliment (SPEC v1.15 §4). Aliment
+   * supprimé, ou devenu inutilisable (kcal manquantes, unité sans poids) : ignoré.
+   */
+  function currentFoodEntry(e: FoodEntry): FoodEntry | null {
+    const f = foodsById.get(e.food.food_id);
+    if (!f || f.deleted_at) return null;
+    const out: FoodEntry = { food: { ...plainFoodLine(e.food), food_snapshot: snapshotOf(f) } };
+    if (e.meal) out.meal = e.meal;
+    return validateFoodLine(out.food).length === 0 ? out : null;
+  }
+
+  /**
+   * « + » d'une suggestion : ajoutée à la journée, ou fusionnée avec l'entrée identique déjà au menu. Entrée en
+   * mode macros : la cible gagne les P et L de la portion ajoutée (la cible réglée est gardée).
    */
   async function addSuggestion(s: Suggestion) {
-    const meal = mealFor(s.recipe_id);
-    const inMenu = recipeInMenu(s.recipe_id, meal);
-    const macros = inMenu?.entry.macros ? naturalTarget(inMenu.version, s.blocks) : undefined;
-    dayVersions = new Map([...dayVersions, ...[...currents.values()].map((v) => [v.id, v] as [string, RecipeVersion])]);
-    const added = entriesFrom([withMeal(withMacros({ recipe_id: s.recipe_id, blocks: s.blocks }, macros), meal)]);
-    if (added.length === 0) return;
-    if (await saveEntries(mergeIntoDay(added))) notify(`${s.name} ajouté : ${fmtInt(s.blocks * 100)} kcal.`);
+    const cur = currents.get(s.recipe_id);
+    if (!cur) return;
+    const e = newEntry(cur, s.blocks, ctx, { meal: mealFor(s.recipe_id) });
+    if (sameAs(e, s.recipe_id)?.entry.macros) e.macros = naturalTarget(cur, e);
+    knowCurrents();
+    if (await saveEntries(addEntries(day?.entries ?? [], [e], recipeOf))) notify(`${s.name} ajouté : ${fmtInt(s.blocks * 100)} kcal.`);
   }
 
   /** Mode macros d'une entrée : cible P/L, ou undefined pour revenir aux proportions. */
-  function setMacros(entry: RecipeEntry, target: MacroTarget | undefined) {
-    const entries = (day?.entries ?? []).map((e): DayEntry => {
-      if (e !== entry || isFoodEntry(e)) return { ...e };
-      const { macros: _old, ...rest } = e;
-      return target ? { ...rest, macros: target } : rest;
+  function setMacros(i: Item, target: MacroTarget | undefined) {
+    updateRecipe(i, (e) => {
+      delete e.macros;
+      if (target) e.macros = { ...target };
+      return e;
     });
-    void saveEntries(entries);
   }
 
   /** « = reste » : la recette absorbe le reste du jour, au demi-bloc inférieur. */
-  function fillWithRemaining(entry: RecipeEntry) {
-    updateBlocks(slotOf(entry), (b) => fillRemaining(b, summary.remaining_kcal) ?? b);
+  function fillWithRemaining(i: Item) {
+    const b = fillRemaining(i.entry.blocks, summary.remaining_kcal);
+    if (b !== null) updateRecipe(i, (e) => ({ ...e, blocks: b }));
   }
 
-  /** Pas de bascule silencieuse : l'utilisateur choisit de passer à la version courante. */
-  function updateVersion(entry: RecipeEntry) {
-    const v = dayVersions.get(entry.recipe_version_id);
-    const cur = v && currents.get(v.recipe_id);
+  /**
+   * Pas de bascule silencieuse : l'utilisateur choisit de passer à la version courante. Remplacements gardés si leur
+   * ligne existe encore ; entrée sans cuisson propre : réglage personnel appliqué (v1.14 §2.2).
+   */
+  function updateVersion(i: Item) {
+    const cur = currents.get(i.version.recipe_id);
     if (!cur) return;
     dayVersions = new Map([...dayVersions, [cur.id, cur]]);
-    const entries: DayEntry[] = [];
-    for (const e of day?.entries ?? []) {
-      if (!isFoodEntry(e) && (e === entry || (e.recipe_version_id === cur.id && sameSlot(e, entry)))) {
-        const existing = entries.find((x): x is RecipeEntry => !isFoodEntry(x) && x.recipe_version_id === cur.id && sameSlot(x, entry));
-        if (existing) mergeInto(existing, e);
-        else entries.push(withMeal(withMacros({ recipe_version_id: cur.id, blocks: e.blocks }, e.macros), e.meal));
-      } else entries.push({ ...e });
-    }
-    void saveEntries(entries);
-  }
-
-  function withMacros<T extends { blocks: number }>(e: T, macros: MacroTarget | undefined): T & { macros?: MacroTarget } {
-    return macros ? { ...e, macros: { ...macros } } : e;
-  }
-
-  function withMeal<T extends object>(e: T, meal: Meal | undefined): T & { meal?: Meal } {
-    return meal ? { ...e, meal } : e;
-  }
-
-  /**
-   * Fusion de deux entrées d'une même recette : blocs additionnés ; cibles de macros
-   * additionnées si les deux en ont, sinon retour aux proportions de la recette.
-   */
-  function mergeInto(target: RecipeEntry, e: { blocks: number; macros?: MacroTarget }) {
-    target.blocks += e.blocks;
-    if (target.macros && e.macros) target.macros = { prot: target.macros.prot + e.macros.prot, fat: target.macros.fat + e.macros.fat };
-    else delete target.macros;
-  }
-
-  /** Fusion d'une entrée ajoutée dans une entrée existante du même emplacement (recette ou aliment). */
-  function mergeEntry(target: DayEntry, added: DayEntry) {
-    if (isFoodEntry(target) && isFoodEntry(added)) target.food = mergeFoodLines(target.food, added.food);
-    else if (!isFoodEntry(target) && !isFoodEntry(added)) mergeInto(target, added);
-  }
-
-  /** Même emplacement : même recette (ou même aliment) au même moment. */
-  function sameEntrySlot(a: DayEntry, b: DayEntry): boolean {
-    if (!sameSlot(a, b)) return false;
-    if (isFoodEntry(a) || isFoodEntry(b)) return isFoodEntry(a) && isFoodEntry(b) && a.food.food_id === b.food.food_id;
-    return recipeIdOf(a) === recipeIdOf(b);
-  }
-
-  /**
-   * Entrées du jour à partir d'entrées de modèle (ou de la veille) : version courante de chaque recette, valeurs
-   * actuelles de chaque aliment (SPEC v1.14 §4). Recette ou aliment supprimé : ignoré.
-   */
-  function entriesFrom(list: TemplateEntry[]): DayEntry[] {
-    const out: DayEntry[] = [];
-    for (const x of list) {
-      let e: DayEntry;
-      if (isFoodEntry(x)) {
-        const f = foods.get(x.food.food_id);
-        if (!f) continue;
-        e = withMeal({ food: { ...x.food, food_snapshot: snapshotOf(f) } }, x.meal);
-      } else {
-        const cur = currents.get(x.recipe_id);
-        const rec = recipeById.get(x.recipe_id);
-        if (!cur || !rec || rec.deleted_at) continue;
-        e = withMeal(withMacros({ recipe_version_id: cur.id, blocks: x.blocks }, x.macros), x.meal);
-      }
-      const existing = out.find((o) => sameEntrySlot(o, e));
-      if (existing) mergeEntry(existing, e);
-      else out.push(e);
-    }
-    return out;
-  }
-
-  /** Entrée de modèle équivalente (recette par son id, aliment tel quel). */
-  function toTemplateEntry(e: DayEntry, versions: ReadonlyMap<string, RecipeVersion>): TemplateEntry[] {
-    if (isFoodEntry(e)) return [withMeal({ food: { ...e.food } }, e.meal)];
-    const v = versions.get(e.recipe_version_id);
-    return v ? [withMeal(withMacros({ recipe_id: v.recipe_id, blocks: e.blocks }, e.macros), e.meal)] : [];
+    updateRecipe(i, (e) => moveToVersion(e, cur, ctx));
   }
 
   async function startFromYesterday() {
     if (!yesterday) return;
     const versions = await repos().recipes.getVersions(recipeVersionIds(yesterday.entries));
-    dayVersions = new Map([...dayVersions, ...[...currents.values()].map((v) => [v.id, v] as [string, RecipeVersion])]);
-    await saveEntries(entriesFrom(yesterday.entries.flatMap((e) => toTemplateEntry(e, versions))));
-  }
-
-  /**
-   * Entrées de la journée avec `added` : une recette (ou un aliment) déjà au menu au même moment reçoit l'ajout
-   * dans son entrée existante (sa version est conservée), comme avec « + ».
-   */
-  function mergeIntoDay(added: DayEntry[]): DayEntry[] {
-    const entries = copyEntries();
-    for (const a of added) {
-      const existing = entries.find((e) => sameEntrySlot(e, a));
-      if (existing) mergeEntry(existing, a);
-      else entries.push(a);
-    }
-    return entries;
+    knowCurrents();
+    // Entrées copiées telles quelles (remplacements, cuisson), dans la version courante de leur recette ; aliments
+    // seuls avec leurs valeurs actuelles.
+    const list = yesterday.entries.flatMap((e): DayEntry[] => {
+      if (isFoodEntry(e)) {
+        const f = currentFoodEntry(e);
+        return f ? [f] : [];
+      }
+      const v = versions.get(e.recipe_version_id);
+      const cur = v && currents.get(v.recipe_id);
+      const rec = v && recipeById.get(v.recipe_id);
+      return cur && rec && !rec.deleted_at ? [moveToVersion(e, cur)] : [];
+    });
+    await saveEntries(addEntries([], list, recipeOf));
   }
 
   /**
    * Applique un modèle (SPEC v1.4 §4) : journée vide, on part du modèle ; journée commencée,
-   * ses recettes s'ajoutent. Recette déjà au menu : kcal additionnées dans l'entrée existante
-   * (sa version est conservée), comme avec « + ».
+   * ses recettes et aliments s'ajoutent. Recette (ou aliment) déjà au menu : kcal (ou quantités) additionnées dans
+   * l'entrée existante (sa version est conservée), comme avec « + ».
    */
   async function applyTemplate(t: Template) {
     addOpen = false;
     templatesOpen = false;
-    dayVersions = new Map([...dayVersions, ...[...currents.values()].map((v) => [v.id, v] as [string, RecipeVersion])]);
+    knowCurrents();
     const wasEmpty = !day || day.entries.length === 0;
-    const added = entriesFrom(t.entries);
-    const wanted = new Set(t.entries.map((e) => (isFoodEntry(e) ? `aliment:${e.food.food_id}` : e.recipe_id)));
-    const kept = new Set(added.map((e) => (isFoodEntry(e) ? `aliment:${e.food.food_id}` : recipeIdOf(e))));
-    const skipped = [...wanted].filter((k) => !kept.has(k)).length;
-    if (!(await saveEntries(mergeIntoDay(added)))) return;
+    const swapFoods = await repos().foods.getMany([...new Set(t.entries.flatMap((e) => (isFoodEntry(e) ? [] : (e.swaps ?? []).map((s) => s.food_id))))]);
+    const added: DayEntry[] = [];
+    const skippedIds: string[] = [];
+    let ignored = 0;
+    for (const te of t.entries) {
+      if (isFoodEntry(te)) {
+        const f = currentFoodEntry(te);
+        if (f) added.push(f);
+        else skippedIds.push(`aliment:${te.food.food_id}`);
+        continue;
+      }
+      const cur = currents.get(te.recipe_id);
+      const rec = recipeById.get(te.recipe_id);
+      if (!cur || !rec || rec.deleted_at) {
+        skippedIds.push(te.recipe_id);
+        continue;
+      }
+      // Instantanés relus, réglage personnel appliqué sans cuisson enregistrée (v1.14 §5).
+      const a = entryFromTemplate(te, cur, swapFoods, ctx);
+      ignored += a.ignored;
+      added.push(a.entry);
+    }
+    if (!(await saveEntries(addEntries(day?.entries ?? [], addEntries([], added, recipeOf), recipeOf)))) return;
     void attempt(() => repos().templates.markUsed(t.id));
+    const skipped = new Set(skippedIds).size;
     const s = skipped > 1 ? 's' : '';
+    const r = ignored > 1 ? 's' : '';
     notify(
       `Modèle « ${t.name} » ${wasEmpty ? 'appliqué' : 'ajouté à la journée'}.` +
-        (skipped > 0 ? ` ${skipped} élément${s} supprimé${s} ignoré${s}.` : ''),
+        (skipped > 0 ? ` ${skipped} élément${s} supprimé${s} ignoré${s}.` : '') +
+        (ignored > 0 ? ` ${ignored} remplacement${r} n'existe${ignored > 1 ? 'nt' : ''} plus.` : ''),
     );
   }
 
@@ -723,7 +701,7 @@
 
   async function saveTemplate(e: SubmitEvent) {
     e.preventDefault();
-    const entries = (day?.entries ?? []).flatMap((x) => toTemplateEntry(x, dayVersions));
+    const entries = items.map((i) => (i.kind === 'food' ? plainFoodEntry(i.entry) : templateEntryOf(i.entry, i.version.recipe_id)));
     const ok = await attempt(() => repos().templates.create(templateName, $state.snapshot(entries)), 'Modèle enregistré.');
     if (ok) {
       templateName = '';
@@ -744,9 +722,44 @@
   /** Glissement (SPEC v1.13 §4) : vers la gauche, jour suivant ; vers la droite, jour précédent. */
   const onSwipe = swipe((dir) => goDate(addDays(date, -dir)));
 
-  /** kcal de la recette entière, au demi-bloc (valeur ajoutée par la feuille d'ajout). */
+  /** kcal de la recette entière, partie fixe comprise, au demi-bloc (valeur ajoutée par la feuille d'ajout). */
   function wholeKcal(v: RecipeVersion): number {
-    return wholeRecipeBlocks(v) * 100;
+    return wholeRecipeBlocks(v, newEntry(v, 1, ctx)) * 100;
+  }
+
+  /** Item ouvert dans le sélecteur de puce. */
+  const chosen = $derived(chooser ? items.find((i): i is Item => i.kind === 'recipe' && i.key === chooser!.key) : undefined);
+
+  /** Aliments proposés pour une ligne interchangeable : défaut en tête, puis le groupe (archivés et supprimés masqués). */
+  function slotFoods(i: Item, slotId: string): { food: Food; isDefault: boolean }[] {
+    const line = i.version.lines.find((l) => l.slot_id === slotId);
+    if (!line) return [];
+    const ids = groupChoices(line.food_id, line.group_id ? groupById.get(line.group_id) : undefined);
+    return ids.flatMap((id, n): { food: Food; isDefault: boolean }[] => {
+      const f = foodsById.get(id);
+      if (n === 0) return [{ food: f ?? ({ ...line.food_snapshot, id: line.food_id } as Food), isDefault: true }];
+      return f && !f.archived && !f.deleted_at && f.kcal_100g !== null ? [{ food: f, isDefault: false }] : [];
+    });
+  }
+
+  function choose(c: NonNullable<typeof chooser>) {
+    addingToGroup = false;
+    chooser = c;
+    chooserOpen = true;
+  }
+
+  /** « Ajouter au groupe » (changement partagé), puis choix de cet aliment pour l'entrée. */
+  async function addToGroupAndPick(i: Item, slotId: string, food: Food) {
+    const line = i.version.lines.find((l) => l.slot_id === slotId);
+    if (!line?.group_id) return;
+    if (food.kcal_100g === null) return notify(`« ${food.name} » n'a pas de valeur kcal : complète-la avant de l'utiliser.`);
+    const g = await attempt(() => repos().cooking.addToGroup(line.group_id!, food.id));
+    if (!g) return;
+    foodGroups = foodGroups.map((x) => (x.id === g.id ? g : x));
+    foodsById = new Map([...foodsById, [food.id, food]]);
+    addingToGroup = false;
+    chooserOpen = false;
+    setSwap(i, slotId, food);
   }
 </script>
 
@@ -819,7 +832,8 @@
         <ul class="menu">
           {#each g.items as i (i.key)}
             {@const m = i.portion.macros}
-            <li>
+            {@const chips = i.kind === 'recipe' ? chipsOf(i) : null}
+            <li class="entry-card">
               <button class="entry" onclick={() => (detailId = i.key)} aria-label="{i.name}, {fmtInt(i.kcal)} kcal : détails">
                 <span class="emoji" aria-hidden="true" style="--tint: {i.tint}">{i.emoji}</span>
                 <span class="grow text">
@@ -834,6 +848,10 @@
                 <span class="kcal num"><strong>{fmtInt(i.kcal)}</strong><span class="small muted">kcal</span></span>
                 <Icon name="chevron" size={18} />
               </button>
+              {#if i.kind === 'recipe' && chips && (chips.slots.length > 0 || chips.cooking)}
+                {@render chipRow(i, chips)}
+              {/if}
+              {#each i.portion.warnings as w (w)}<p class="small warn-text entry-warn">{w}</p>{/each}
             </li>
           {/each}
         </ul>
@@ -972,9 +990,9 @@
   {/if}
 </BottomSheet>
 
-<!-- Onglet Aliments (SPEC v1.14 §3) : recherche (mes aliments, base commune, génériques, Ciqual), scan, aliments récents. -->
+<!-- Onglet Aliments (SPEC v1.15 §3) : recherche (mes aliments, base commune, génériques, Ciqual), scan, aliments récents. -->
 {#snippet foodTab()}
-  <FoodPicker label="Rechercher un aliment" scan onpick={pickFood} oncreate={(code) => leaveForFood(code ? `/aliment/new?codebarre=${code}` : '/aliment/new')} />
+  <FoodPicker id="add-food-q" label="Rechercher un aliment" scan onpick={pickFood} oncreate={(code) => leaveForFood(code ? `/aliment/new?codebarre=${code}` : '/aliment/new')} />
   {#if summary.remaining_kcal > 0}
     <p class="small muted remaining num">Reste {fmtInt(summary.remaining_kcal)} kcal : choisis un aliment, puis « Compléter le reste ».</p>
   {/if}
@@ -1075,60 +1093,72 @@
   {#if detail?.kind === 'food'}
     {@render foodDetail(detail)}
   {:else if detail}
-      {@const rid = detail.version.recipe_id}
-      {@const name = detail.name}
-      {@const fill = fillRemaining(detail.entry.blocks, summary.remaining_kcal)}
-      {#if readOnly}
-        <p class="ro num"><strong>{fmtInt(detail.entry.blocks * 100)} kcal</strong></p>
-      {:else}
-        <div class="stepper">
-          <button class="round step" aria-label="Retirer 50 kcal" disabled={busy} onclick={() => changeBlocks(detail.entry, -0.5)}>−</button>
-          <KcalField big blocks={detail.entry.blocks} label="kcal de {name}" disabled={busy} oncommit={(r) => commitKcal(detail.entry, r)} />
-          <button class="round step" aria-label="Ajouter 50 kcal" disabled={busy} onclick={() => changeBlocks(detail.entry, 0.5)}>+</button>
-        </div>
-        {#if fill !== null}
-          <button class="fill" disabled={busy} onclick={() => fillWithRemaining(detail.entry)}>
-            Compléter avec le reste → {fmtInt(fill * 100)} kcal
-          </button>
-        {/if}
+    {@const rid = detail.version.recipe_id}
+    {@const name = detail.recipe?.name ?? 'Recette supprimée'}
+    {@const fill = fillRemaining(detail.entry.blocks, summary.remaining_kcal)}
+    {#if readOnly}
+      <p class="ro num"><strong>{fmtInt(detail.entry.blocks * 100)} kcal</strong></p>
+    {:else}
+      <div class="stepper">
+        <button class="round step" aria-label="Retirer 50 kcal" disabled={busy} onclick={() => changeBlocks(detail, -0.5)}>−</button>
+        <KcalField big blocks={detail.entry.blocks} label="kcal de {name}" disabled={busy} oncommit={(r) => commitKcal(detail, r)} />
+        <button class="round step" aria-label="Ajouter 50 kcal" disabled={busy} onclick={() => changeBlocks(detail, 0.5)}>+</button>
+      </div>
+      {#if fill !== null}
+        <button class="fill" disabled={busy} onclick={() => fillWithRemaining(detail)}>
+          Compléter avec le reste → {fmtInt(fill * 100)} kcal
+        </button>
       {/if}
+    {/if}
 
-      <h3 class="sub-title">Moment</h3>
-      {#if readOnly}
-        <p class="ro">{mealLabel(detail.entry.meal)}</p>
-      {:else}
-        <MealPicker value={detail.entry.meal} disabled={busy} onchange={(m) => setMeal(detail.entry, m)} />
+    <h3 class="sub-title">Moment</h3>
+    {#if readOnly}
+      <p class="ro">{mealLabel(detail.entry.meal)}</p>
+    {:else}
+      <MealPicker value={detail.entry.meal} disabled={busy} onchange={(m) => setMeal(detail, m)} />
+    {/if}
+
+    {@const chips = chipsOf(detail)}
+    {#if chips.slots.length > 0 || chips.cooking}
+      <h3 class="sub-title">Aliments et cuisson</h3>
+      {@render chipRow(detail, chips)}
+    {/if}
+
+    <h3 class="sub-title">Pour cette portion</h3>
+    {#each detail.portion.warnings as w (w)}<p class="small warn-text">{w}</p>{/each}
+    <PortionTable lines={detail.portion.lines} fixed={detail.portion.fixed} compact />
+    {#if detail.portion.reference && !detail.entry.macros && Math.round(detail.portion.macros.fat) !== Math.round(detail.portion.reference.fat)}
+      <p class="small muted num">
+        L {fmtInt(detail.portion.macros.fat)} g, {fmtInt(detail.portion.reference.fat)} g avec la recette d'origine
+      </p>
+    {/if}
+
+    <h3 class="sub-title">Macros</h3>
+    <MacroFields
+      {name}
+      target={detail.entry.macros}
+      natural={naturalTarget(detail.version, detail.entry)}
+      achieved={detail.portion.macros}
+      exact={detail.entry.macros ? meetsTarget(detail.portion.macros, detail.entry.macros) : true}
+      adjustable={detail.adjustable}
+      {readOnly}
+      disabled={busy}
+      oncommit={(t) => setMacros(detail, t)}
+    />
+
+    {#if !readOnly}
+      {#if outdated(detail.version)}
+        <button class="update" onclick={() => updateVersion(detail)}>La recette a changé : utiliser la nouvelle version</button>
       {/if}
-
-      <h3 class="sub-title">Pour cette portion</h3>
-      <PortionTable lines={detail.portion.lines} compact />
-
-      <h3 class="sub-title">Macros</h3>
-      <MacroFields
-        {name}
-        target={detail.entry.macros}
-        natural={naturalTarget(detail.version, detail.entry.blocks)}
-        achieved={detail.portion.macros}
-        exact={detail.portion.solution?.exact ?? true}
-        adjustable={detail.adjustable}
-        {readOnly}
-        disabled={busy}
-        oncommit={(t) => setMacros(detail.entry, t)}
-      />
-
-      {#if !readOnly}
-        {#if detail.outdated}
-          <button class="update" onclick={() => updateVersion(detail.entry)}>La recette a changé : utiliser la nouvelle version</button>
-        {/if}
-        <div class="detail-actions">
-          {#if detail.recipe}<button onclick={() => openWithReturn(`/recette/${rid}`, detail.key)}>Voir la recette</button>{/if}
-          <button class="ghost danger-text" disabled={busy} onclick={() => removeEntry(detail.entry)}>Retirer du menu</button>
-        </div>
-      {/if}
+      <div class="detail-actions">
+        {#if detail.recipe}<button onclick={() => openWithReturn(`/recette/${rid}`, detail.key)}>Voir la recette</button>{/if}
+        <button class="ghost danger-text" disabled={busy} onclick={() => removeEntry(detail)}>Retirer du menu</button>
+      </div>
+    {/if}
   {/if}
 </BottomSheet>
 
-<!-- Détail d'un aliment seul (SPEC v1.14 §3) : quantité, unité et moment ; lecture seule une fois validée. -->
+<!-- Détail d'un aliment seul (SPEC v1.15 §3) : quantité, unité et moment ; lecture seule une fois validée. -->
 {#snippet foodDetail(d: FoodMenuItem)}
   {@const snap = d.entry.food.food_snapshot}
   {#if readOnly}
@@ -1148,18 +1178,111 @@
         submitLabel="Enregistrer"
         disabled={busy}
         oncomplete={() => d.food && openWithReturn(`/aliment/${d.food.id}`, d.key)}
-        onsubmit={(v) => saveFood(d.entry, v)}
+        onsubmit={(v) => saveFood(d, v)}
       />
     {/key}
     {#if d.outdated}
-      <button class="update" disabled={busy} onclick={() => refreshFood(d.entry)}>L'aliment a changé : utiliser ses valeurs actuelles</button>
+      <button class="update" disabled={busy} onclick={() => refreshFood(d)}>L'aliment a changé : utiliser ses valeurs actuelles</button>
     {/if}
     <div class="detail-actions">
       {#if d.food}<button onclick={() => openWithReturn(`/aliment/${d.food!.id}`, d.key)}>Voir l'aliment</button>{/if}
-      <button class="ghost danger-text" disabled={busy} onclick={() => removeEntry(d.entry)}>Retirer du menu</button>
+      <button class="ghost danger-text" disabled={busy} onclick={() => removeEntry(d)}>Retirer du menu</button>
     </div>
   {/if}
 {/snippet}
+
+<!-- Puces d'une entrée (v1.14 §5) : lignes interchangeables et cuisson ; un appui ouvre le sélecteur. -->
+{#snippet chipRow(i: Item, chips: ReturnType<typeof chipsOf>)}
+  <div class="chips">
+    {#each chips.slots as c (c.slot_id)}
+      <button
+        class="chip-btn"
+        class:swapped={c.swapped}
+        disabled={readOnly || busy}
+        aria-label="{c.name} : changer d'aliment"
+        onclick={() => choose({ key: i.key, kind: 'slot', slot_id: c.slot_id })}
+      >
+        <span aria-hidden="true">{c.emoji}</span> {c.name}{#if !readOnly} <span aria-hidden="true">▾</span>{/if}
+      </button>
+    {/each}
+    {#if chips.cooking}
+      <button
+        class="chip-btn"
+        class:swapped={chips.cooking.changed}
+        disabled={readOnly || busy}
+        aria-label="Cuisson : {chips.cooking.name}, changer"
+        onclick={() => choose({ key: i.key, kind: 'cooking' })}
+      >
+        <span aria-hidden="true">🍳</span> {chips.cooking.name}{#if !readOnly} <span aria-hidden="true">▾</span>{/if}
+      </button>
+    {/if}
+  </div>
+{/snippet}
+
+<BottomSheet
+  open={chooserOpen && !!chosen}
+  title={chooser?.kind === 'cooking' ? 'Cuisson' : 'Aliment'}
+  onclose={() => ((chooserOpen = false), (addingToGroup = false))}
+>
+  {#if chooser && chosen}
+    {@const i = chosen}
+    {#if chooser.kind === 'slot'}
+      {@const slotId = chooser.slot_id}
+      {@const current = swapOf(i.entry, slotId)?.food_id ?? i.version.lines.find((l) => l.slot_id === slotId)?.food_id}
+      {@const line = i.version.lines.find((l) => l.slot_id === slotId)}
+      {@const group = line?.group_id ? groupById.get(line.group_id) : undefined}
+      {#if group}<p class="small muted sheet-intro">Groupe « {group.name} »</p>{/if}
+      <ul class="picks">
+        {#each slotFoods(i, slotId) as c (c.food.id)}
+          <li>
+            <button class="pick" class:in={c.food.id === current} disabled={busy} onclick={() => ((chooserOpen = false), setSwap(i, slotId, c.food))}>
+              <span class="grow">{c.food.name}</span>
+              {#if c.isDefault}<span class="badge">par défaut</span>{/if}
+              {#if c.food.id === current}<span class="badge ok">✓</span>{/if}
+            </button>
+          </li>
+        {/each}
+      </ul>
+      {#if group}
+        {#if addingToGroup}
+          <div class="add-group">
+            <FoodPicker
+              id="group-food-q"
+              label="Ajouter au groupe « {group.name} » (partagé)"
+              exclude={[line!.food_id, ...group.food_ids]}
+              onpick={(f) => addToGroupAndPick(i, slotId, f)}
+            />
+          </div>
+        {:else}
+          <button class="ghost add-group-btn" onclick={() => (addingToGroup = true)}>+ Ajouter au groupe</button>
+        {/if}
+      {/if}
+    {:else}
+      {@const current = i.portion.cooking?.mode_id ?? null}
+      <ul class="picks">
+        {#each liveModes as m (m.id)}
+          <li>
+            <button class="pick" class:in={m.id === current} disabled={busy} onclick={() => ((chooserOpen = false), setCooking(i, m))}>
+              <span class="grow">{m.name}</span>
+              {#if m.id === i.version.cooking?.mode_id}<span class="badge">recette</span>{/if}
+              {#if m.id === current}<span class="badge ok">✓</span>{/if}
+            </button>
+          </li>
+        {/each}
+        {#if current !== null && !liveModes.some((m) => m.id === current)}
+          <li><span class="pick in"><span class="grow">{i.portion.cooking?.name}</span><span class="badge ok">✓</span></span></li>
+        {/if}
+        <li>
+          <button class="pick" class:in={current === null} disabled={busy} onclick={() => ((chooserOpen = false), setCooking(i, null))}>
+            <span class="grow">Aucune</span>
+            {#if current === null}<span class="badge ok">✓</span>{/if}
+          </button>
+        </li>
+      </ul>
+      <p class="small muted sheet-intro">Régler les modes : <a href={href('/reglages')}>Réglages</a>.</p>
+    {/if}
+  {/if}
+</BottomSheet>
 
 <style>
   .datebar {
@@ -1507,7 +1630,45 @@
   .tpl-form {
     padding: 0.5rem;
   }
-  /* Onglets de la feuille d'ajout (SPEC v1.14 §3). */
+  .entry-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.3rem;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    padding: 0 0.25rem;
+  }
+  .chip-btn {
+    min-height: 34px;
+    padding: 0.15rem 0.7rem;
+    border-radius: 999px;
+    background: var(--surface-2);
+    border-color: transparent;
+    color: var(--text);
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+  .chip-btn.swapped {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .chip-btn:disabled {
+    opacity: 1;
+  }
+  .entry-warn {
+    margin: 0 0.25rem;
+  }
+  .add-group {
+    margin-top: 0.75rem;
+  }
+  .add-group-btn {
+    margin-top: 0.5rem;
+    color: var(--accent);
+  }
+  /* Onglets de la feuille d'ajout (SPEC v1.15 §3). */
   .tabs {
     display: grid;
     grid-template-columns: 1fr 1fr;

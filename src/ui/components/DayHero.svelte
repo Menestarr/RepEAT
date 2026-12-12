@@ -5,7 +5,7 @@
    * Avec une cible de protéines (SPEC v1.5 §1) ou de lipides (SPEC v1.10 §3), ou de glucides calculée (§5 bis), la ligne correspondante indique le reste.
    * v1.13 : trois mini-anneaux (🥩 🍚 🥑) remplacent la barre ; rempli = valeur / cible, ou part des kcal sans cible.
    */
-  import type { DaySummary } from '../../domain/calc';
+  import type { DaySummary } from '../../domain/entry';
   import { fmtInt, fmtSigned } from '../../domain/format';
   import { KCAL_PER_G } from '../../domain/macroTarget';
   import { MACROS, phaseEmoji, type MacroKey } from '../categoryStyle';

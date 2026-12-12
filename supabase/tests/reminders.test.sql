@@ -95,7 +95,7 @@ select tests.check((select count(*) from public.claim_due_reminders('2026-03-11T
 
 -- Journée validée : pas de rappel ; brouillon : rappel ; doublon de date : la plus récente compte.
 select tests.act_as('alice');
-select public.push_entities(jsonb_build_array(
+select tests.push(jsonb_build_array(
   tests.entity('days', '80000000-0000-4000-8000-000000000001', '2026-01-01T00:00:00.000Z',
     '{"date": "2026-03-11", "status": "validated", "kcal_target_snapshot": 1900, "entries": []}'),
   tests.entity('days', '80000000-0000-4000-8000-000000000002', '2026-01-02T00:00:00.000Z',

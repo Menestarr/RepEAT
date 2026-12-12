@@ -3,9 +3,9 @@
  * fournies par l'appelant (journées de l'appareil, et journées partagées du foyer lues en ligne).
  */
 import { formatParts } from './amountFormat';
-import { aggregate, itemKcal, itemPortion, type AggregatedLine, type DayItem, type Portion } from './calc';
+import { aggregate, aggregatePortions, itemKcal, itemPortion, type AggregatedLine, type DayItem, type Portion } from './entry';
+import { entryItem, isFoodEntry } from './foodEntries';
 import { addDays } from './dates';
-import { entryItem, isFoodEntry } from './dayEntries';
 import { groupByMeal } from './meals';
 import { latestByDate } from './progress';
 import type { Day, DayEntry, MacroTarget, Meal, RecipeVersion } from './types';
@@ -77,7 +77,7 @@ export function shoppingList(people: PersonDays[], versions: ReadonlyMap<string,
           continue;
         }
         items.push(item);
-        for (const l of itemPortion(item).lines) foods.add(l.food_id);
+        for (const l of resolvedLines(item)) foods.add(l.food_id);
       }
       for (const f of foods) foodDays.set(f, (foodDays.get(f) ?? 0) + 1);
     }
@@ -85,6 +85,12 @@ export function shoppingList(people: PersonDays[], versions: ReadonlyMap<string,
   }
   const lines = aggregate(items).map((a) => ({ ...a, days: foodDays.get(a.food_id) ?? 0 }));
   return { lines, counted, validatedSkipped, missing };
+}
+
+/** Aliments d'une entrée : lignes principales après remplacement et partie fixe. */
+function resolvedLines(item: DayItem): { food_id: string }[] {
+  const p = itemPortion(item);
+  return [...p.lines, ...p.fixed];
 }
 
 /** Texte brut de la liste, pour le partage (« - Riz : 1 200 g »). Articles cochés omis. */
@@ -102,11 +108,12 @@ export type SharePart = {
   personName: string;
   kcal: number;
   macros?: MacroTarget;
+  /** Élément de la personne : version et entrée (remplacements et cuisson compris, v1.14), ou aliment seul (v1.15). */
   item: DayItem;
   portion: Portion;
 };
 
-/** Ce qui est partagé : une recette (toutes versions confondues) ou un aliment seul (SPEC v1.14). */
+/** Ce qui est partagé : une recette (toutes versions confondues) ou un aliment seul (SPEC v1.15). */
 export type SharedRef = { kind: 'recipe'; recipe_id: string } | { kind: 'food'; food_id: string; name: string };
 
 export type SharedRecipe = {
@@ -162,7 +169,7 @@ export function sharedSheet(people: PersonEntries[], versions: ReadonlyMap<strin
     }
   }
   for (const r of recipes.values()) {
-    r.total = aggregate(r.parts.map((p) => p.item));
+    r.total = aggregatePortions(r.parts.map((p) => p.portion));
     r.kcal = r.parts.reduce((s, p) => s + p.kcal, 0);
   }
   const groups = groupByMeal([...recipes.values()], (r) => r.meal).map((g) => ({

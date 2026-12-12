@@ -1,5 +1,5 @@
 import { versionTotals } from './calc';
-import { MACRO_ROLES, type Food, type RecipeLine, type UnitStep } from './types';
+import { MACRO_ROLES, type ExtraLine, type Food, type RecipeLine, type UnitStep } from './types';
 import { hasUnitWeight, isOilName, isUnit } from './units';
 
 const EPS = 1e-9;
@@ -83,9 +83,26 @@ export function validateLines(lines: RecipeLine[]): string[] {
     if (u) errors.push(u);
     const r = validateLineRole(l);
     if (r) errors.push(r);
+    if ((l.group_id === undefined) !== (l.slot_id === undefined)) errors.push(`${l.food_snapshot.name} : groupe interchangeable incomplet.`);
   }
+  const slots = lines.flatMap((l) => (l.slot_id ? [l.slot_id] : []));
+  if (new Set(slots).size !== slots.length) errors.push('Deux lignes interchangeables ont le même identifiant.');
   if (errors.length === 0 && !(versionTotals({ lines }).kcal > 0)) {
     errors.push('Le total de kcal de la recette doit être strictement positif.');
+  }
+  return errors;
+}
+
+/** Lignes fixes par portion (cuisson, assaisonnement, v1.14 §2.3) : mêmes règles qu'une ligne de recette. */
+export function validateExtraLines(lines: readonly ExtraLine[]): string[] {
+  const errors: string[] = [];
+  for (const l of lines) {
+    const q = validateQuantity(l.quantity);
+    if (q) errors.push(`${l.food_snapshot.name} : ${q}`);
+    const f = foodUsableInRecipe(l.food_snapshot);
+    if (f) errors.push(f);
+    const u = validateLineUnit(l);
+    if (u) errors.push(u);
   }
   return errors;
 }

@@ -22,8 +22,17 @@ import { MACRO_ROLES } from './types';
 /** kcal par gramme (Atwater), pour comparer les écarts de P et de L à ceux des kcal. */
 export const KCAL_PER_G: Readonly<Record<'prot' | 'carb' | 'fat', number>> = { prot: 4, carb: 4, fat: 9 };
 
-/** Poids de la contrainte kcal face aux macros : les kcal priment. */
-const KCAL_WEIGHT = 100;
+/**
+ * Pondération de chaque équation du solveur, écarts mesurés en kcal (P × 4, L × 9). Plus le poids est grand,
+ * plus l'équation est prioritaire.
+ */
+export type EquationWeights = { kcal: number; prot: number; fat: number };
+
+/** Mode macros (v1.2 §7.3) : les kcal priment, P et L à égalité. */
+export const MACRO_MODE_WEIGHTS: Readonly<EquationWeights> = Object.freeze({ kcal: 100, prot: 1, fat: 1 });
+
+/** Remplacement (v1.14 §3.4) : kcal exactes, puis P tenues, puis L au plus près ; les glucides complètent. */
+export const SWAP_WEIGHTS: Readonly<EquationWeights> = Object.freeze({ kcal: 100, prot: 100, fat: 1 });
 
 /** Écart toléré (g) pour considérer une cible atteinte. */
 export const MACRO_TOLERANCE_G = 0.5;
@@ -95,13 +104,20 @@ function subsets<T>(xs: readonly T[]): T[][] {
 /**
  * Facteurs par rôle pour atteindre la cible. `groups` : macros de chaque rôle dans la
  * recette telle que saisie (facteur 1). Les rôles sans kcal ne sont pas réglables.
+ * `weights` : priorité de chaque équation (mode macros par défaut, remplacement : SWAP_WEIGHTS).
  * null si aucun rôle n'a de kcal (recette vide).
  */
-export function solveRoleScales(groups: Record<MacroRole, Macros>, kcal: number, target: MacroTarget): MacroSolution | null {
+export function solveRoleScales(
+  groups: Record<MacroRole, Macros>,
+  kcal: number,
+  target: MacroTarget,
+  weights: Readonly<EquationWeights> = MACRO_MODE_WEIGHTS,
+): MacroSolution | null {
   const roles = MACRO_ROLES.filter((r) => groups[r].kcal > 0);
   if (roles.length === 0) return null;
-  const rowOf = (g: Macros) => [g.kcal * KCAL_WEIGHT, g.prot * KCAL_PER_G.prot, g.fat * KCAL_PER_G.fat];
-  const b = [kcal * KCAL_WEIGHT, target.prot * KCAL_PER_G.prot, target.fat * KCAL_PER_G.fat];
+  const w = [weights.kcal, weights.prot * KCAL_PER_G.prot, weights.fat * KCAL_PER_G.fat];
+  const rowOf = (g: Macros) => [g.kcal * w[0]!, g.prot * w[1]!, g.fat * w[2]!];
+  const b = [kcal * w[0]!, target.prot * w[1]!, target.fat * w[2]!];
 
   let best: { s: Map<MacroRole, number>; err: number } | null = null;
   for (const set of subsets(roles)) {

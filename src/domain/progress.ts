@@ -1,5 +1,5 @@
 import { addDays } from './dates';
-import { entryKcal } from './dayEntries';
+import { entryKcal } from './foodEntries';
 import type { Day, Phase } from './types';
 import { activePhase } from './versions';
 

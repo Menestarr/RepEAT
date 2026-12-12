@@ -230,7 +230,7 @@ describe('repository du cycle', () => {
 });
 
 describe('migration Dexie version(4)', () => {
-  it('une base v3 s’ouvre en v4 : tables du cycle vides, curseurs de récupération remis à zéro', async () => {
+  it('une base v3 s’ouvre (v4 et suivantes) : tables du cycle vides, curseurs de récupération remis à zéro', async () => {
     const name = `cycle-legacy-${crypto.randomUUID()}`;
     const v3 = new Dexie(name);
     v3.version(3).stores({
@@ -258,7 +258,7 @@ describe('migration Dexie version(4)', () => {
     const db = new RepeatDB(name);
     await db.open();
     opened.push(db);
-    expect(db.verno).toBe(4);
+    expect(db.verno).toBe(5);
     expect(await db.foods.get('f1')).toBeDefined();
     expect(await db.cycleSettings.count()).toBe(0);
     expect(await db.periods.count()).toBe(0);

@@ -9,7 +9,8 @@
  */
 import { BLOCK_KCAL, versionTotals } from './calc';
 import { HALF_BLOCK_KCAL, wholeRecipeBlocks } from './dayInput';
-import type { Recipe, RecipeVersion } from './types';
+import { resolveEntry, type EntryInput, type EntryVersion } from './entry';
+import type { Recipe } from './types';
 
 /**
  * Poids d'un gramme de protéines manquant : 4 kcal, ce qu'il aurait apporté (Atwater).
@@ -42,7 +43,12 @@ const EPS = 1e-9;
 
 export type SuggestInput = {
   /** Recettes avec leur version courante (absente : recette sans version). */
-  recipes: { recipe: Pick<Recipe, 'id' | 'name' | 'archived' | 'deleted_at'>; version?: Pick<RecipeVersion, 'lines'> }[];
+  recipes: {
+    recipe: Pick<Recipe, 'id' | 'name' | 'archived' | 'deleted_at'>;
+    version?: EntryVersion;
+    /** Cuisson de l'entrée qui serait ajoutée (réglage personnel appliqué, v1.14 §2.2) ; absente : celle de la version. */
+    entry?: Pick<EntryInput, 'cooking'>;
+  }[];
   /** R : kcal restantes (cible − total). */
   remainingKcal: number;
   /** Rp : protéines restantes en g (cible − total), null sans cible de protéines. */
@@ -59,9 +65,9 @@ export type Suggestion = {
   name: string;
   /** Portion proposée, en blocs (multiple de 0,5). */
   blocks: number;
-  /** Protéines apportées par la portion (g), aux proportions de la recette. */
+  /** Protéines apportées par la portion (g), partie fixe comprise. */
   prot: number;
-  /** Lipides apportés par la portion (g), aux proportions de la recette. */
+  /** Lipides apportés par la portion (g), partie fixe comprise. */
   fat: number;
   /** Écart restant, en kcal : plus il est faible, meilleure est la suggestion. */
   score: number;
@@ -97,21 +103,20 @@ export function suggest(input: SuggestInput): Suggestion[] {
   const fitHalves = Math.floor(R / HALF_BLOCK_KCAL + EPS);
   if (fitHalves < 1) return [];
   const out: Suggestion[] = [];
-  for (const { recipe, version } of input.recipes) {
+  for (const { recipe, version, entry } of input.recipes) {
     if (!version || recipe.archived || recipe.deleted_at) continue;
-    const totals = versionTotals(version);
-    if (!(totals.kcal > 0)) continue;
-    // p(b) = b × 100 × P_kcal_ratio / 4, avec P_kcal_ratio = 4 × prot / kcal.
-    const protPerKcal = totals.prot / totals.kcal;
-    const fatPerKcal = totals.fat / totals.kcal;
-    // Plafond : la recette entière. Sinon, le score décroissant avec b (moins de 0,5 g de
-    // protéines par kcal), chaque suggestion comblerait tout le reste d'un seul plat.
-    const maxHalves = Math.min(fitHalves, wholeRecipeBlocks(version) * 2);
+    if (!(versionTotals(version).kcal > 0)) continue;
+    const cooking = entry?.cooking === undefined ? {} : { cooking: entry.cooking };
+    // Plafond : la recette entière (partie fixe d'une portion comprise, v1.14 §8). Sinon, le score décroissant
+    // avec b (moins de 0,5 g de protéines par kcal), chaque suggestion comblerait tout le reste d'un seul plat.
+    const maxHalves = Math.min(fitHalves, wholeRecipeBlocks(version, cooking) * 2);
     let best: Suggestion | undefined;
     for (let h = 1; h <= maxHalves; h++) {
       const blocks = h / 2;
-      const prot = blocks * BLOCK_KCAL * protPerKcal;
-      const fat = blocks * BLOCK_KCAL * fatPerKcal;
+      // Entrée résolue : lignes principales + partie fixe d'une portion (v1.14 §8).
+      const m = resolveEntry(version, { blocks, ...cooking }).macros;
+      const prot = m.prot;
+      const fat = m.fat;
       const score = suggestionScore(R, Rp, blocks, prot, Rl, fat);
       // Candidats en b croissant : à égalité, le premier (plus petit b) est gardé.
       if (!best || score < best.score - EPS) {

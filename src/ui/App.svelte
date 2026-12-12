@@ -4,6 +4,7 @@
   import { startCloud } from '../cloud/account';
   import { cloudEnabled } from '../cloud/config';
   import { account, syncView } from '../cloud/session.svelte';
+  import { UPDATE_REQUIRED_MESSAGE } from '../cloud/remote';
   import { repos } from '../data';
   import { mustInstallFirst, requestPersistentStorage } from '../platform';
   import { href, replace, route } from './router.svelte';
@@ -31,6 +32,20 @@
   const blocked = mustInstallFirst();
 
   const { needRefresh, updateServiceWorker } = useRegisterSW({ immediate: true });
+
+  /**
+   * Mise à jour de l'app. Refus RPE18 (v1.14 §9.2) sans nouvelle version déjà téléchargée : le service worker est
+   * relu, puis la page rechargée ; la nouvelle version prend la main au rechargement suivant au plus tard.
+   */
+  async function update() {
+    if ($needRefresh) return updateServiceWorker(true);
+    try {
+      await (await navigator.serviceWorker?.getRegistration())?.update();
+    } catch {
+      /* hors ligne : rechargement quand même */
+    }
+    if (!$needRefresh) location.reload();
+  }
 
   // Compte obligatoire (SPEC v1.7 §1) : session enregistrée lue avant le premier rendu, synchronisation au démarrage.
   // Sans configuration (serveur de dev, tests) : app locale, comme avant la v1.5.
@@ -93,12 +108,12 @@
   <ConsentScreen />
 {:else}
   <main class:sheet={section === 'feuille'}>
-    {#if $needRefresh}
+    {#if $needRefresh || syncView.updateRequired}
       <div class="banner info" role="status">
-        <span>Nouvelle version disponible.</span>
+        <span>{syncView.updateRequired ? UPDATE_REQUIRED_MESSAGE : 'Nouvelle version disponible.'}</span>
         <span class="row">
-          <button class="ghost" onclick={() => needRefresh.set(false)}>Plus tard</button>
-          <button class="primary" disabled={editing.dirty} onclick={() => updateServiceWorker(true)}>
+          {#if !syncView.updateRequired}<button class="ghost" onclick={() => needRefresh.set(false)}>Plus tard</button>{/if}
+          <button class="primary" disabled={editing.dirty} onclick={update}>
             {editing.dirty ? 'Enregistrez d’abord' : 'Mettre à jour'}
           </button>
         </span>

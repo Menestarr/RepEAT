@@ -5,11 +5,12 @@
   import { syncView } from '../../cloud/session.svelte';
   import { repos } from '../../data';
   import { formatParts, hintFor } from '../../domain/amountFormat';
-  import { aggregate, itemKcal, itemPortion, type DayItem } from '../../domain/calc';
-  import { entryItem, isFoodEntry, recipeVersionIds } from '../../domain/dayEntries';
+  import { aggregate, itemKcal, itemPortion, type DayItem } from '../../domain/entry';
+  import { entryItem, isFoodEntry, recipeVersionIds } from '../../domain/foodEntries';
   import { formatDateFr } from '../../domain/dates';
   import { fmtInt, fmtSigned } from '../../domain/format';
-  import { entryKey, groupByMeal } from '../../domain/meals';
+  import { entryKey } from '../../domain/dayEntries';
+  import { groupByMeal } from '../../domain/meals';
   import { latestByDate } from '../../domain/progress';
   import { sharedSheet, type PersonEntries, type SharedSheet } from '../../domain/shopping';
   import type { Day, Recipe, RecipeVersion } from '../../domain/types';
@@ -103,14 +104,13 @@
     replace(foyer ? `/feuille/${date}?pour=foyer` : `/feuille/${date}`);
   }
 
-  /** Recettes et aliments seuls (SPEC v1.14) du jour, dans l'ordre de la journée. */
+  /** Recettes et aliments seuls (SPEC v1.15) du jour, dans l'ordre de la journée. */
   const items = $derived(
     (day?.entries ?? []).flatMap((e) => {
       const item: DayItem | undefined = entryItem(e, versions);
       if (!item) return [];
       const name = isFoodEntry(e) ? e.food.food_snapshot.name : recipeName(versions.get(e.recipe_version_id)!.recipe_id);
-      const p = itemPortion(item);
-      return [{ key: entryKey(e), meal: e.meal, kcal: itemKcal(item), tuned: !isFoodEntry(e) && !!e.macros, item, portion: p, name }];
+      return [{ key: entryKey(e), meal: e.meal, kcal: itemKcal(item), tuned: !isFoodEntry(e) && !!e.macros, item, portion: itemPortion(item), name }];
     }),
   );
 
@@ -180,8 +180,10 @@
           </table>
           {#each r.parts as p (p.personId)}
             <details class="part">
-              <summary class="num"><strong>{p.personName}</strong> · {fmtInt(p.kcal)} kcal</summary>
-              <PortionTable lines={p.portion.lines} compact />
+              <summary class="num">
+                <strong>{p.personName}</strong> · {fmtInt(p.kcal)} kcal{#if p.portion.cooking} · 🍳 {p.portion.cooking.name}{/if}
+              </summary>
+              <PortionTable lines={p.portion.lines} fixed={p.portion.fixed} compact />
             </details>
           {/each}
         </section>
@@ -222,10 +224,12 @@
           <h2>{i.name}</h2>
           <span class="badge num">{fmtInt(i.kcal)} kcal</span>
         </div>
+        {#if p.cooking}<p class="small muted">🍳 {p.cooking.name}</p>{/if}
         {#if i.tuned}
           <p class="small muted num">Macros réglées : <Macros values={p.macros} /></p>
         {/if}
-        <PortionTable lines={p.lines} big />
+        {#each p.warnings as w (w)}<p class="small warn-text">{w}</p>{/each}
+        <PortionTable lines={p.lines} fixed={p.fixed} big />
         {#if Math.round(p.delta_kcal) !== 0}
           <p class="small muted">Écart d'arrondi : {fmtSigned(p.delta_kcal)} kcal</p>
         {/if}

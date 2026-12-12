@@ -24,8 +24,11 @@
     exclude = [],
     oncreate,
     scan = false,
+    id = 'food-q',
   }: {
     onpick: (food: Food) => void;
+    /** Identifiant du champ (plusieurs sélecteurs dans une page). */
+    id?: string;
     label?: string;
     exclude?: string[];
     /**
@@ -123,9 +126,9 @@
 </script>
 
 <div class="picker">
-  <label for="food-q">{label}</label>
+  <label for={id}>{label}</label>
   <div class="row">
-    <input id="food-q" class="grow" type="search" placeholder={isSignedIn() ? 'Mes aliments, produits scannés, Ciqual' : 'Mes aliments et Ciqual'} bind:value={query} autocomplete="off" autocorrect="off" spellcheck="false" />
+    <input {id} class="grow" type="search" placeholder={isSignedIn() ? 'Mes aliments, produits scannés, Ciqual' : 'Mes aliments et Ciqual'} bind:value={query} autocomplete="off" autocorrect="off" spellcheck="false" />
     {#if scan && isSignedIn()}
       <button type="button" onclick={() => (scanning = true)}><Icon name="scan" size={20} /> Scanner</button>
     {/if}

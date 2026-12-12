@@ -1,7 +1,7 @@
 /**
  * Moments de repas (SPEC v1.11 §1) : moment proposé à l'ajout, identité d'une entrée, groupement pour l'affichage.
  */
-import { MEALS, type Category, type DayEntry, type Meal } from './types';
+import { MEALS, type Category, type Meal } from './types';
 
 export const MEAL_IDS: readonly Meal[] = MEALS.map((m) => m.id);
 
@@ -37,9 +37,9 @@ export function sameSlot(a: { meal?: Meal }, b: { meal?: Meal }): boolean {
   return (a.meal ?? null) === (b.meal ?? null);
 }
 
-/** Clé d'affichage stable d'une entrée du jour : version (ou aliment, SPEC v1.14) et moment. */
-export function entryKey(e: DayEntry): string {
-  return 'food' in e ? `aliment:${e.food.food_id}|${e.meal ?? ''}` : `${e.recipe_version_id}|${e.meal ?? ''}`;
+/** Clé d'affichage stable d'une entrée du jour : version et moment. */
+export function entryKey(e: { recipe_version_id: string; meal?: Meal }): string {
+  return `${e.recipe_version_id}|${e.meal ?? ''}`;
 }
 
 export type MealGroup<T> = { meal: Meal | undefined; label: string; emoji: string; items: T[] };

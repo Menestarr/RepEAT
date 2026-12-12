@@ -1,6 +1,6 @@
-import { daySummary, type DayItem } from './calc';
+import { daySummary, type DayItem } from './entry';
+import { entryItem, isFoodEntry } from './foodEntries';
 import { addDays, toLocalDate } from './dates';
-import { entryItem, isFoodEntry } from './dayEntries';
 import { latestByDate, type Progress } from './progress';
 import type { Day, Food, Phase, Recipe, RecipeVersion, Template } from './types';
 import { activePhase } from './versions';
@@ -177,7 +177,6 @@ export function computeAchievements(input: AchievementInput): AchievementState[]
     weeks.set(w, week);
     const recipes = new Set<string>();
     for (const e of day.entries) {
-      // Aliment seul (SPEC v1.14) : compte pour la variété, pas comme recette.
       if (isFoodEntry(e)) {
         week.foods.add(e.food.food_id);
         continue;

@@ -4,7 +4,7 @@
  */
 import { roleOf, solveRoleScales, type MacroSolution } from './macroTarget';
 import { isStrongRounding, normalizeSpoons, roundAmount } from './rounding';
-import type { FoodLine, FoodSnapshot, MacroRole, MacroTarget, RecipeLine, RecipeVersion, Unit } from './types';
+import type { FoodLine, FoodSnapshot, MacroRole, MacroTarget, RecipeLine, RecipeVersion } from './types';
 import { toGrams, type Amount } from './units';
 
 export { densityOf } from './units';
@@ -71,18 +71,6 @@ export function roleGroups(v: Lines): Record<MacroRole, Macros> {
   return out;
 }
 
-/** Rôles réglables (avec des kcal) : le mode macros a du sens à partir de deux. */
-export function adjustableRoles(v: Lines): MacroRole[] {
-  const g = roleGroups(v);
-  return (['prot', 'carb', 'fat'] as const).filter((r) => g[r].kcal > 0);
-}
-
-/** Cible « naturelle » pour N blocs : P et L de la recette à ses proportions, au gramme. */
-export function naturalTarget(v: Lines, blocks: number): MacroTarget {
-  const m = scaleMacros(versionTotals(v), scaleFactor(v, blocks));
-  return { prot: Math.round(m.prot), fat: Math.round(m.fat) };
-}
-
 /** Solution du mode macros pour N blocs, ou null si la recette n'a aucun rôle réglable. */
 export function solveMacros(v: Lines, blocks: number, target: MacroTarget): MacroSolution | null {
   return solveRoleScales(roleGroups(v), blocks * BLOCK_KCAL, target);
@@ -137,17 +125,8 @@ export type PortionLine = {
   strong: boolean;
 };
 
-export type Portion = {
-  lines: PortionLine[];
-  /** Macros exactes (blocs × 100 kcal), indépendantes des arrondis. */
-  macros: Macros;
-  /** Mode macros : solution retenue (cible atteinte ou non) ; null sinon. */
-  solution: MacroSolution | null;
-  /** Somme des écarts d'arrondi des lignes. */
-  delta_kcal: number;
-};
-
-function portionLine(line: RecipeLine, factor: number): PortionLine {
+/** Ligne du tableau des portions pour un facteur donné (arrondi au pas de l'unité, écart en kcal). */
+export function portionLine(line: FoodLine, factor: number): PortionLine {
   const s = line.food_snapshot;
   const exact = normalizeSpoons({ unit: line.unit, value: line.quantity * factor });
   const rounded = roundAmount(exact, s);
@@ -166,153 +145,3 @@ function portionLine(line: RecipeLine, factor: number): PortionLine {
   };
 }
 
-/**
- * Quantités d'une recette pour N blocs. `macros` : mode macros (facteur par rôle),
- * sinon toutes les lignes varient ensemble.
- */
-export function portion(v: Lines, blocks: number, macros?: MacroTarget): Portion {
-  const solution = macros ? solveMacros(v, blocks, macros) : null;
-  const factors = lineFactors(v, blocks, macros);
-  const lines = v.lines.map((line, i) => portionLine(line, factors[i]!));
-  const exactMacros = v.lines.reduce((acc, l, i) => addMacros(acc, scaleMacros(lineMacros(l), factors[i]!)), { ...ZERO_MACROS });
-  return {
-    lines,
-    macros: exactMacros,
-    solution,
-    delta_kcal: lines.reduce((s, l) => s + l.delta_kcal, 0),
-  };
-}
-
-/** Une recette de la journée : version, blocs et, en mode macros, la cible. */
-export type RecipeItem = { version: Lines; blocks: number; macros?: MacroTarget };
-
-/** Un aliment seul de la journée (SPEC v1.14 §2) : quantité saisie, pesée telle quelle. */
-export type FoodItem = { food: FoodLine };
-
-export type DayItem = RecipeItem | FoodItem;
-
-export function isFoodItem(i: DayItem): i is FoodItem {
-  return 'food' in i;
-}
-
-/**
- * kcal d'un aliment seul, à la kcal près (SPEC v1.14 §2) : la journée garde un total entier, comparé tel quel à la
- * cible et à la marge de réussite. Les macros restent exactes.
- */
-export function foodKcal(line: FoodLine): number {
-  return Math.round(lineMacros(line).kcal);
-}
-
-/**
- * Portion d'un aliment seul : la quantité saisie est celle qu'on pèse (déjà au pas de son unité, voir
- * foodAmount.ts), sans arrondi ni écart. Cuillères normalisées en c. à café pour l'affichage et les totaux.
- */
-export function foodPortion(line: FoodLine): Portion {
-  const s = line.food_snapshot;
-  const amount = normalizeSpoons({ unit: line.unit, value: line.quantity });
-  const grams = lineGrams(line);
-  return {
-    lines: [
-      {
-        food_id: line.food_id,
-        name: s.name,
-        snapshot: s,
-        exact: amount,
-        rounded: amount,
-        grams,
-        rounded_grams: grams,
-        delta_kcal: 0,
-        strong: false,
-      },
-    ],
-    macros: lineMacros(line),
-    solution: null,
-    delta_kcal: 0,
-  };
-}
-
-export function itemPortion(i: DayItem): Portion {
-  return isFoodItem(i) ? foodPortion(i.food) : portion(i.version, i.blocks, i.macros);
-}
-
-/** kcal comptées pour un élément de la journée : blocs × 100, ou kcal entières de l'aliment. */
-export function itemKcal(i: DayItem): number {
-  return isFoodItem(i) ? foodKcal(i.food) : i.blocks * BLOCK_KCAL;
-}
-
-/** Quantités pour 1 bloc. */
-export function perBlock(v: Lines): PortionLine[] {
-  return portion(v, 1).lines;
-}
-
-/**
- * Total d'un aliment sur la journée (SPEC v1.1 §5.4) : somme des quantités
- * arrondies de chaque recette, par famille d'unités, sans conversion entre familles.
- */
-export type AggregatedLine = {
-  food_id: string;
-  name: string;
-  snapshot: FoodSnapshot;
-  /** Un total par famille d'unités, dans l'ordre de AGGREGATE_ORDER (« 1 avocat + 60 g »). */
-  parts: Amount[];
-  rounded_grams: number;
-  delta_kcal: number;
-};
-
-/** Ordre d'affichage des parts d'une ligne agrégée. Les cuillères sont en c. à café. */
-const AGGREGATE_ORDER: readonly Unit[] = ['u', 'cac', 'g', 'ml', 'pincee'];
-
-export function aggregate(items: DayItem[]): AggregatedLine[] {
-  type Acc = Omit<AggregatedLine, 'parts'> & { totals: Map<Unit, number> };
-  const map = new Map<string, Acc>();
-  for (const item of items) {
-    for (const pl of itemPortion(item).lines) {
-      let acc = map.get(pl.food_id);
-      if (!acc) {
-        acc = { food_id: pl.food_id, name: pl.name, snapshot: pl.snapshot, totals: new Map(), rounded_grams: 0, delta_kcal: 0 };
-        map.set(pl.food_id, acc);
-      }
-      // rounded est déjà normalisé (cuillères en cac) : une clé par famille.
-      acc.totals.set(pl.rounded.unit, (acc.totals.get(pl.rounded.unit) ?? 0) + pl.rounded.value);
-      acc.rounded_grams += pl.rounded_grams;
-      acc.delta_kcal += pl.delta_kcal;
-    }
-  }
-  return [...map.values()]
-    .map(({ totals, ...a }): AggregatedLine => ({
-      ...a,
-      parts: AGGREGATE_ORDER.filter((u) => totals.has(u)).map((u) => ({ unit: u, value: totals.get(u)! })),
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
-}
-
-export type DaySummary = {
-  target_kcal: number;
-  total_kcal: number;
-  remaining_kcal: number;
-  macros: Macros;
-  /** Écart total d'arrondi, informatif : le reste n'en tient pas compte. */
-  delta_kcal: number;
-  done: boolean;
-};
-
-export function daySummary(items: DayItem[], targetKcal: number): DaySummary {
-  let macros: Macros = { ...ZERO_MACROS };
-  let delta = 0;
-  let total = 0;
-  for (const item of items) {
-    const p = itemPortion(item);
-    macros = addMacros(macros, p.macros);
-    delta += p.delta_kcal;
-    total += itemKcal(item);
-  }
-  const remaining = targetKcal - total;
-  return {
-    target_kcal: targetKcal,
-    total_kcal: total,
-    remaining_kcal: remaining,
-    macros,
-    delta_kcal: delta,
-    done: Math.abs(remaining) < 1e-9,
-  };
-}

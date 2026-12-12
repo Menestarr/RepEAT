@@ -14,7 +14,10 @@ import { stem } from '../ciqual/search';
 import { lineGrams } from './calc';
 import type { CyclePhase } from './cycle';
 import { PHASE_ADVICE } from './cycleAdvice';
-import type { Recipe, RecipeVersion } from './types';
+import { resolveEntry } from './entry';
+import { kcalToBlocks } from './dayInput';
+import { versionTotals } from './calc';
+import type { Recipe, RecipeVersion, Swap } from './types';
 
 /** Part minimale de la masse de la recette pour qu'un ingrédient compte (5 %). */
 export const MAIN_SHARE = 0.05;
@@ -148,7 +151,12 @@ export type PhasePick = {
 };
 
 export type PhasePickInput = {
-  recipes: { recipe: Pick<Recipe, 'id' | 'name' | 'archived' | 'deleted_at'>; version?: Pick<RecipeVersion, 'lines'> }[];
+  recipes: {
+    recipe: Pick<Recipe, 'id' | 'name' | 'archived' | 'deleted_at'>;
+    version?: Pick<RecipeVersion, 'lines'>;
+    /** Remplacements d'une entrée (v1.14 §8) : lignes principales après remplacement ; partie fixe exclue. */
+    swaps?: Swap[];
+  }[];
   phase: CyclePhase;
 };
 
@@ -156,9 +164,15 @@ export type PhasePickInput = {
 export function phasePicks({ recipes, phase }: PhasePickInput): PhasePick[] {
   const items = phaseItems(phase);
   const out: PhasePick[] = [];
-  for (const { recipe, version } of recipes) {
+  for (const { recipe, version, swaps } of recipes) {
     if (!version || recipe.archived || recipe.deleted_at) continue;
-    const lines = version.lines.map((line) => ({ name: line.food_snapshot.name, grams: lineGrams(line) }));
+    // Avec remplacements : lignes principales de l'entrée résolue (recette entière, partie fixe exclue).
+    const lines = swaps
+      ? resolveEntry({ lines: version.lines }, { blocks: Math.max(0.5, kcalToBlocks(versionTotals(version).kcal)), swaps }).lines.map((l) => ({
+          name: l.name,
+          grams: l.grams,
+        }))
+      : version.lines.map((line) => ({ name: line.food_snapshot.name, grams: lineGrams(line) }));
     const total = lines.reduce((t, l) => t + l.grams, 0);
     if (!(total > 0)) continue;
     const matches: string[] = [];

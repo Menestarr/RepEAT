@@ -10,7 +10,7 @@ grant execute on function pg_temp.owned(jsonb, uuid) to authenticated;
 
 -- Alice a un catalogue personnel et une journée avant de créer le foyer.
 select tests.act_as('alice');
-select public.push_entities(jsonb_build_array(
+select tests.push(jsonb_build_array(
   tests.entity('foods', '60000000-0000-4000-8000-000000000001', '2026-01-01T00:00:00.000Z', '{"name": "Riz"}'),
   tests.entity('days', '60000000-0000-4000-8000-000000000002', '2026-01-01T00:00:00.000Z')));
 select tests.check(public.my_household() is null, 'pas de foyer au départ');
@@ -29,9 +29,9 @@ select tests.check(
   'updated_by posé par le déclencheur');
 
 -- Kinds personnels refusés dans un foyer ; owner d'un autre compte refusé.
-select tests.expect_error(format('select public.push_entities(%L)', jsonb_build_array(pg_temp.owned(
+select tests.expect_error(format('select tests.push(%L)', jsonb_build_array(pg_temp.owned(
   tests.entity('phases', '60000000-0000-4000-8000-000000000003', '2026-01-01T00:00:00.000Z'), pg_temp.h()))), 'RPE09');
-select tests.expect_error(format('select public.push_entities(%L)', jsonb_build_array(pg_temp.owned(
+select tests.expect_error(format('select tests.push(%L)', jsonb_build_array(pg_temp.owned(
   tests.entity('foods', '60000000-0000-4000-8000-000000000003', '2026-01-01T00:00:00.000Z'),
   (select id from tests.ids where name = 'bob')))), 'RPE03');
 select tests.expect_error(format('update public.entities set owner_id = %L where kind = ''days''', pg_temp.h()), '42501');
@@ -59,7 +59,7 @@ select set_config('tests.code', public.create_invite() ->> 'code', true);
 reset role;
 select tests.act_as('bob');
 insert into public.profiles (display_name) values ('Bob');
-select public.push_entities(jsonb_build_array(
+select tests.push(jsonb_build_array(
   tests.entity('phases', '60000000-0000-4000-8000-000000000004', '2026-01-01T00:00:00.000Z')));
 select tests.check(public.join_household(current_setting('tests.code')), 'bob rejoint');
 select tests.check(public.my_household() ->> 'role' = 'member', 'bob est membre');
@@ -75,7 +75,7 @@ select tests.check((select count(*) from public.profiles) = 2, 'bob voit le prof
 select tests.expect_error('select email from auth.users', '42501');
 select tests.expect_error($$select public.rename_household('Pirate')$$, 'RPE04');
 -- Un membre modifie le catalogue du foyer, jamais les lignes personnelles d'alice.
-select public.push_entities(jsonb_build_array(pg_temp.owned(
+select tests.push(jsonb_build_array(pg_temp.owned(
   tests.entity('foods', '60000000-0000-4000-8000-000000000001', '2026-01-02T00:00:00.000Z', '{"name": "Riz complet"}'), pg_temp.h())));
 do $$
 declare n integer;
@@ -104,7 +104,7 @@ select tests.check((select count(*) from public.household_members) = 0, 'non-mem
 select tests.check((select count(*) from public.household_members()) = 0, 'non-membre : household_members vide');
 select tests.check((select count(*) from public.profiles) = 0, 'non-membre : aucun profil');
 select tests.check(public.my_household() is null, 'non-membre : my_household null');
-select tests.expect_error(format('select public.push_entities(%L)', jsonb_build_array(pg_temp.owned(
+select tests.expect_error(format('select tests.push(%L)', jsonb_build_array(pg_temp.owned(
   tests.entity('foods', '60000000-0000-4000-8000-000000000005', '2026-01-01T00:00:00.000Z'), pg_temp.h()))), 'RPE03');
 select tests.expect_error('select public.create_invite()', 'RPE03');
 select tests.expect_error('select public.leave_household()', 'RPE03');
@@ -126,7 +126,7 @@ select public.leave_household();
 select tests.check((select count(*) from public.entities where owner_id = pg_temp.h()) = 0, 'ancien membre : plus de catalogue');
 select tests.check((select count(*) from public.profiles) = 1, 'ancien membre : seulement son profil');
 select tests.check((select count(*) from public.household_members) = 0, 'ancien membre : plus de membres');
-select tests.expect_error(format('select public.push_entities(%L)', jsonb_build_array(pg_temp.owned(
+select tests.expect_error(format('select tests.push(%L)', jsonb_build_array(pg_temp.owned(
   tests.entity('foods', '60000000-0000-4000-8000-000000000001', '2026-01-05T00:00:00.000Z'), pg_temp.h()))), 'RPE03');
 reset role;
 
@@ -156,8 +156,9 @@ select tests.check(
    where pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', oid, 'execute'))
   = array['accept_privacy', 'create_household', 'create_invite', 'delete_account', 'delete_push_subscription',
           'fold_text', 'has_unsafe_chars', 'household_day_sharing', 'household_members', 'household_shared_days',
-          'join_household', 'leave_household', 'my_household', 'my_household_id', 'my_privacy_consent',
-          'my_push_subscription', 'note_product', 'propose_product', 'push_entities', 'remove_member',
+          'join_household', 'leave_household', 'min_client_format', 'my_household', 'my_household_id',
+          'my_privacy_consent', 'my_push_subscription', 'note_product', 'propose_product', 'push_entities',
+          'push_entities', 'remove_member',
           'rename_household', 'save_push_subscription', 'search_products', 'set_day_sharing'],
   'authenticated : seulement les fonctions de l''API');
 select tests.check(

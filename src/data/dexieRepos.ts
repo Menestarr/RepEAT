@@ -7,24 +7,28 @@ import type { GenericFood } from '../generic/foods';
 import type { OffProduct } from '../../supabase/functions/off-product/normalize';
 import { isExpired } from '../domain/drafts';
 import { isMeal } from '../domain/meals';
+import { cookingSnapshotOf } from '../domain/cooking';
+import { plainEntry } from '../domain/dayEntries';
+import { isFoodEntry, plainFoodEntry, validateFoodLine } from '../domain/foodEntries';
 import {
   snapshotOf,
+  type CookingMode,
+  type CookingSnapshot,
   type CycleSettings,
   type DayEntry,
+  type ExtraLine,
+  type FoodGroup,
   type Food,
-  type FoodEntry,
   type Period,
   type MacroKey,
   type Phase,
   type Recipe,
-  type RecipeEntry,
   type RecipeLine,
   type RecipeVersion,
   type Settings,
   type TemplateEntry,
   type TemplateRecipeEntry,
 } from '../domain/types';
-import { isFoodEntry, plainFoodLine, validateFoodLine } from '../domain/dayEntries';
 import { indicativeFields, unitDefaultsFor } from '../domain/unitDefaults';
 import { DEFAULT_UNIT_STEP, hasUnitWeight } from '../domain/units';
 import {
@@ -33,16 +37,20 @@ import {
   validateFatTarget,
   validateFood,
   validateKcalTarget,
+  validateExtraLines,
   validateLines,
   validateProtTarget,
   validateTolerance,
 } from '../domain/validation';
 import { byRecentUse } from '../domain/templates';
-import { currentVersion, sameLines, sortVersions } from '../domain/versions';
+import { currentVersion, sameContent, sortVersions } from '../domain/versions';
 import type { RepeatDB } from './db';
 import { withOutbox } from './outbox';
 import { createSyncRepo } from './syncRepo';
-import { DataError, type LineInput, type PeriodStart, type Repos } from './repos';
+import { DataError, type ExtraInput, type LineInput, type PeriodStart, type Repos } from './repos';
+
+/** Contenu d'une version : lignes principales, cuisson, assaisonnement (champs absents quand vides). */
+type VersionContent = Pick<RecipeVersion, 'lines' | 'cooking' | 'extras'>;
 
 const alive = <T extends { deleted_at?: string }>(x: T) => !x.deleted_at;
 
@@ -137,40 +145,35 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
    * Copie explicite d'une entrée : objets simples, sans champ inconnu. Les objets venant
    * de l'UI peuvent être des proxys Svelte, qu'IndexedDB refuse de cloner (DataCloneError).
    */
-  function plainFoodEntry(e: FoodEntry): FoodEntry {
-    const out: FoodEntry = { food: plainFoodLine(e.food) };
-    if (e.meal !== undefined) out.meal = e.meal;
-    return out;
-  }
-
-  function plainDayEntry(e: DayEntry): DayEntry {
-    if (isFoodEntry(e)) return plainFoodEntry(e);
-    const out: RecipeEntry = { recipe_version_id: e.recipe_version_id, blocks: e.blocks };
-    if (e.macros) out.macros = { prot: e.macros.prot, fat: e.macros.fat };
-    if (e.meal !== undefined) out.meal = e.meal;
-    return out;
-  }
+  const plainDayEntry = plainEntry;
 
   function plainTemplateEntry(e: TemplateEntry): TemplateEntry {
     if (isFoodEntry(e)) return plainFoodEntry(e);
     const out: TemplateRecipeEntry = { recipe_id: e.recipe_id, blocks: e.blocks };
     if (e.macros) out.macros = { prot: e.macros.prot, fat: e.macros.fat };
     if (e.meal !== undefined) out.meal = e.meal;
+    if (e.swaps && e.swaps.length > 0) out.swaps = e.swaps.map((x) => ({ slot_id: x.slot_id, food_id: x.food_id }));
+    if (e.cooking_mode_id !== undefined) out.cooking_mode_id = e.cooking_mode_id;
     return out;
   }
 
   /**
-   * Chaque entrée de journée ou de modèle : blocs et, si présente, cible de macros d'une recette ; aliment, unité et
-   * quantité d'un aliment seul (SPEC v1.14 §1).
+   * Blocs, cible de macros, moment, remplacements et cuisson de chaque entrée de recette ; aliment, unité et quantité
+   * d'un aliment seul (SPEC v1.15 §1).
    */
   function checkEntries(entries: readonly (DayEntry | TemplateEntry)[]): void {
     for (const e of entries) {
-      if (isFoodEntry(e)) fail(validateFoodLine(e.food));
-      else {
-        fail(validateBlocks(e.blocks));
-        if (e.macros) fail(validateMacroTarget(e.macros));
+      if (isFoodEntry(e)) {
+        fail(validateFoodLine(e.food));
+        if (e.meal !== undefined && !isMeal(e.meal)) throw new DataError('Moment de repas inconnu.');
+        continue;
       }
+      fail(validateBlocks(e.blocks));
+      if (e.macros) fail(validateMacroTarget(e.macros));
       if (e.meal !== undefined && !isMeal(e.meal)) throw new DataError('Moment de repas inconnu.');
+      const slots = (e.swaps ?? []).map((x) => x.slot_id);
+      if (new Set(slots).size !== slots.length) throw new DataError('Deux remplacements pour la même ligne.');
+      if ('cooking' in e && e.cooking) fail(validateExtraLines(e.cooking.lines));
     }
   }
 
@@ -188,23 +191,61 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
       const line: RecipeLine = { food_id: f.id, food_snapshot: snapshotOf(f), quantity: l.quantity, unit: l.unit };
       // Rôle stocké seulement s'il est choisi : une ligne v1.1 garde le même JSON.
       if (l.role !== undefined) line.role = l.role;
+      // Groupe et slot ensemble seulement (v1.14 §2.1).
+      if (l.group_id !== undefined && l.slot_id !== undefined) {
+        line.group_id = l.group_id;
+        line.slot_id = l.slot_id;
+      }
       return line;
     });
+  }
+
+  async function buildExtraLines(inputs: readonly ExtraInput[]): Promise<ExtraLine[]> {
+    const foods = await db.foods.bulkGet(inputs.map((l) => l.food_id));
+    const lines = inputs.map((l, i): ExtraLine => {
+      const f = foods[i];
+      if (!f || f.deleted_at) throw new DataError('Un aliment de la cuisson ou de l’assaisonnement est introuvable.');
+      return { food_id: f.id, food_snapshot: snapshotOf(f), quantity: l.quantity, unit: l.unit };
+    });
+    fail(validateExtraLines(lines));
+    return lines;
+  }
+
+  /**
+   * Instantané du mode choisi pour une recette. Mode supprimé entre-temps : l'instantané de la version courante
+   * est gardé s'il porte ce mode (la recette ne perd pas sa cuisson), sinon refus.
+   */
+  async function buildCooking(modeId: string | null | undefined, current: RecipeVersion | undefined): Promise<CookingSnapshot | undefined> {
+    if (modeId === null || modeId === undefined) return undefined;
+    const m = await db.cookingModes.get(modeId);
+    if (m && !m.deleted_at) return cookingSnapshotOf(m);
+    if (current?.cooking?.mode_id === modeId) return current.cooking;
+    throw new DataError('Mode de cuisson introuvable.');
+  }
+
+  function content(lines: RecipeLine[], cooking: CookingSnapshot | undefined, extras: ExtraLine[]): VersionContent {
+    const c: VersionContent = { lines };
+    // Champs omis quand absents : une version sans cuisson ni assaisonnement garde le JSON v1.13.
+    if (cooking) c.cooking = cooking;
+    if (extras.length > 0) c.extras = extras;
+    return c;
   }
 
   async function versionsOf(recipeId: string): Promise<RecipeVersion[]> {
     return sortVersions(await db.recipeVersions.where('recipe_id').equals(recipeId).toArray());
   }
 
-  async function insertVersion(recipeId: string, lines: RecipeLine[]): Promise<RecipeVersion> {
-    fail(validateLines(lines));
+  async function insertVersion(recipeId: string, c: VersionContent): Promise<RecipeVersion> {
+    fail(validateLines(c.lines));
+    if (c.cooking) fail(validateExtraLines(c.cooking.lines));
+    fail(validateExtraLines(c.extras ?? []));
     const versions = await versionsOf(recipeId);
     const cur = versions.at(-1);
-    if (cur && sameLines(cur.lines, lines)) return cur;
+    if (cur && sameContent(cur, c)) return cur;
     // created_at strictement croissant pour que la nouvelle version soit bien la courante.
     let created = nowIso();
     if (cur && created <= cur.created_at) created = new Date(new Date(cur.created_at).getTime() + 1).toISOString();
-    const v: RecipeVersion = { id: newId(), recipe_id: recipeId, created_at: created, lines };
+    const v: RecipeVersion = { id: newId(), recipe_id: recipeId, created_at: created, ...content(c.lines, c.cooking, c.extras ?? []) };
     await db.recipeVersions.add(v);
     const r = await db.recipes.get(recipeId);
     if (r) await db.recipes.put({ ...r, updated_at: nowIso() });
@@ -370,7 +411,7 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
         const snap = JSON.stringify(snapshotOf(food));
         const currents = await repos.recipes.currents();
         const ids = [...currents.values()]
-          .filter((v) => v.lines.some((l) => l.food_id === foodId && JSON.stringify(l.food_snapshot) !== snap))
+          .filter((v) => [...v.lines, ...(v.extras ?? [])].some((l) => l.food_id === foodId && JSON.stringify(l.food_snapshot) !== snap))
           .map((v) => v.recipe_id);
         const recipes = await db.recipes.bulkGet(ids);
         return recipes.filter((r): r is NonNullable<typeof r> => !!r && alive(r));
@@ -392,15 +433,19 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
       save(input) {
         if (!input.name.trim()) throw new DataError('Le nom de la recette est requis.');
         const name = input.name.trim();
-        return write('recette', ['recipes', 'recipeVersions', 'foods', 'recipeDrafts'], async () => {
+        return write('recette', ['recipes', 'recipeVersions', 'foods', 'cookingModes', 'recipeDrafts'], async () => {
           const lines = await buildLines(input.lines);
           fail(validateLines(lines));
+          const extras = await buildExtraLines(input.extras ?? []);
+          const before = input.recipeId === undefined ? undefined : (await versionsOf(input.recipeId)).at(-1);
+          const c = content(lines, await buildCooking(input.cookingModeId, before), extras);
           let result: { recipe: Recipe; version: RecipeVersion; newVersion: boolean };
           if (input.recipeId === undefined) {
             const now = nowIso();
             const recipe: Recipe = { id: newId(), name, category: input.category, archived: false, created_at: now, updated_at: now };
             await db.recipes.add(recipe);
-            const version: RecipeVersion = { id: newId(), recipe_id: recipe.id, created_at: now, lines };
+            if (c.cooking) fail(validateExtraLines(c.cooking.lines));
+            const version: RecipeVersion = { id: newId(), recipe_id: recipe.id, created_at: now, ...c };
             await db.recipeVersions.add(version);
             result = { recipe, version, newVersion: true };
           } else {
@@ -408,8 +453,7 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
             if (cur.name !== name || cur.category !== input.category) {
               await db.recipes.put({ ...cur, name, category: input.category, updated_at: nowIso() });
             }
-            const before = (await versionsOf(cur.id)).at(-1);
-            const version = await insertVersion(cur.id, lines);
+            const version = await insertVersion(cur.id, c);
             const recipe = await mustGet(db.recipes.get(cur.id), 'Recette');
             result = { recipe, version, newVersion: version.id !== before?.id };
           }
@@ -430,13 +474,15 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
       addVersion(recipeId, inputs) {
         return write('version de recette', ['recipes', 'recipeVersions', 'foods'], async () => {
           await mustGet(db.recipes.get(recipeId), 'Recette');
-          return insertVersion(recipeId, await buildLines(inputs));
+          const cur = (await versionsOf(recipeId)).at(-1);
+          // Cuisson et assaisonnement de la version courante conservés.
+          return insertVersion(recipeId, content(await buildLines(inputs), cur?.cooking, cur?.extras ?? []));
         });
       },
       restoreVersion(versionId) {
         return write('version de recette', ['recipes', 'recipeVersions'], async () => {
           const old = await mustGet(db.recipeVersions.get(versionId), 'Version');
-          return insertVersion(old.recipe_id, old.lines);
+          return insertVersion(old.recipe_id, content(old.lines, old.cooking, old.extras ?? []));
         });
       },
       versions: versionsOf,
@@ -471,7 +517,23 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
             const cur = (await versionsOf(rid)).at(-1);
             if (!cur) continue;
             const lines = cur.lines.map((l) => (l.food_id === foodId ? { ...l, food_snapshot: snap } : l));
-            const v = await insertVersion(rid, lines);
+            const extras = (cur.extras ?? []).map((l) => (l.food_id === foodId ? { ...l, food_snapshot: snap } : l));
+            const v = await insertVersion(rid, content(lines, cur.cooking, extras));
+            if (v.id !== cur.id) n++;
+          }
+          return n;
+        });
+      },
+      refreshMode(recipeIds, modeId) {
+        return write('versions de recettes', ['recipes', 'recipeVersions', 'cookingModes'], async () => {
+          const mode = await mustGet(db.cookingModes.get(modeId), 'Mode de cuisson');
+          if (mode.deleted_at) throw new DataError('Mode de cuisson introuvable.');
+          const snap = cookingSnapshotOf(mode);
+          let n = 0;
+          for (const rid of recipeIds) {
+            const cur = (await versionsOf(rid)).at(-1);
+            if (!cur || cur.cooking?.mode_id !== modeId) continue;
+            const v = await insertVersion(rid, content(cur.lines, snap, cur.extras ?? []));
             if (v.id !== cur.id) n++;
           }
           return n;
@@ -689,6 +751,104 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
               deleted_at: c.deleted_at ?? now,
             })),
           );
+        });
+      },
+    },
+
+    cooking: {
+      async groups(opts) {
+        return (await db.foodGroups.toArray())
+          .filter(alive)
+          .filter((g) => opts?.includeArchived || !g.archived)
+          .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+      },
+      async createGroup(input) {
+        const now = nowIso();
+        const g: FoodGroup = { id: newId(), name: input.name.trim(), food_ids: [...new Set(input.food_ids)], archived: false, created_at: now, updated_at: now };
+        if (!g.name) throw new DataError('Le nom du groupe est requis.');
+        return write('groupe', ['foodGroups'], async () => {
+          await db.foodGroups.add(g);
+          return g;
+        });
+      },
+      updateGroup(id, patch) {
+        return write('groupe', ['foodGroups'], async () => {
+          const cur = await mustGet(db.foodGroups.get(id), 'Groupe');
+          const next: FoodGroup = { ...cur, ...patch, updated_at: nowIso() };
+          next.name = next.name.trim();
+          if (!next.name) throw new DataError('Le nom du groupe est requis.');
+          next.food_ids = [...new Set(next.food_ids)];
+          await db.foodGroups.put(next);
+          return next;
+        });
+      },
+      addToGroup(groupId, foodId) {
+        return write('groupe', ['foodGroups'], async () => {
+          const cur = await mustGet(db.foodGroups.get(groupId), 'Groupe');
+          if (cur.food_ids.includes(foodId)) return cur;
+          const next: FoodGroup = { ...cur, food_ids: [...cur.food_ids, foodId], updated_at: nowIso() };
+          await db.foodGroups.put(next);
+          return next;
+        });
+      },
+      async modes(opts) {
+        return (await db.cookingModes.toArray())
+          .filter(alive)
+          .filter((m) => opts?.includeArchived || !m.archived)
+          .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+      },
+      async allModes() {
+        return (await db.cookingModes.toArray()).filter(alive);
+      },
+      async createMode(input) {
+        const name = input.name.trim();
+        if (!name) throw new DataError('Le nom du mode est requis.');
+        return write('mode de cuisson', ['cookingModes', 'foods'], async () => {
+          const now = nowIso();
+          const m: CookingMode = { id: newId(), name, lines: await buildExtraLines(input.lines), archived: false, created_at: now, updated_at: now };
+          await db.cookingModes.add(m);
+          return m;
+        });
+      },
+      updateMode(id, patch) {
+        return write('mode de cuisson', ['cookingModes', 'foods'], async () => {
+          const cur = await mustGet(db.cookingModes.get(id), 'Mode de cuisson');
+          const next: CookingMode = { ...cur, updated_at: nowIso() };
+          if (patch.name !== undefined) next.name = patch.name.trim();
+          if (!next.name) throw new DataError('Le nom du mode est requis.');
+          if (patch.lines !== undefined) next.lines = await buildExtraLines(patch.lines);
+          if (patch.archived !== undefined) next.archived = patch.archived;
+          await db.cookingModes.put(next);
+          return next;
+        });
+      },
+      async outdatedRecipes(modeId) {
+        const mode = await db.cookingModes.get(modeId);
+        if (!mode || mode.deleted_at) return [];
+        const snap = JSON.stringify(cookingSnapshotOf(mode));
+        const currents = await repos.recipes.currents();
+        const ids = [...currents.values()]
+          .filter((v) => v.cooking?.mode_id === modeId && JSON.stringify(v.cooking) !== snap)
+          .map((v) => v.recipe_id);
+        const recipes = await db.recipes.bulkGet(ids);
+        return recipes.filter((r): r is NonNullable<typeof r> => !!r && alive(r));
+      },
+      async overrides() {
+        return (await db.cookingOverrides.toArray()).filter(alive);
+      },
+      async setOverride(modeId, replacementId) {
+        if (replacementId === modeId) throw new DataError('Un mode ne peut pas se remplacer lui-même.');
+        return write('réglage de cuisson', ['cookingOverrides'], async () => {
+          const cur = await db.cookingOverrides.get(modeId);
+          const now = nowIso();
+          if (replacementId === undefined) {
+            // Retirer le réglage : tombstone (§2.2), propagé aux autres appareils.
+            if (cur && !cur.deleted_at) await db.cookingOverrides.put({ ...cur, updated_at: now, deleted_at: now });
+            return;
+          }
+          // Une seule ligne par mode et par compte : id = id du mode remplacé.
+          const next = { id: modeId, replacement_id: replacementId, created_at: cur?.created_at ?? now, updated_at: now };
+          await db.cookingOverrides.put(next);
         });
       },
     },

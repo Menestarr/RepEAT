@@ -2,7 +2,7 @@
  * Vues « Foyer » (SPEC v1.11 §2 et §4) : journées des autres membres qui partagent, avec leurs noms et les versions
  * de recettes manquantes sur l'appareil. En ligne seulement.
  */
-import { recipeVersionIds } from '../domain/dayEntries';
+import { recipeVersionIds } from '../domain/foodEntries';
 import type { RecipeVersion } from '../domain/types';
 import type { PersonDays } from '../domain/shopping';
 import { requireSupabase } from './client';
