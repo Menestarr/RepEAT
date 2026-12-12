@@ -32,11 +32,12 @@ import {
 import { normalizeSpoons } from './rounding';
 import type {
   CookingSnapshot,
-  DayEntry,
   ExtraLine,
+  FoodLine,
   FoodSnapshot,
   MacroRole,
   MacroTarget,
+  RecipeEntry,
   RecipeLine,
   RecipeVersion,
   Swap,
@@ -49,10 +50,19 @@ import { unitWeightOf, type Amount } from './units';
 export type EntryVersion = Pick<RecipeVersion, 'lines' | 'cooking' | 'extras'>;
 
 /** Ce que le calcul lit d'une entrée. */
-export type EntryInput = Pick<DayEntry, 'blocks' | 'macros' | 'swaps' | 'cooking'>;
+export type EntryInput = Pick<RecipeEntry, 'blocks' | 'macros' | 'swaps' | 'cooking'>;
 
 /** Une recette de la journée : sa version et son entrée. */
-export type DayItem = { version: EntryVersion; entry: EntryInput };
+export type RecipeItem = { version: EntryVersion; entry: EntryInput };
+
+/** Un aliment seul de la journée (SPEC v1.15 §2) : quantité saisie, pesée telle quelle. */
+export type FoodItem = { food: FoodLine };
+
+export type DayItem = RecipeItem | FoodItem;
+
+export function isFoodItem(i: DayItem): i is FoodItem {
+  return 'food' in i;
+}
 
 /** Ligne de la partie fixe : quantité telle que saisie (cuillères en c. à café), jamais arrondie ni pesée. */
 export type FixedLine = PortionLine & { source: 'cooking' | 'extra' };
@@ -315,6 +325,54 @@ export function naturalTarget(v: EntryVersion, e: EntryInput): MacroTarget {
   return { prot: Math.round(m.prot), fat: Math.round(m.fat) };
 }
 
+// ---------- Aliment seul (SPEC v1.15 §2) ----------
+
+/**
+ * kcal d'un aliment seul, à la kcal près : la journée garde un total entier, comparé tel quel à la cible et à la
+ * marge de réussite. Les macros restent exactes.
+ */
+export function foodKcal(line: FoodLine): number {
+  return Math.round(lineMacros(line).kcal);
+}
+
+/**
+ * Portion d'un aliment seul : la quantité saisie est celle qu'on pèse (déjà au pas de son unité, foodEntries.ts),
+ * sans arrondi ni écart, sans partie fixe. Cuillères en c. à café pour l'affichage et les totaux.
+ */
+export function foodPortion(line: FoodLine): Portion {
+  const macros = lineMacros(line);
+  const pl: MainLine = { ...portionLine(line, 1), swapped: false };
+  pl.exact = pl.rounded = normalizeSpoons({ unit: line.unit, value: line.quantity });
+  pl.rounded_grams = pl.grams;
+  pl.delta_kcal = 0;
+  pl.strong = false;
+  return {
+    lines: [pl],
+    fixed: [],
+    macros,
+    main_macros: macros,
+    fixed_macros: { ...ZERO_MACROS },
+    solution: null,
+    delta_kcal: 0,
+    warnings: [],
+    swaps: [],
+    cooking: null,
+    reference: null,
+    main: [line],
+    factors: [1],
+  };
+}
+
+/** Portion d'un élément de la journée : recette résolue (§3) ou aliment seul. */
+export function itemPortion(i: DayItem): Portion {
+  return isFoodItem(i) ? foodPortion(i.food) : resolveEntry(i.version, i.entry);
+}
+
+/** kcal comptées pour un élément de la journée : blocs × 100, ou kcal entières de l'aliment. */
+export function itemKcal(i: DayItem): number {
+  return isFoodItem(i) ? foodKcal(i.food) : i.entry.blocks * BLOCK_KCAL;
+}
+
 // ---------- Journée ----------
 
 /**
@@ -364,7 +422,7 @@ export function aggregatePortions(portions: readonly Pick<Portion, 'lines' | 'fi
 }
 
 export function aggregate(items: readonly DayItem[]): AggregatedLine[] {
-  return aggregatePortions(items.map(({ version, entry }) => resolveEntry(version, entry)));
+  return aggregatePortions(items.map(itemPortion));
 }
 
 export type DaySummary = {
@@ -380,14 +438,13 @@ export type DaySummary = {
 export function daySummary(items: readonly DayItem[], targetKcal: number): DaySummary {
   let macros: Macros = { ...ZERO_MACROS };
   let delta = 0;
-  let blocks = 0;
-  for (const { version, entry } of items) {
-    const p = resolveEntry(version, entry);
+  let total = 0;
+  for (const item of items) {
+    const p = itemPortion(item);
     macros = addMacros(macros, p.macros);
     delta += p.delta_kcal;
-    blocks += entry.blocks;
+    total += itemKcal(item);
   }
-  const total = blocks * BLOCK_KCAL;
   const remaining = targetKcal - total;
   return {
     target_kcal: targetKcal,

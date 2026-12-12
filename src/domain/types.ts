@@ -110,11 +110,15 @@ export type FoodSnapshot = Pick<
   | 'is_unit_item'
 >;
 
-export type RecipeLine = {
+/** Un aliment, son instantané et une quantité dans une unité de saisie. */
+export type FoodLine = {
   food_id: string;
   food_snapshot: FoodSnapshot;
   quantity: number;
   unit: Unit;
+};
+
+export type RecipeLine = FoodLine & {
   /** Rôle choisi dans l'écran Recette ; absent = automatique (v1.2). */
   role?: MacroRole;
   /** Groupe d'aliments interchangeables (SPEC v1.14 §2.1) ; toujours avec `slot_id`. */
@@ -127,7 +131,7 @@ export type RecipeLine = {
  * Ligne fixe par portion (SPEC v1.14 §2) : cuisson ou assaisonnement. Quantité telle que saisie, jamais mise à
  * l'échelle, une fois par entrée du jour.
  */
-export type ExtraLine = { food_id: string; food_snapshot: FoodSnapshot; quantity: number; unit: Unit };
+export type ExtraLine = FoodLine;
 
 /** Groupe d'aliments interchangeables (catalogue, partagé par le foyer). */
 export type FoodGroup = { id: string; name: string; food_ids: string[]; archived: boolean } & Timestamps;
@@ -172,7 +176,8 @@ export type Phase = {
   tolerance_kcal?: number;
 } & Timestamps;
 
-export type DayEntry = {
+/** Recette du jour : une version figée et des kcal en blocs. */
+export type RecipeEntry = {
   recipe_version_id: string;
   blocks: number;
   /** Mode macros (v1.2) : cibles P et L ; absent = proportions de la recette. */
@@ -185,6 +190,17 @@ export type DayEntry = {
   cooking?: CookingSnapshot | null;
 };
 
+/**
+ * Aliment ajouté seul à une journée ou à un modèle (SPEC v1.15 §1) : quantité saisie (pas de blocs), instantané de
+ * l'aliment figé comme dans une version de recette.
+ */
+export type FoodEntry = {
+  food: FoodLine;
+  meal?: Meal;
+};
+
+export type DayEntry = RecipeEntry | FoodEntry;
+
 export type Day = {
   id: string;
   date: string;
@@ -193,7 +209,7 @@ export type Day = {
   entries: DayEntry[];
 } & Timestamps;
 
-export type TemplateEntry = {
+export type TemplateRecipeEntry = {
   recipe_id: string;
   blocks: number;
   macros?: MacroTarget;
@@ -203,6 +219,9 @@ export type TemplateEntry = {
   /** Cuisson (v1.14) : absente = celle de la recette, réglage personnel appliqué ; null = aucune ; texte = ce mode. */
   cooking_mode_id?: string | null;
 };
+
+/** Recette (version courante à l'application) ou aliment (valeurs actuelles à l'application, SPEC v1.15 §4). */
+export type TemplateEntry = TemplateRecipeEntry | FoodEntry;
 
 export type Template = {
   id: string;
@@ -242,7 +261,7 @@ export type Settings = {
 };
 
 /** Instantané figé dans une ligne de recette : les versions restent immuables si l'aliment change. */
-export function snapshotOf(food: Food): FoodSnapshot {
+export function snapshotOf(food: FoodSnapshot): FoodSnapshot {
   const s: FoodSnapshot = {
     name: food.name,
     kcal_100g: food.kcal_100g,

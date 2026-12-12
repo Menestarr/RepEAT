@@ -67,3 +67,7 @@ Suite de [SPEC-v1.12.md](SPEC-v1.12.md). Serveur : inchangé. Dexie : inchangé.
   Fiche, Recettes, édition de recette (« Pour 100 kcal »), écran de connexion.
 - Modèle inchangé : stockage en blocs, multiples de 0,5. La saisie reste arrondie à 50 kcal, avec le message
   « Arrondi à N kcal. » ; − / + au pas de 50 kcal.
+
+## Suite
+
+v1.14 : [SPEC-v1.14.md](SPEC-v1.14.md).

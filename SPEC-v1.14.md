@@ -289,3 +289,7 @@ d'une recette qu'elle réenregistre. Elle ne peut donc plus envoyer.
 - `ul.list.card` retrouve une marge horizontale de 1,1rem : `ul.list { padding: 0 }`, plus spécifique, écrasait celle de
   `.card`. Concerne le choix « Nouveau mode » (Cuisine), Aliments, Phases, Catalogue et le choix de l'aliment par défaut
   d'un groupe (édition de recette). Séparateurs de lignes en retrait d'autant.
+
+## Suite
+
+v1.15 : [SPEC-v1.15.md](SPEC-v1.15.md).

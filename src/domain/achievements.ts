@@ -1,4 +1,5 @@
 import { daySummary, type DayItem } from './entry';
+import { entryItem, isFoodEntry } from './foodEntries';
 import { addDays, toLocalDate } from './dates';
 import { latestByDate, type Progress } from './progress';
 import type { Day, Food, Phase, Recipe, RecipeVersion, Template } from './types';
@@ -156,9 +157,9 @@ export function computeAchievements(input: AchievementInput): AchievementState[]
     if (target === undefined) continue;
     const items: DayItem[] = [];
     for (const e of day.entries) {
-      const version = versions.get(e.recipe_version_id);
-      if (!version) break;
-      items.push({ version, entry: e });
+      const item = entryItem(e, versions);
+      if (!item) break;
+      items.push(item);
     }
     if (items.length !== day.entries.length) continue;
     if (Math.round(daySummary(items, day.kcal_target_snapshot).macros.prot) >= target) protDates.push(day.date);
@@ -176,6 +177,10 @@ export function computeAchievements(input: AchievementInput): AchievementState[]
     weeks.set(w, week);
     const recipes = new Set<string>();
     for (const e of day.entries) {
+      if (isFoodEntry(e)) {
+        week.foods.add(e.food.food_id);
+        continue;
+      }
       const v = versions.get(e.recipe_version_id);
       if (!v) continue;
       recipes.add(v.recipe_id);

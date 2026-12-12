@@ -191,6 +191,20 @@ function checkMeal(c: Checker, e: Obj) {
   if (e.meal !== undefined) c.oneOf(e, 'meal', MEAL_IDS);
 }
 
+/** Champs d'une entrée de recette, interdits dans une entrée aliment. */
+const RECIPE_ENTRY_KEYS = ['recipe_version_id', 'recipe_id', 'blocks', 'macros', 'swaps', 'cooking', 'cooking_mode_id'];
+
+/**
+ * Entrée aliment seul d'une journée ou d'un modèle (SPEC v1.15 §1) : `food` (ligne avec instantané), sans champ de
+ * recette ; quantité strictement positive.
+ */
+function checkFoodEntry(c: Checker, e: Obj) {
+  const l = checkLineBase(c, e.food);
+  if (!((l.quantity as number) > 0)) throw c.err('« food.quantity » doit être strictement positive.');
+  for (const k of RECIPE_ENTRY_KEYS) if (e[k] !== undefined) throw c.err(`entrée aliment avec « ${k} ».`);
+  checkMeal(c, e);
+}
+
 function checkPhase(c: Checker, o: Obj) {
   c.str(o, 'name');
   c.num(o, 'kcal_target');
@@ -226,6 +240,10 @@ function checkDay(c: Checker, o: Obj) {
   c.num(o, 'kcal_target_snapshot');
   for (const e of c.arr(o, 'entries')) {
     if (!isObj(e)) throw c.err('entrée invalide.');
+    if (e.food !== undefined) {
+      checkFoodEntry(c, e);
+      continue;
+    }
     c.str(e, 'recipe_version_id');
     c.num(e, 'blocks');
     checkMacros(c, e);
@@ -240,6 +258,10 @@ function checkTemplate(c: Checker, o: Obj) {
   c.str(o, 'name');
   for (const e of c.arr(o, 'entries')) {
     if (!isObj(e)) throw c.err('entrée invalide.');
+    if (e.food !== undefined) {
+      checkFoodEntry(c, e);
+      continue;
+    }
     c.str(e, 'recipe_id');
     c.num(e, 'blocks');
     checkMacros(c, e);

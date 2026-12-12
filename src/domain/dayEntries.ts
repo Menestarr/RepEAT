@@ -1,8 +1,10 @@
 /**
- * Entrées du jour (SPEC v1.11 §1, v1.14 §2.1, §2.2, §5) : identité, fusion, remplacements, cuisson, modèles,
- * nouvelle version. Pur : versions, aliments et modes sont fournis par l'appelant.
+ * Entrées du jour (SPEC v1.11 §1, v1.14 §2.1, §2.2, §5, v1.15 §1) : identité, fusion, remplacements, cuisson, modèles,
+ * nouvelle version. Une entrée est une recette ou un aliment seul (foodEntries.ts). Pur : versions, aliments et modes
+ * sont fournis par l'appelant.
  */
 import { cookingForNewEntry, cookingSnapshotOf, plainExtraLine, sameCooking, type CookingContext } from './cooking';
+import { foodIdentity, isFoodEntry, mergeFoodLines, plainFoodEntry } from './foodEntries';
 import { canonical } from './merge';
 import {
   snapshotOf,
@@ -12,9 +14,10 @@ import {
   type Food,
   type MacroTarget,
   type Meal,
+  type RecipeEntry,
   type RecipeVersion,
   type Swap,
-  type TemplateEntry,
+  type TemplateRecipeEntry,
 } from './types';
 
 type Version = Pick<RecipeVersion, 'id' | 'recipe_id' | 'lines' | 'cooking'>;
@@ -25,7 +28,12 @@ function plainCooking(c: CookingSnapshot | null): CookingSnapshot | null {
 
 /** Copie d'une entrée, objets simples (pas de proxy Svelte), champs absents omis. */
 export function plainEntry(e: DayEntry): DayEntry {
-  const out: DayEntry = { recipe_version_id: e.recipe_version_id, blocks: e.blocks };
+  return isFoodEntry(e) ? plainFoodEntry(e) : plainRecipeEntry(e);
+}
+
+/** Copie d'une entrée de recette, objets simples, champs absents omis. */
+export function plainRecipeEntry(e: RecipeEntry): RecipeEntry {
+  const out: RecipeEntry = { recipe_version_id: e.recipe_version_id, blocks: e.blocks };
   if (e.macros) out.macros = { prot: e.macros.prot, fat: e.macros.fat };
   if (e.meal !== undefined) out.meal = e.meal;
   if (e.swaps && e.swaps.length > 0) {
@@ -40,8 +48,8 @@ export function plainEntry(e: DayEntry): DayEntry {
  * de la version, un par slot, jamais vers l'aliment par défaut, dans l'ordre des lignes ; cuisson stockée seulement
  * si elle diffère de celle de la version.
  */
-export function normalizeEntry(v: Pick<Version, 'lines' | 'cooking'>, e: DayEntry): DayEntry {
-  const out = plainEntry(e);
+export function normalizeEntry(v: Pick<Version, 'lines' | 'cooking'>, e: RecipeEntry): RecipeEntry {
+  const out = plainRecipeEntry(e);
   delete out.swaps;
   delete out.cooking;
   const bySlot = new Map<string, Swap>();
@@ -61,21 +69,21 @@ export function normalizeEntry(v: Pick<Version, 'lines' | 'cooking'>, e: DayEntr
 // ---------- Identité et fusion (§5) ----------
 
 /** Signature des remplacements et de la cuisson d'une entrée ('' : aliments par défaut, cuisson de la version). */
-function variantSig(e: Pick<DayEntry, 'swaps' | 'cooking'>): string {
+function variantSig(e: Pick<RecipeEntry, 'swaps' | 'cooking'>): string {
   const swaps = [...(e.swaps ?? [])].map((s) => `${s.slot_id}=${s.food_id}`).sort();
   const cooking = e.cooking === undefined ? '' : e.cooking === null ? 'none' : canonical(e.cooking);
   return swaps.length === 0 && cooking === '' ? '' : `${swaps.join(',')}|${cooking}`;
 }
 
 /** Identité d'une entrée (§5) : recette, moment, remplacements, cuisson. */
-export function entryIdentity(recipeId: string, e: Pick<DayEntry, 'meal' | 'swaps' | 'cooking'>): string {
+export function entryIdentity(recipeId: string, e: Pick<RecipeEntry, 'meal' | 'swaps' | 'cooking'>): string {
   return `${recipeId}|${e.meal ?? ''}|${variantSig(e)}`;
 }
 
 export function sameIdentity(
-  a: Pick<DayEntry, 'meal' | 'swaps' | 'cooking'>,
+  a: Pick<RecipeEntry, 'meal' | 'swaps' | 'cooking'>,
   ra: string,
-  b: Pick<DayEntry, 'meal' | 'swaps' | 'cooking'>,
+  b: Pick<RecipeEntry, 'meal' | 'swaps' | 'cooking'>,
   rb: string,
 ): boolean {
   return entryIdentity(ra, a) === entryIdentity(rb, b);
@@ -91,8 +99,9 @@ function hash(s: string): string {
   return (h >>> 0).toString(36);
 }
 
-/** Clé d'affichage stable d'une entrée du jour (liste, feuille de détail, URL) : version, moment, variante. */
-export function entryKey(e: Pick<DayEntry, 'recipe_version_id' | 'meal' | 'swaps' | 'cooking'>): string {
+/** Clé d'affichage stable d'une entrée du jour (liste, feuille de détail, URL) : version (ou aliment), moment, variante. */
+export function entryKey(e: DayEntry): string {
+  if (isFoodEntry(e)) return foodIdentity(e);
   const sig = variantSig(e);
   return `${e.recipe_version_id}|${e.meal ?? ''}${sig ? `|${hash(sig)}` : ''}`;
 }
@@ -101,7 +110,7 @@ export function entryKey(e: Pick<DayEntry, 'recipe_version_id' | 'meal' | 'swaps
  * Fusion de deux entrées de même identité (v1.11 §1) : blocs additionnés ; cibles de macros additionnées si les deux
  * en ont, sinon retour aux proportions de la recette.
  */
-export function mergeInto(target: DayEntry, e: { blocks: number; macros?: MacroTarget }): void {
+export function mergeInto(target: RecipeEntry, e: { blocks: number; macros?: MacroTarget }): void {
   target.blocks += e.blocks;
   if (target.macros && e.macros) target.macros = { prot: target.macros.prot + e.macros.prot, fat: target.macros.fat + e.macros.fat };
   else delete target.macros;
@@ -111,15 +120,34 @@ export function mergeInto(target: DayEntry, e: { blocks: number; macros?: MacroT
 export type RecipeOf = (versionId: string) => string | undefined;
 
 /**
+ * Identité d'une entrée du jour, recette ou aliment seul (v1.15 §1 : aliment et moment) ; undefined si la version de
+ * la recette est introuvable (jamais fusionnée).
+ */
+export function identityOf(e: DayEntry, recipeOf: RecipeOf): string | undefined {
+  if (isFoodEntry(e)) return foodIdentity(e);
+  const r = recipeOf(e.recipe_version_id);
+  return r === undefined ? undefined : entryIdentity(r, e);
+}
+
+/**
+ * Fusion d'une entrée dans une entrée de même identité : blocs (recette, mergeInto) ou quantités (aliment,
+ * mergeFoodLines).
+ */
+export function mergeEntry(target: DayEntry, e: DayEntry): void {
+  if (isFoodEntry(target) && isFoodEntry(e)) target.food = mergeFoodLines(target.food, e.food);
+  else if (!isFoodEntry(target) && !isFoodEntry(e)) mergeInto(target, e);
+}
+
+/**
  * Ajoute des entrées à une journée : une entrée de même identité qu'une entrée existante (recette, moment,
- * remplacements, cuisson) y est fusionnée ; l'entrée existante garde sa version.
+ * remplacements, cuisson ; ou aliment et moment) y est fusionnée ; l'entrée existante garde sa version.
  */
 export function addEntries(entries: readonly DayEntry[], added: readonly DayEntry[], recipeOf: RecipeOf): DayEntry[] {
   const out = entries.map(plainEntry);
   for (const a of added) {
-    const ra = recipeOf(a.recipe_version_id);
-    const existing = ra === undefined ? undefined : out.find((e) => recipeOf(e.recipe_version_id) === ra && entryIdentity(ra, e) === entryIdentity(ra, a));
-    if (existing) mergeInto(existing, a);
+    const id = identityOf(a, recipeOf);
+    const existing = id === undefined ? undefined : out.find((e) => identityOf(e, recipeOf) === id);
+    if (existing) mergeEntry(existing, a);
     else out.push(plainEntry(a));
   }
   return out;
@@ -131,13 +159,13 @@ export function addEntries(entries: readonly DayEntry[], added: readonly DayEntr
  */
 export function replaceEntry(entries: readonly DayEntry[], at: number, next: DayEntry, recipeOf: RecipeOf): { entries: DayEntry[]; index: number } {
   const out = entries.map(plainEntry);
-  const rid = recipeOf(next.recipe_version_id);
-  const other = rid === undefined ? -1 : out.findIndex((e, i) => i !== at && recipeOf(e.recipe_version_id) === rid && entryIdentity(rid, e) === entryIdentity(rid, next));
+  const id = identityOf(next, recipeOf);
+  const other = id === undefined ? -1 : out.findIndex((e, i) => i !== at && identityOf(e, recipeOf) === id);
   if (other < 0) {
     out[at] = plainEntry(next);
     return { entries: out, index: at };
   }
-  mergeInto(out[other]!, next);
+  mergeEntry(out[other]!, next);
   out.splice(at, 1);
   return { entries: out, index: other > at ? other - 1 : other };
 }
@@ -145,7 +173,7 @@ export function replaceEntry(entries: readonly DayEntry[], at: number, next: Day
 // ---------- Remplacements et cuisson d'une entrée ----------
 
 /** Choisit l'aliment d'une ligne interchangeable ; l'aliment par défaut retire le remplacement. */
-export function withSwap(v: Pick<Version, 'lines' | 'cooking'>, e: DayEntry, slotId: string, food: Pick<Food, 'id'> & Parameters<typeof snapshotOf>[0]): DayEntry {
+export function withSwap(v: Pick<Version, 'lines' | 'cooking'>, e: RecipeEntry, slotId: string, food: Pick<Food, 'id'> & Parameters<typeof snapshotOf>[0]): RecipeEntry {
   const swaps = (e.swaps ?? []).filter((s) => s.slot_id !== slotId);
   const line = v.lines.find((l) => l.slot_id === slotId);
   if (line && line.food_id !== food.id) swaps.push({ slot_id: slotId, food_id: food.id, food_snapshot: snapshotOf(food) });
@@ -153,7 +181,7 @@ export function withSwap(v: Pick<Version, 'lines' | 'cooking'>, e: DayEntry, slo
 }
 
 /** Choisit la cuisson d'une entrée : un mode (instantané), ou null (aucune). */
-export function withCooking(v: Pick<Version, 'lines' | 'cooking'>, e: DayEntry, mode: Pick<CookingMode, 'id' | 'name' | 'lines'> | null): DayEntry {
+export function withCooking(v: Pick<Version, 'lines' | 'cooking'>, e: RecipeEntry, mode: Pick<CookingMode, 'id' | 'name' | 'lines'> | null): RecipeEntry {
   return normalizeEntry(v, { ...e, cooking: mode === null ? null : cookingSnapshotOf(mode) });
 }
 
@@ -161,8 +189,8 @@ export function withCooking(v: Pick<Version, 'lines' | 'cooking'>, e: DayEntry, 
  * Entrée d'une recette ajoutée au jour (ajout, suggestion) : aliments par défaut, cuisson de la recette après réglage
  * personnel (§2.2).
  */
-export function newEntry(v: Version, blocks: number, ctx: CookingContext, extra: { meal?: Meal; macros?: MacroTarget } = {}): DayEntry {
-  const e: DayEntry = { recipe_version_id: v.id, blocks };
+export function newEntry(v: Version, blocks: number, ctx: CookingContext, extra: { meal?: Meal; macros?: MacroTarget } = {}): RecipeEntry {
+  const e: RecipeEntry = { recipe_version_id: v.id, blocks };
   if (extra.macros) e.macros = { ...extra.macros };
   if (extra.meal !== undefined) e.meal = extra.meal;
   const cooking = cookingForNewEntry(v, ctx.overrides, ctx.modes);
@@ -175,8 +203,8 @@ export function newEntry(v: Version, blocks: number, ctx: CookingContext, extra:
  * cuisson de l'entrée gardée, sinon celle de la nouvelle version, réglage personnel appliqué si `ctx` est donné
  * (nouvelle version proposée), pas pour « Comme hier » (entrées copiées telles quelles).
  */
-export function moveToVersion(e: DayEntry, v: Version, ctx?: CookingContext): DayEntry {
-  const next: DayEntry = { ...plainEntry(e), recipe_version_id: v.id };
+export function moveToVersion(e: RecipeEntry, v: Version, ctx?: CookingContext): RecipeEntry {
+  const next: RecipeEntry = { ...plainRecipeEntry(e), recipe_version_id: v.id };
   if (next.cooking === undefined && ctx) {
     const cooking = cookingForNewEntry(v, ctx.overrides, ctx.modes);
     if (cooking !== undefined) next.cooking = cooking;
@@ -187,8 +215,8 @@ export function moveToVersion(e: DayEntry, v: Version, ctx?: CookingContext): Da
 // ---------- Modèles (§5) ----------
 
 /** Entrée de modèle depuis une entrée du jour : remplacements et cuisson enregistrés par identifiant. */
-export function templateEntryOf(e: DayEntry, recipeId: string): TemplateEntry {
-  const out: TemplateEntry = { recipe_id: recipeId, blocks: e.blocks };
+export function templateEntryOf(e: RecipeEntry, recipeId: string): TemplateRecipeEntry {
+  const out: TemplateRecipeEntry = { recipe_id: recipeId, blocks: e.blocks };
   if (e.macros) out.macros = { prot: e.macros.prot, fat: e.macros.fat };
   if (e.meal !== undefined) out.meal = e.meal;
   if (e.swaps && e.swaps.length > 0) out.swaps = e.swaps.map((s) => ({ slot_id: s.slot_id, food_id: s.food_id }));
@@ -196,7 +224,7 @@ export function templateEntryOf(e: DayEntry, recipeId: string): TemplateEntry {
   return out;
 }
 
-export type TemplateApplication = { entry: DayEntry; /** Remplacements (ou cuisson) qui n'existent plus, ignorés. */ ignored: number };
+export type TemplateApplication = { entry: RecipeEntry; /** Remplacements (ou cuisson) qui n'existent plus, ignorés. */ ignored: number };
 
 /**
  * Entrée du jour depuis une entrée de modèle, pour la version courante de la recette. Instantanés relus depuis
@@ -204,7 +232,7 @@ export type TemplateApplication = { entry: DayEntry; /** Remplacements (ou cuiss
  * aliment ou mode supprimé : ignoré et compté.
  */
 export function entryFromTemplate(
-  t: TemplateEntry,
+  t: TemplateRecipeEntry,
   v: Version,
   foods: ReadonlyMap<string, Food | undefined>,
   ctx: CookingContext,
@@ -232,7 +260,7 @@ export function entryFromTemplate(
 }
 
 /** Swaps d'une entrée par slot (sélecteurs de l'écran Jour). */
-export function swapOf(e: Pick<DayEntry, 'swaps'>, slotId: string): Swap | undefined {
+export function swapOf(e: Pick<RecipeEntry, 'swaps'>, slotId: string): Swap | undefined {
   return e.swaps?.find((s) => s.slot_id === slotId);
 }
 

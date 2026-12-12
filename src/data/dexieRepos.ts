@@ -9,6 +9,7 @@ import { isExpired } from '../domain/drafts';
 import { isMeal } from '../domain/meals';
 import { cookingSnapshotOf } from '../domain/cooking';
 import { plainEntry } from '../domain/dayEntries';
+import { isFoodEntry, plainFoodEntry, validateFoodLine } from '../domain/foodEntries';
 import {
   snapshotOf,
   type CookingMode,
@@ -26,6 +27,7 @@ import {
   type RecipeVersion,
   type Settings,
   type TemplateEntry,
+  type TemplateRecipeEntry,
 } from '../domain/types';
 import { indicativeFields, unitDefaultsFor } from '../domain/unitDefaults';
 import { DEFAULT_UNIT_STEP, hasUnitWeight } from '../domain/units';
@@ -146,7 +148,8 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
   const plainDayEntry = plainEntry;
 
   function plainTemplateEntry(e: TemplateEntry): TemplateEntry {
-    const out: TemplateEntry = { recipe_id: e.recipe_id, blocks: e.blocks };
+    if (isFoodEntry(e)) return plainFoodEntry(e);
+    const out: TemplateRecipeEntry = { recipe_id: e.recipe_id, blocks: e.blocks };
     if (e.macros) out.macros = { prot: e.macros.prot, fat: e.macros.fat };
     if (e.meal !== undefined) out.meal = e.meal;
     if (e.swaps && e.swaps.length > 0) out.swaps = e.swaps.map((x) => ({ slot_id: x.slot_id, food_id: x.food_id }));
@@ -154,9 +157,17 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
     return out;
   }
 
-  /** Blocs, cible de macros, moment, remplacements et cuisson de chaque entrée de journée ou de modèle. */
+  /**
+   * Blocs, cible de macros, moment, remplacements et cuisson de chaque entrée de recette ; aliment, unité et quantité
+   * d'un aliment seul (SPEC v1.15 §1).
+   */
   function checkEntries(entries: readonly (DayEntry | TemplateEntry)[]): void {
     for (const e of entries) {
+      if (isFoodEntry(e)) {
+        fail(validateFoodLine(e.food));
+        if (e.meal !== undefined && !isMeal(e.meal)) throw new DataError('Moment de repas inconnu.');
+        continue;
+      }
       fail(validateBlocks(e.blocks));
       if (e.macros) fail(validateMacroTarget(e.macros));
       if (e.meal !== undefined && !isMeal(e.meal)) throw new DataError('Moment de repas inconnu.');
