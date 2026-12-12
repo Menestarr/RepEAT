@@ -625,8 +625,10 @@
     if (n === null || n < 0) return void notify('Quantité invalide.');
     const r = withQuantity(qtyItem.version, qtyItem.entry, qtyEdit.index, { unit: qtyLine.rounded.unit, value: n });
     if (!r.ok) return void notify(r.error);
+    // qtyItem dérive de qtyEdit : l'indice est lu avant de fermer la feuille.
+    const at = qtyItem.index;
     qtyEdit = null;
-    updateAt(qtyItem.index, () => r.entry);
+    updateAt(at, () => r.entry);
   }
 
   /** « Recalculer » : retour au calcul automatique, kcal et cible de macros gardées. */
@@ -1345,7 +1347,7 @@
         <span class="muted">{unitOptionLabel(qtyLine.rounded.unit, qtyLine.snapshot)}</span>
       </div>
       <p class="small muted">Les autres ingrédients ne bougent pas. Les kcal de la recette suivent, arrondies à 50 kcal.</p>
-      <button class="primary" type="submit" disabled={busy}>Valider</button>
+      <button class="primary" type="submit" disabled={busy}>Enregistrer</button>
     </form>
   {/if}
 </BottomSheet>

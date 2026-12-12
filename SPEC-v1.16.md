@@ -69,7 +69,7 @@ Entrée de 700 kcal : 97 g, 145 g, 49 g. Riz saisi à 120 g : 97 g, 120 g, 49 g,
 
 - Feuille de détail, « Pour cette portion » : chaque quantité d'une ligne principale est un bouton (souligné en
   pointillés). Il ouvre la feuille « {aliment} » : champ numérique (décimales à virgule), unité affichée, rappel
-  « Les autres ingrédients ne bougent pas. Les kcal de la recette suivent, arrondies à 50 kcal. », bouton Valider.
+  « Les autres ingrédients ne bougent pas. Les kcal de la recette suivent, arrondies à 50 kcal. », bouton « Enregistrer ».
 - Sans quantités saisies : aide « Touche une quantité pour la modifier : les autres ne bougent pas, les kcal
   suivent. ».
 - Avec : « Quantités saisies : 611 kcal, comptées 600 kcal. » (la seconde partie si l'écart arrondi n'est pas nul)
