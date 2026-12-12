@@ -12,7 +12,7 @@ import {
   mergeInto,
   moveToVersion,
   normalizeEntry,
-  plainEntry,
+  plainRecipeEntry,
   templateEntryOf,
   withBlocks,
   withCooking,
@@ -185,7 +185,7 @@ describe('opérations sur une entrée à quantités saisies (§4)', () => {
   });
 
   it('fusion : quantités abandonnées', () => {
-    const t = plainEntry(M);
+    const t = plainRecipeEntry(M);
     mergeInto(t, { blocks: 2 });
     expect(t.quantities).toBeUndefined();
     expect(t.blocks).toBe(8);
