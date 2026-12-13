@@ -152,7 +152,7 @@ export type PhasePick = {
 
 export type PhasePickInput = {
   recipes: {
-    recipe: Pick<Recipe, 'id' | 'name' | 'archived' | 'deleted_at'>;
+    recipe: Pick<Recipe, 'id' | 'name' | 'deleted_at'>;
     version?: Pick<RecipeVersion, 'lines'>;
     /** Remplacements d'une entrée (v1.14 §8) : lignes principales après remplacement ; partie fixe exclue. */
     swaps?: Swap[];
@@ -165,7 +165,7 @@ export function phasePicks({ recipes, phase }: PhasePickInput): PhasePick[] {
   const items = phaseItems(phase);
   const out: PhasePick[] = [];
   for (const { recipe, version, swaps } of recipes) {
-    if (!version || recipe.archived || recipe.deleted_at) continue;
+    if (!version || recipe.deleted_at) continue;
     // Avec remplacements : lignes principales de l'entrée résolue (recette entière, partie fixe exclue).
     const lines = swaps
       ? resolveEntry({ lines: version.lines }, { blocks: Math.max(0.5, kcalToBlocks(versionTotals(version).kcal)), swaps }).lines.map((l) => ({

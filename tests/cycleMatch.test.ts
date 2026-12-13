@@ -74,7 +74,7 @@ describe('correspondance aliment ↔ repère (SPEC v1.12 §2)', () => {
 });
 
 describe('recettes adaptées à la phase (SPEC v1.12 §2)', () => {
-  function entry(id: string, name: string, v: RecipeVersion | undefined, p: { archived?: boolean } = {}) {
+  function entry(id: string, name: string, v: RecipeVersion | undefined, p: { archived?: boolean; deleted_at?: string } = {}) {
     return { recipe: recipe({ id, name, ...p }), version: v };
   }
   const SALADE = version([
@@ -111,11 +111,12 @@ describe('recettes adaptées à la phase (SPEC v1.12 §2)', () => {
     expect(phasePicks({ phase: 'luteale', recipes: [entry('p', 'Pâtes', PATES)] }).map((p) => p.matches)).toEqual([['Pâtes']]);
   });
 
-  it('recettes archivées ou sans version : exclues', () => {
+  it('recettes supprimées ou sans version : exclues ; plus d\'archivage (v1.19)', () => {
     const picks = phasePicks({
       phase: 'ovulatoire',
-      recipes: [entry('s', 'Salade', SALADE, { archived: true }), entry('x', 'Vide', undefined)],
+      recipes: [entry('s', 'Salade', SALADE, { deleted_at: '2026-12-01T00:00:00.000Z' }), entry('x', 'Vide', undefined)],
     });
     expect(picks).toEqual([]);
+    expect(phasePicks({ phase: 'ovulatoire', recipes: [entry('s', 'Salade', SALADE, { archived: true })] })).toHaveLength(1);
   });
 });

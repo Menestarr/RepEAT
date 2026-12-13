@@ -710,7 +710,7 @@ describe('lien de la préparation (v1.17.1)', () => {
     expect(recipe.source_url).toBe(a);
     // Absent : inchangé (y compris par updateMeta).
     await repos.recipes.save({ recipeId: recipe.id, name: 'Pâtes au four', category: 'plat', lines });
-    await repos.recipes.updateMeta(recipe.id, { archived: true });
+    await repos.recipes.updateMeta(recipe.id, { category: 'gouter' });
     expect((await repos.recipes.get(recipe.id))?.source_url).toBe(a);
     const b = 'https://cuisine.example/pates';
     const before = (await repos.recipes.get(recipe.id))!.updated_at;
