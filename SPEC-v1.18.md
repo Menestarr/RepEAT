@@ -113,3 +113,22 @@ Besoin : coller le lien d'une vidéo TikTok comme celui d'un reel Instagram. Mê
 - Celles de SPEC v1.17 §9, pour TikTok aussi. Sur TikTok, les quantités sont souvent dites à l'oral : plus de quantités
   « à saisir » qu'avec Instagram.
 - Diaporamas TikTok (`/photo/`) : légende et couverture seulement (images du diaporama non téléchargées).
+
+## 9. v1.18.1 : aliments seuls comptés à 50 kcal près
+
+Remplace la règle de SPEC v1.15 §2 (« kcal exactes arrondies à la kcal »).
+
+- kcal comptées d'un aliment seul (`foodKcal`) : kcal exactes arrondies à 50 kcal, demi vers le haut (`roundHalfUp`,
+  tolérance flottante). Pas de plancher : moins de 25 kcal comptent 0 kcal (une recette à quantités saisies garde son
+  plancher de 50 kcal, v1.16 §3). Le total du jour redevient un multiple de 50.
+- Calculé à la lecture depuis la quantité et l'instantané : aucun champ stocké, format inchangé. Effet rétroactif
+  assumé : le total des journées passées (progression, marge de réussite, succès), les modèles et la feuille du foyer
+  suivent la nouvelle règle.
+- `foodPortion` : `delta_kcal` = kcal exactes moins kcal comptées (« arrondis ± N kcal » du Jour, « Écart d'arrondi » de
+  la Fiche) ; écart de la ligne toujours nul (quantité pesée telle quelle). Macros exactes.
+- Feuille de quantité : kcal comptées en premier, kcal exactes en rappel si elles diffèrent (« 150 kcal (157 exactes) »).
+- « Compléter le reste » inchangé : plus grande quantité dont les kcal exactes n'excèdent pas le reste. Les kcal
+  comptées n'excèdent donc jamais le reste ; avec un pas grossier (unités, cuillères), elles peuvent finir 50 kcal en
+  dessous (2,5 bananes : 270 kcal exactes, 250 comptées pour un reste de 300).
+- Tests : `tests/v115.test.ts` adapté (arrondi, 0 possible, demi vers le haut, écart, journée validée à la limite de la
+  marge, feuille du foyer).
