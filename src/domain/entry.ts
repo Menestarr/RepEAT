@@ -9,6 +9,7 @@
  *
  * Quantités saisies (v1.16) : les lignes principales prennent `entry.quantities` telles quelles, sans mise à la
  * portion ; les kcal comptées (blocs × 100) en sont l'arrondi à 50 kcal, l'écart est compté dans `delta_kcal`.
+ * Lignes libres (v1.19) : sans effet ici, elles ne bougent qu'avec de nouvelles kcal (`withBlocks`, dayEntries.ts).
  */
 import {
   addMacros,
@@ -48,12 +49,13 @@ import type {
 } from './types';
 import { MACRO_ROLES } from './types';
 import { unitWeightOf, type Amount } from './units';
+import { validateFreeLines } from './validation';
 
 /** Ce que le calcul lit d'une version. */
 export type EntryVersion = Pick<RecipeVersion, 'lines' | 'cooking' | 'extras'>;
 
 /** Ce que le calcul lit d'une entrée. */
-export type EntryInput = Pick<RecipeEntry, 'blocks' | 'macros' | 'swaps' | 'cooking' | 'quantities'>;
+export type EntryInput = Pick<RecipeEntry, 'blocks' | 'macros' | 'swaps' | 'cooking' | 'quantities' | 'free'>;
 
 /** Une recette de la journée : sa version et son entrée. */
 export type RecipeItem = { version: EntryVersion; entry: EntryInput };
@@ -70,8 +72,11 @@ export function isFoodItem(i: DayItem): i is FoodItem {
 /** Ligne de la partie fixe : quantité telle que saisie (cuillères en c. à café), jamais arrondie ni pesée. */
 export type FixedLine = PortionLine & { source: 'cooking' | 'extra' };
 
-/** Ligne principale du tableau des portions, avec sa ligne interchangeable éventuelle. */
-export type MainLine = PortionLine & { slot_id?: string; group_id?: string; swapped: boolean };
+/**
+ * Ligne principale du tableau des portions, avec sa ligne interchangeable éventuelle. `locked` (v1.19) : quantité
+ * saisie, figée quand les kcal changent.
+ */
+export type MainLine = PortionLine & { slot_id?: string; group_id?: string; swapped: boolean; locked: boolean };
 
 export type Portion = {
   /** Lignes principales, après remplacement, arrondies (v1.1 §5). */
@@ -246,6 +251,14 @@ export function validQuantities(main: readonly RecipeLine[], q: readonly number[
 }
 
 /**
+ * Lignes libres utilisables (v1.19) : indices croissants de lignes, au moins une ligne figée. Sinon (absentes ou
+ * invalides) : aucune, toutes les lignes saisies sont figées (entrée v1.16).
+ */
+export function validFree(count: number, free: readonly number[] | undefined): number[] {
+  return free !== undefined && validateFreeLines(free, Array.from({ length: count })) === null ? [...free] : [];
+}
+
+/**
  * Lignes principales, partie fixe, cible appliquée et avertissements d'une entrée (§3).
  * Le compteur du jour reste blocs × 100 ; `macros` compte la partie fixe réelle.
  */
@@ -294,8 +307,16 @@ export function resolveEntry(v: EntryVersion, e: EntryInput): Portion {
     }
   }
 
+  const free = manual ? new Set(validFree(main.length, e.free)) : new Set<number>();
   const lines: MainLine[] = main.map((l, i) => {
-    const pl: MainLine = { ...portionLine(l, scaled.factors[i]!), swapped: l !== v.lines[i] };
+    const pl: MainLine = { ...portionLine(l, scaled.factors[i]!), swapped: l !== v.lines[i], locked: manual !== null && !free.has(i) };
+    if (pl.locked) {
+      // Quantité saisie : pesée telle quelle, sans arrondi au pas (127 g reste 127 g), comme un aliment seul.
+      pl.exact = pl.rounded = { unit: pl.exact.unit, value: Math.round(pl.exact.value * 1e6) / 1e6 };
+      pl.rounded_grams = pl.grams;
+      pl.delta_kcal = 0;
+      pl.strong = false;
+    }
     if (l.slot_id) pl.slot_id = l.slot_id;
     if (l.group_id) pl.group_id = l.group_id;
     return pl;
@@ -370,7 +391,7 @@ export function foodKcal(line: FoodLine): number {
  */
 export function foodPortion(line: FoodLine): Portion {
   const macros = lineMacros(line);
-  const pl: MainLine = { ...portionLine(line, 1), swapped: false };
+  const pl: MainLine = { ...portionLine(line, 1), swapped: false, locked: false };
   pl.exact = pl.rounded = normalizeSpoons({ unit: line.unit, value: line.quantity });
   pl.rounded_grams = pl.grams;
   pl.delta_kcal = 0;

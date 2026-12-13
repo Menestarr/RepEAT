@@ -438,14 +438,21 @@
   function changeBlocks(i: Item, delta: number) {
     // « − » jusqu'à 0 retire l'entrée : même confirmation que « Retirer du menu ».
     if (i.entry.blocks + delta <= 0) return void removeEntry(i);
-    updateRecipe(i, (e) => withBlocks(e, Math.round((e.blocks + delta) * 2) / 2));
+    setBlocks(i, Math.round((i.entry.blocks + delta) * 2) / 2);
+  }
+
+  /** Nouvelles kcal d'une entrée : les quantités saisies restent, les lignes libres suivent (v1.19 §4). */
+  function setBlocks(i: Item, blocks: number) {
+    const r = withBlocks(i.version, i.entry, blocks);
+    if (!r.ok) return void notify(r.error);
+    updateRecipe(i, () => r.entry);
   }
 
   /** Saisie directe des kcal (KcalField) ; l'arrondi au demi-bloc est signalé. */
   function commitKcal(i: Item, input: Exclude<KcalInput, { kind: 'invalid' }>) {
     if (input.kind === 'remove') return void removeEntry(i);
     if (input.adjusted) notify(`Arrondi à ${fmtInt(input.blocks * 100)} kcal.`);
-    updateRecipe(i, (e) => withBlocks(e, input.blocks));
+    setBlocks(i, input.blocks);
   }
 
   async function removeEntry(i: MenuItem) {
@@ -598,10 +605,10 @@
   /** Mode macros d'une entrée : cible P/L, ou undefined pour revenir aux proportions. Quantités saisies abandonnées. */
   function setMacros(i: Item, target: MacroTarget | undefined) {
     updateRecipe(i, (e) => {
-      delete e.macros;
-      delete e.quantities;
-      if (target) e.macros = { ...target };
-      return e;
+      const next = withoutQuantities(e);
+      delete next.macros;
+      if (target) next.macros = { ...target };
+      return next;
     });
   }
 
@@ -617,7 +624,10 @@
     if (l) qtyEdit = { key: i.key, index, text: String(l.rounded.value).replace('.', ',') };
   }
 
-  /** Quantité d'une ligne : les autres lignes ne bougent pas, les kcal suivent (arrondies à 50 kcal). */
+  /**
+   * Quantité d'une ligne : les autres lignes ne bougent pas, les kcal suivent (arrondies à 50 kcal). La ligne reste
+   * figée quand les kcal changent ensuite (v1.19).
+   */
   function commitQuantity(ev: SubmitEvent) {
     ev.preventDefault();
     if (!qtyEdit || !qtyItem || !qtyLine) return;
@@ -639,7 +649,7 @@
   /** « = reste » : la recette absorbe le reste du jour, au demi-bloc inférieur. */
   function fillWithRemaining(i: Item) {
     const b = fillRemaining(i.entry.blocks, summary.remaining_kcal);
-    if (b !== null) updateRecipe(i, (e) => withBlocks(e, b));
+    if (b !== null) setBlocks(i, b);
   }
 
   /**
@@ -1178,8 +1188,18 @@
         </p>
         {#if !readOnly}<button class="ghost" disabled={busy} onclick={() => resetQuantities(detail)}>Recalculer</button>{/if}
       </div>
+      {#if !readOnly}
+        <p class="small muted">
+          {detail.portion.lines.every((l) => l.locked)
+            ? 'Toutes les quantités sont saisies : changer les kcal les recalcule toutes.'
+            : 'Changer les kcal ne touche pas aux quantités saisies : les autres suivent.'}
+        </p>
+      {/if}
     {:else if !readOnly}
-      <p class="small muted">Touche une quantité pour la modifier : les autres ne bougent pas, les kcal suivent.</p>
+      <p class="small muted">
+        Touche une quantité pour la modifier : les autres ne bougent pas, les kcal suivent. Elle reste ensuite fixe quand
+        tu changes les kcal.
+      </p>
     {/if}
     {#if detail.portion.reference && !detail.entry.macros && Math.round(detail.portion.macros.fat) !== Math.round(detail.portion.reference.fat)}
       <p class="small muted num">
@@ -1346,7 +1366,10 @@
         <input id="qty-input" inputmode="decimal" autocomplete="off" bind:value={qtyEdit.text} required />
         <span class="muted">{unitOptionLabel(qtyLine.rounded.unit, qtyLine.snapshot)}</span>
       </div>
-      <p class="small muted">Les autres ingrédients ne bougent pas. Les kcal de la recette suivent, arrondies à 50 kcal.</p>
+      <p class="small muted">
+        Les autres ingrédients ne bougent pas. Les kcal de la recette suivent, arrondies à 50 kcal. Si tu changes ensuite
+        les kcal, cette quantité reste fixe : seuls les ingrédients non saisis s'ajustent.
+      </p>
       <button class="primary" type="submit" disabled={busy}>Enregistrer</button>
     </form>
   {/if}

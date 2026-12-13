@@ -195,6 +195,12 @@ export type RecipeEntry = {
    * les lignes principales prennent ces quantités, les kcal de l'entrée en découlent (arrondies à 50 kcal).
    */
   quantities?: number[];
+  /**
+   * Lignes libres (v1.19) : indices croissants des lignes principales non saisies, sous-ensemble strict, avec
+   * `quantities` seulement. De nouvelles kcal ne changent que ces lignes (même facteur) ; les autres restent figées.
+   * Absent : toutes les lignes sont figées (entrée v1.16).
+   */
+  free?: number[];
 };
 
 /**

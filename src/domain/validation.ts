@@ -24,6 +24,20 @@ export function validateQuantities(q: unknown): string | null {
   return null;
 }
 
+/**
+ * Lignes libres d'une entrée à quantités saisies (v1.19) : indices entiers croissants d'une ligne de `quantities`, au
+ * moins une ligne figée. `quantities` déjà validées.
+ */
+export function validateFreeLines(free: unknown, quantities: unknown): string | null {
+  if (!Array.isArray(quantities)) return 'Lignes libres sans quantités saisies.';
+  if (!Array.isArray(free) || free.length === 0) return 'Les lignes libres doivent être une liste non vide.';
+  if (!free.every((x, i) => Number.isInteger(x) && x >= 0 && x < quantities.length && (i === 0 || x > free[i - 1]))) {
+    return 'Les lignes libres doivent être des indices croissants de lignes.';
+  }
+  if (free.length >= quantities.length) return 'Au moins une ligne doit être saisie.';
+  return null;
+}
+
 export function validateKcalTarget(n: number): string | null {
   if (!Number.isFinite(n) || n <= 0) return 'La cible doit être strictement positive.';
   if (!isMultipleOf(n, 50)) return 'La cible doit être un multiple de 50 kcal.';

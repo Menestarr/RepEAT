@@ -40,8 +40,9 @@ export type SyncErrorKind = 'network' | 'auth' | 'clock' | 'household' | 'server
  * inférieur à min_client_format() (RPE18) : une app trop ancienne effacerait des champs qu'elle ne connaît pas.
  * 3 : aliments seuls dans les journées et les modèles (SPEC v1.15 §5).
  * 4 : quantités saisies des entrées de recette (SPEC v1.16 §6, migration 9).
+ * 5 : lignes libres des entrées à quantités saisies (SPEC v1.19 §6, migration 12).
  */
-export const CLIENT_FORMAT = 4;
+export const CLIENT_FORMAT = 5;
 
 export class SyncError extends Error {
   constructor(
