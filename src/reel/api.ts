@@ -1,15 +1,19 @@
 /**
- * Appels à l'Edge Function `reel-recipe` (SPEC v1.17 §4) : récupération de la publication, vidéo relayée, analyse.
+ * Appels à l'Edge Function `reel-recipe` (SPEC v1.17 §4, v1.18) : récupération de la publication, vidéo relayée, analyse.
  * Les erreurs sont traduites en messages lisibles ; la réponse de l'analyse est validée à nouveau ici.
  */
 import { FunctionsFetchError, FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js';
 import {
-  isShortcode,
+  isCode,
+  isPlatform,
+  parseReelLink,
   validateRecipe,
   type ReelErrorBody,
   type ReelRecipe,
+  type ReelRef,
   type ReelSourceInfo,
 } from '../../supabase/functions/reel-recipe/reel';
+import { isSourceUrl } from '../domain/sourceUrl';
 
 /** Délais côté client, au-delà de ceux de la fonction (75 s vers le service, 110 s vers le modèle). */
 const TIMEOUT_MS = { source: 90_000, video: 60_000, analyze: 140_000 } as const;
@@ -25,7 +29,7 @@ export class ReelImportError extends Error {
 }
 
 const MESSAGES = {
-  offline: 'Hors ligne : l’import d’un reel demande une connexion.',
+  offline: 'Hors ligne : l’import d’une vidéo demande une connexion.',
   auth: 'Session expirée, reconnectez-vous dans Réglages.',
   timeout: 'Le service ne répond pas, réessayez plus tard.',
   network: 'Serveur injoignable, vérifiez la connexion.',
@@ -68,7 +72,10 @@ function isSourceInfo(v: unknown): v is ReelSourceInfo {
   if (typeof v !== 'object' || v === null) return false;
   const o = v as Record<string, unknown>;
   return (
-    isShortcode(o.shortcode) &&
+    isPlatform(o.platform) &&
+    isCode(o.platform, o.code) &&
+    // Lien affiché et gardé dans la recette : canonique, de la même plateforme.
+    (o.url === null || (isSourceUrl(o.url) && parseReelLink(o.url)?.platform === o.platform)) &&
     (o.caption === null || typeof o.caption === 'string') &&
     (o.owner === null || typeof o.owner === 'string') &&
     typeof o.has_video === 'boolean' &&
@@ -76,7 +83,7 @@ function isSourceInfo(v: unknown): v is ReelSourceInfo {
   );
 }
 
-/** Légende et médias disponibles d'une publication (`url` : lien Instagram tel que collé). */
+/** Légende et médias disponibles d'une publication (`url` : lien Instagram ou TikTok tel que collé). */
 export async function fetchReelSource(url: string, client: SupabaseClient | null, online = navigator.onLine): Promise<ReelSourceInfo> {
   const data = await invoke(client, 'source', { url }, online);
   if (!isSourceInfo(data)) throw new ReelImportError(MESSAGES.server, 'server');
@@ -84,20 +91,20 @@ export async function fetchReelSource(url: string, client: SupabaseClient | null
 }
 
 /** Vidéo de la publication, relayée par le serveur. */
-export async function fetchReelVideo(shortcode: string, client: SupabaseClient | null, online = navigator.onLine): Promise<Blob> {
-  const data = await invoke(client, 'video', { shortcode }, online);
+export async function fetchReelVideo(ref: ReelRef, client: SupabaseClient | null, online = navigator.onLine): Promise<Blob> {
+  const data = await invoke(client, 'video', { platform: ref.platform, code: ref.code }, online);
   if (!(data instanceof Blob) || data.size === 0) throw new ReelImportError(MESSAGES.server, 'server');
   return data;
 }
 
 /** Recette extraite de la légende et des images (`frames` : JPEG en base64). */
 export async function analyzeReel(
-  shortcode: string,
+  ref: ReelRef,
   frames: string[],
   client: SupabaseClient | null,
   online = navigator.onLine,
 ): Promise<ReelRecipe> {
-  const data = await invoke(client, 'analyze', { shortcode, frames }, online);
+  const data = await invoke(client, 'analyze', { platform: ref.platform, code: ref.code, frames }, online);
   const recipe = typeof data === 'object' && data !== null ? validateRecipe((data as { recipe?: unknown }).recipe) : null;
   if (!recipe) throw new ReelImportError(MESSAGES.server, 'server');
   return recipe;

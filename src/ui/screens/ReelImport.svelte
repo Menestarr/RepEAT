@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Import d'une recette depuis un reel Instagram (SPEC v1.17 §5) : lien collé, récupération de la publication,
+   * Import d'une recette depuis un reel Instagram (SPEC v1.17 §5) ou une vidéo TikTok (v1.18) : lien collé, récupération de la publication,
    * images de la vidéo extraites sur l'appareil, analyse, vérification des aliments proposés, puis brouillon de
    * l'écran Recette (quantités, cuisson et enregistrement s'y font comme pour toute recette).
    */
@@ -14,6 +14,7 @@
   import { UNIT_DEFS } from '../../domain/units';
   import {
     parseReelLink,
+    PLATFORM_LABEL,
     type ReelKind,
     type ReelLine,
     type ReelRecipe,
@@ -38,7 +39,10 @@
   /** Vidéo non analysée (erreur ou aucune image utile) : l'analyse s'est faite sans elle. */
   let videoNote = $state('');
   let source = $state.raw<ReelSourceInfo | null>(null);
-  /** Lien canonique du reel importé, figé au lancement (le champ peut changer ensuite). */
+  /**
+   * Lien de la publication importée : canonique, renvoyé par le serveur (lien court TikTok résolu), sinon celui du lien
+   * collé ; indépendant du champ, qui peut changer ensuite.
+   */
   let importedUrl = $state('');
   let recipe = $state.raw<ReelRecipe | null>(null);
   let rows = $state<Row[]>([]);
@@ -60,7 +64,7 @@
 
   const STAGE_LABEL: Record<Stage, string> = {
     idle: '',
-    source: 'Récupération du reel…',
+    source: 'Récupération de la publication…',
     video: 'Téléchargement de la vidéo…',
     frames: 'Extraction des images…',
     analyze: 'Analyse de la recette (jusqu’à 2 minutes)…',
@@ -92,19 +96,22 @@
     recipe = null;
     rows = [];
     videoNote = '';
-    importedUrl = link.url;
+    source = null;
+    const pasted = link;
+    importedUrl = '';
     try {
       const [{ supabase }, api] = await Promise.all([import('../../cloud/client'), import('../../reel/api')]);
       const client = supabase();
       stage = 'source';
-      const src = await api.fetchReelSource(link.url, client);
+      const src = await api.fetchReelSource(pasted.url, client);
       source = src;
+      importedUrl = src.url ?? pasted.url;
       let frames: string[] = [];
       if (src.has_video) {
         // Vidéo facultative : sans elle, l'analyse se fait sur la légende et la couverture.
         try {
           stage = 'video';
-          const video = await api.fetchReelVideo(src.shortcode, client);
+          const video = await api.fetchReelVideo(src, client);
           stage = 'frames';
           const { extractFrames } = await import('../../reel/frames');
           frames = await extractFrames(video, (done, total) => (framesProgress = `${done}/${total}`));
@@ -114,7 +121,7 @@
         }
       }
       stage = 'analyze';
-      const r = await api.analyzeReel(src.shortcode, frames, client);
+      const r = await api.analyzeReel(src, frames, client);
       if (!r.is_recipe) {
         error = 'Aucune recette trouvée dans cette publication.';
         stage = 'idle';
@@ -200,31 +207,31 @@
 </script>
 
 <p><a href={href('/catalogue')}>← Recettes</a></p>
-<h1>Importer un reel</h1>
+<h1>Importer une vidéo</h1>
 
 {#if !reelImportBuilt}
   <div class="card">
-    <p>L’import d’un reel n’est pas activé sur ce serveur.</p>
+    <p>L’import d’une vidéo n’est pas activé sur ce serveur.</p>
   </div>
 {:else if !available}
   <div class="card">
-    <p>L’import d’un reel demande un compte connecté (Réglages, Compte).</p>
+    <p>L’import d’une vidéo demande un compte connecté (Réglages, Compte).</p>
   </div>
 {:else}
   <div class="card">
     <p class="small muted">
-      Dans Instagram : Partager, puis Copier le lien. Colle-le ici : la légende et des images de la vidéo sont analysées
+      Dans Instagram ou TikTok : Partager, puis Copier le lien. Colle-le ici : la légende et des images de la vidéo sont analysées
       (sans le son), puis tu vérifies les aliments avant de créer la recette.
     </p>
     <div class="field">
-      <label for="reel-link">Lien du reel</label>
+      <label for="reel-link">Lien de la vidéo</label>
       <div class="row">
         <input
           id="reel-link"
           class="grow"
           type="url"
           inputmode="url"
-          placeholder="https://www.instagram.com/reel/…"
+          placeholder="Lien Instagram ou TikTok"
           bind:value={text}
           disabled={busy}
           autocomplete="off"
@@ -234,7 +241,7 @@
         {#if canPaste}<button type="button" onclick={paste} disabled={busy}>Coller</button>{/if}
       </div>
       {#if text.trim() && !link}
-        <p class="small warn-text">Lien non reconnu : il faut le lien d’un reel ou d’une publication Instagram.</p>
+        <p class="small warn-text">Lien non reconnu : il faut le lien d’un reel Instagram ou d’une vidéo TikTok.</p>
       {/if}
     </div>
     <button type="button" class="primary" disabled={!link || busy} onclick={run}>
@@ -253,7 +260,7 @@
       {#if videoNote}<p class="small warn-text">{videoNote}</p>{/if}
       {#if source?.owner}
         <p class="small muted">
-          Recette de <a href={importedUrl} target="_blank" rel="noopener noreferrer">@{source.owner}</a>
+          Recette de <a href={importedUrl} target="_blank" rel="noopener noreferrer">@{source.owner}</a> sur {PLATFORM_LABEL[source.platform]}
         </p>
       {/if}
       <div class="field">
