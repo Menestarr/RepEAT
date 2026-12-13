@@ -20,7 +20,7 @@
     "vapid": "tsx scripts/vapid.ts"
   },
   "dependencies": {
-    "@fontsource-variable/nunito": "^5.3.0",
+    "@fontsource-variable/nunito": "^5.3.1",
     "@supabase/supabase-js": "^2.120.0",
     "barcode-detector": "^3.2.5",
     "dexie": "^4.4.7"
