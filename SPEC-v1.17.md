@@ -170,3 +170,19 @@ unit, grams, source}`. `source` : `caption`, `screen` ou `estimate` (quantité a
 - `RecipeSaveInput.sourceUrl` : absent, inchangé ; `null`, retiré ; texte, remplacé.
 - Synchronisation : format du client inchangé (4). Champ facultatif : une app v1.17.0 l'accepte à la réception et le
   garde en réenregistrant la recette (copie de l'objet entier). Partagé avec le foyer comme le reste de la recette.
+
+## 11. Liste des comptes autorisés (v1.17.2)
+
+- Besoin : les appels au scraping et au modèle sont payés par l'exploitant ; l'import est réservé à quelques comptes en
+  attendant un modèle payant.
+- Migration 11 : `reel_allowlist(user_id pk → auth.users on delete cascade, note ≤ 200 caractères, added_at)`, RLS
+  sans politique, droits retirés à `anon` et `authenticated`. Gestion à la main dans le SQL Editor
+  (`supabase/README.md` § 4 bis).
+- `reel_import_allowed()` (security definer, `search_path` vide, exécutable par `authenticated` seulement) : le compte
+  connecté est-il dans la liste. Ne révèle rien d'autre.
+- Edge Function : chaque action vérifie la liste avant tout appel payant ou compteur ; hors liste, 403 `not_allowed`
+  « L'import d'un reel est réservé à certains comptes : ce compte n'y a pas accès. ».
+- App : bouton « Depuis un reel » affiché seulement si le serveur répond oui (`askReelAccess`). Dernière réponse gardée
+  par compte sur l'appareil (`repeat-reel-access`) ; erreur réseau : réponse gardée ; fonction absente (serveur pas
+  encore migré) : non. Écran `/import-reel` hors liste : message de refus.
+- Liste vide après la migration : personne n'a accès, exploitant compris, avant le premier ajout.

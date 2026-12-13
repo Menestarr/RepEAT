@@ -133,7 +133,8 @@
     {#if reelImportBuilt}
       <li>
         Import d'un reel : compteurs d'usage 24 heures ; contenu des publications importées (public, sans lien avec votre
-        compte) 30 jours.
+        compte) 30 jours ; inscription sur la liste des comptes autorisés, jusqu'au retrait de la liste ou à la
+        suppression du compte.
       </li>
     {/if}
   </ul>

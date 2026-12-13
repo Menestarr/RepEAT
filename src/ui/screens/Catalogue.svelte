@@ -9,7 +9,8 @@
   import { CATEGORIES, type CookingMode, type Recipe, type RecipeDraft, type RecipeVersion } from '../../domain/types';
   import { CATEGORY_EMOJI } from '../categoryStyle';
   import { cloudEnabled } from '../../cloud/config';
-  import { isSignedIn } from '../../cloud/session.svelte';
+  import { account, isSignedIn } from '../../cloud/session.svelte';
+  import { checkReelAccess, reelAccess } from '../../reel/access.svelte';
   import { reelImportBuilt } from '../../reel/enabled';
   import { href } from '../router.svelte';
   import { data } from '../store.svelte';
@@ -21,6 +22,14 @@
   let dismissed = $state<string[]>([]);
   let query = $state('');
   let showArchived = $state(false);
+
+  // Import d'un reel : bouton pour les comptes de la liste seulement (SPEC v1.17 §11).
+  $effect(() => {
+    const uid = account.userId;
+    if (!reelImportBuilt || !cloudEnabled || !uid) return;
+    void import('../../cloud/client').then(({ supabase }) => checkReelAccess(uid, supabase()));
+  });
+  const showReelImport = $derived(reelImportBuilt && cloudEnabled && isSignedIn() && reelAccess.allowed && reelAccess.userId === account.userId);
 
   $effect(() => {
     void data.rev;
@@ -67,7 +76,7 @@
 <div class="spread">
   <h1>Recettes</h1>
   <span class="row">
-    {#if reelImportBuilt && cloudEnabled && isSignedIn()}<a class="btn" href={href('/import-reel')}>Depuis un reel</a>{/if}
+    {#if showReelImport}<a class="btn" href={href('/import-reel')}>Depuis un reel</a>{/if}
     <a class="btn primary" href={href('/recette/new')}>+ Nouvelle</a>
   </span>
 </div>

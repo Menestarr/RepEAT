@@ -23,6 +23,7 @@ import { entityError } from '../src/domain/entities';
 import { parseNumber } from '../src/domain/format';
 import { isSourceUrl, MAX_SOURCE_URL, parseSourceUrl } from '../src/domain/sourceUrl';
 import { GENERIC_FOODS } from '../src/generic/foods';
+import { askReelAccess, cachedReelAccess } from '../src/reel/access';
 import { analyzeReel, fetchReelSource, fetchReelVideo } from '../src/reel/api';
 import { fitSize, frameTimes, thumbDiff, thumbStdDev } from '../src/reel/frames';
 import {
@@ -713,5 +714,25 @@ describe('lien de la préparation (v1.17.1)', () => {
     await repos.recipes.save({ recipeId: recipe.id, name: 'Pâtes au four', category: 'plat', lines, sourceUrl: null });
     expect('source_url' in (await repos.recipes.get(recipe.id))!).toBe(false);
     expect(() => repos.recipes.save({ name: 'Autre', category: 'plat', lines, sourceUrl: 'http://x.example/' })).toThrow(/https/);
+  });
+});
+
+describe('liste des comptes autorisés (v1.17.2)', () => {
+  it('réponse gardée : seulement pour le même compte et si autorisé', () => {
+    expect(cachedReelAccess(JSON.stringify({ userId: 'u1', allowed: true }), 'u1')).toBe(true);
+    expect(cachedReelAccess(JSON.stringify({ userId: 'u1', allowed: true }), 'u2')).toBe(false);
+    expect(cachedReelAccess(JSON.stringify({ userId: 'u1', allowed: false }), 'u1')).toBe(false);
+    expect(cachedReelAccess(JSON.stringify({ userId: 'u1', allowed: 'true' }), 'u1')).toBe(false);
+    expect(cachedReelAccess('{pas du json', 'u1')).toBe(false);
+    expect(cachedReelAccess(null, 'u1')).toBe(false);
+  });
+
+  it('question au serveur : oui, non, fonction absente, erreur réseau', async () => {
+    const client = (r: unknown) => ({ rpc: (name: string) => (name === 'reel_import_allowed' ? r : null) }) as unknown as Pick<SupabaseClient, 'rpc'>;
+    expect(await askReelAccess(client(Promise.resolve({ data: true, error: null })))).toBe(true);
+    expect(await askReelAccess(client(Promise.resolve({ data: false, error: null })))).toBe(false);
+    expect(await askReelAccess(client(Promise.resolve({ data: null, error: { code: 'PGRST202' } })))).toBe(false);
+    expect(await askReelAccess(client(Promise.resolve({ data: null, error: { code: '' } })))).toBeNull();
+    expect(await askReelAccess(client(Promise.reject(new TypeError('Failed to fetch'))))).toBeNull();
   });
 });

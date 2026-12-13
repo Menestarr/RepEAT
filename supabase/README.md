@@ -15,6 +15,7 @@ migrations/                 schéma : entities, push_entities, delete_account, o
                             aliments seuls dans la journée : format du client 3 (8)
                             quantités saisies d'une recette du jour : format du client 4 (9)
                             import d'un reel : cache des publications, quotas (10)
+                            import d'un reel : liste des comptes autorisés (11)
 functions/off-product/      Edge Function du code-barres (proxy Open Food Facts)
 functions/send-reminders/   Edge Function du rappel de validation (web push, appelée par pg_cron)
 functions/reel-recipe/      Edge Function de l'import d'un reel (scraping Apify, analyse Claude), facultative
@@ -235,6 +236,11 @@ publications : légende, compte, liens du CDN ; purgé après 30 jours) et `reel
 le compte). RLS sans politique : seule l'Edge Function `reel-recipe` (`service_role`) y accède. Format du client
 inchangé, ordre indifférent. Appliquée même si l'import n'est pas activé (tables vides).
 
+### Migration 11 : comptes autorisés à importer un reel (v1.17.2)
+
+`migrations/20261215000000_reel_allowlist.sql` ([SPEC-v1.17.md](../SPEC-v1.17.md) §11) : `reel_allowlist` et
+`reel_import_allowed()`. Liste vide à la création : personne n'importe avant le premier ajout (§ 4 bis).
+
 ## 3. Authentification par code à usage unique
 
 *Authentication → Sign In / Providers → Email* **(emplacements à vérifier)** :
@@ -318,6 +324,24 @@ npx supabase functions deploy reel-recipe
 - `ALLOWED_ORIGINS` : la même que `off-product` (secret commun aux fonctions).
 - Côté app : construire avec `VITE_REEL_IMPORT=1` (variable GitHub du même nom), sinon le bouton « Depuis un reel »
   reste masqué.
+- **Comptes autorisés** (migration 11) : seuls les comptes de `reel_allowlist` voient le bouton et peuvent importer
+  (les autres reçoivent 403). *SQL Editor* :
+
+  ```sql
+  -- Ajouter un compte (l'adresse de connexion de la personne) ; note : repère libre.
+  insert into public.reel_allowlist (user_id, note)
+  select id, 'moi' from auth.users where email = 'adresse@exemple.fr'
+  on conflict (user_id) do nothing;
+
+  -- Lister.
+  select u.email, a.note, a.added_at from public.reel_allowlist a join auth.users u on u.id = a.user_id;
+
+  -- Retirer.
+  delete from public.reel_allowlist where user_id = (select id from auth.users where email = 'adresse@exemple.fr');
+  ```
+
+  Effet immédiat côté serveur ; l'app met à jour le bouton à la prochaine ouverture de Recettes. Le compte doit déjà
+  exister (première connexion faite).
 - Quotas : 20 récupérations, 20 vidéos et 20 analyses par compte et par 24 heures.
 - Durée : jusqu'à 2 minutes par analyse, sous la limite de 150 s d'une fonction sur l'offre gratuite.
 - **(à vérifier)** au premier essai : noms des champs renvoyés par l'acteur Apify (`caption`, `videoUrl`, `displayUrl`,

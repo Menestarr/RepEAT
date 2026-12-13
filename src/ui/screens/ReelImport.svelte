@@ -6,7 +6,8 @@
    */
   import { repos } from '../../data';
   import { cloudEnabled } from '../../cloud/config';
-  import { isSignedIn } from '../../cloud/session.svelte';
+  import { account, isSignedIn } from '../../cloud/session.svelte';
+  import { checkReelAccess, reelAccess } from '../../reel/access.svelte';
   import { reelImportBuilt } from '../../reel/enabled';
   import { nowIso } from '../../domain/dates';
   import { fmtInt } from '../../domain/format';
@@ -49,6 +50,16 @@
   let pickingFor = $state<number | null>(null);
 
   const available = $derived(cloudEnabled && isSignedIn());
+  let accessChecked = $state(false);
+  $effect(() => {
+    const uid = account.userId;
+    if (!reelImportBuilt || !available || !uid) return;
+    accessChecked = false;
+    void import('../../cloud/client')
+      .then(({ supabase }) => checkReelAccess(uid, supabase()))
+      .finally(() => (accessChecked = true));
+  });
+  const allowed = $derived(reelAccess.allowed && reelAccess.userId === account.userId);
   const canPaste = typeof navigator !== 'undefined' && !!navigator.clipboard?.readText;
   const busy = $derived(stage !== 'idle' && stage !== 'review');
   const servings = $derived.by(() => {
@@ -205,6 +216,10 @@
 {#if !reelImportBuilt}
   <div class="card">
     <p>L’import d’un reel n’est pas activé sur ce serveur.</p>
+  </div>
+{:else if available && !allowed}
+  <div class="card">
+    <p>{accessChecked ? 'L’import d’un reel est réservé à certains comptes : ce compte n’y a pas accès.' : 'Vérification de l’accès…'}</p>
   </div>
 {:else if !available}
   <div class="card">
