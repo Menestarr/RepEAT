@@ -6,6 +6,7 @@
   import { draftLabel, untitledLabels } from '../../domain/drafts';
   import { fmtInt } from '../../domain/format';
   import { conversionCandidates, DEFAULT_PORTION_KCAL } from '../../domain/convert';
+  import { recentlyDeleted } from '../../domain/trash';
   import { CATEGORIES, type CookingMode, type Recipe, type RecipeDraft, type RecipeVersion } from '../../domain/types';
   import { CATEGORY_EMOJI } from '../categoryStyle';
   import { cloudEnabled } from '../../cloud/config';
@@ -23,6 +24,8 @@
   let modes = $state<CookingMode[]>([]);
   let dismissed = $state<string[]>([]);
   let query = $state('');
+  /** Recettes supprimées récemment (lien vers la corbeille). */
+  let trashed = $state(0);
 
   // Import d'une vidéo : bouton pour les comptes de la liste seulement (SPEC v1.17 §11).
   $effect(() => {
@@ -34,9 +37,10 @@
 
   function load() {
     const r = repos();
-    void Promise.all([r.recipes.list(), r.recipes.currents(), r.drafts.list(), r.cooking.allModes(), r.settings.get()]).then(
+    void Promise.all([r.recipes.list({ includeDeleted: true }), r.recipes.currents(), r.drafts.list(), r.cooking.allModes(), r.settings.get()]).then(
       ([rs, c, d, m, st]) => {
-        recipes = rs;
+        recipes = rs.filter((x) => !x.deleted_at);
+        trashed = recentlyDeleted(rs, new Date()).length;
         currents = c;
         drafts = d;
         modes = m;
@@ -149,7 +153,15 @@
   </ul>
 {/each}
 
+{#if trashed > 0}
+  <p class="trash"><a href={href('/recettes-supprimees')}>🗑️ Supprimées récemment ({trashed})</a></p>
+{/if}
+
 <style>
+  .trash {
+    margin-top: 1.5rem;
+    text-align: center;
+  }
   .cat {
     margin-top: 1rem;
     font-size: 0.85rem;
