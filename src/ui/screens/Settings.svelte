@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { adminState, checkAdmin } from '../../admin/status.svelte';
   import { cloudEnabled } from '../../cloud/config';
+  import { account } from '../../cloud/session.svelte';
   import { repos } from '../../data';
   import { CIQUAL_ATTRIBUTION, CIQUAL_DOI, CIQUAL_LICENSE } from '../../ciqual/format';
   import { OFF_ATTRIBUTION } from '../../off/attribution';
@@ -31,6 +33,14 @@
     void isStoragePersisted().then((p) => (persisted = p));
   });
 
+  // Entrée « Administration » : comptes désignés par le serveur seulement (SPEC v1.21).
+  $effect(() => {
+    const uid = account.userId;
+    if (!cloudEnabled || !uid) return;
+    void import('../../cloud/client').then(({ supabase }) => checkAdmin(uid, supabase()));
+  });
+  const isAdmin = $derived(adminState.admin && adminState.userId === account.userId);
+
   async function askPersist() {
     const p = await requestPersistentStorage();
     persisted = p;
@@ -60,6 +70,14 @@
 <AppearanceCard />
 
 <CookingCard />
+
+{#if isAdmin}
+  <section class="card">
+    <h2><span aria-hidden="true">🛠️</span> Administration</h2>
+    <p class="small muted">Comptes autorisés à importer une recette depuis un lien.</p>
+    <a class="btn" href={href('/admin')}>Gérer</a>
+  </section>
+{/if}
 
 <section class="card">
   <h2><span aria-hidden="true">🌸</span> Cycle menstruel</h2>

@@ -12,6 +12,7 @@
   import { progressState } from './progress.svelte';
   import { editing } from './store.svelte';
   import { dismiss, toasts } from './toast.svelte';
+  import Admin from './screens/Admin.svelte';
   import Catalogue from './screens/Catalogue.svelte';
   import Day from './screens/Day.svelte';
   import DeletedRecipes from './screens/DeletedRecipes.svelte';
@@ -90,7 +91,7 @@
     if (id === 'jour') return section === 'jour' || section === 'feuille' || section === 'courses';
     if (id === 'catalogue') return section === 'catalogue' || section === 'recette' || section === 'import-reel' || section === 'recettes-supprimees';
     if (id === 'aliments') return section === 'aliments' || section === 'aliment';
-    if (id === 'reglages') return section === 'reglages' || section === 'cycle' || section === 'confidentialite';
+    if (id === 'reglages') return section === 'reglages' || section === 'cycle' || section === 'confidentialite' || section === 'admin';
     if (id === 'progres') return section === 'progres' || section === 'phases';
     return section === id;
   }
@@ -143,6 +144,8 @@
       {/key}
     {:else if section === 'import-reel'}
       <ReelImport />
+    {:else if section === 'admin'}
+      <Admin />
     {:else if section === 'recettes-supprimees'}
       <DeletedRecipes />
     {:else if section === 'aliments'}
