@@ -11,7 +11,9 @@
   import { cloudEnabled } from '../../cloud/config';
   import { isSignedIn } from '../../cloud/session.svelte';
   import { reelImportBuilt } from '../../reel/enabled';
+  import { confirmAction } from '../confirm.svelte';
   import { href } from '../router.svelte';
+  import { attempt } from '../toast.svelte';
   import { data } from '../store.svelte';
 
   let recipes = $state<Recipe[]>([]);
@@ -20,13 +22,10 @@
   let modes = $state<CookingMode[]>([]);
   let dismissed = $state<string[]>([]);
   let query = $state('');
-  let showArchived = $state(false);
 
-  $effect(() => {
-    void data.rev;
-    const all = showArchived;
+  function load() {
     const r = repos();
-    void Promise.all([r.recipes.list({ includeArchived: all }), r.recipes.currents(), r.drafts.list(), r.cooking.allModes(), r.settings.get()]).then(
+    void Promise.all([r.recipes.list(), r.recipes.currents(), r.drafts.list(), r.cooking.allModes(), r.settings.get()]).then(
       ([rs, c, d, m, st]) => {
         recipes = rs;
         currents = c;
@@ -35,7 +34,27 @@
         dismissed = st.convert_dismissed ?? [];
       },
     );
+  }
+
+  $effect(() => {
+    void data.rev;
+    load();
   });
+
+  /** Brouillons : écritures silencieuses (pas de data.rev), d'où le rechargement explicite. */
+  async function removeDraft(d: RecipeDraft) {
+    const ok = await confirmAction({
+      title: 'Supprimer le brouillon ?',
+      message: `« ${draftLabel(d, untitled)} » sera supprimé.`,
+      confirmLabel: 'Supprimer',
+    });
+    if (!ok) return;
+    const done = await attempt(async () => {
+      await repos().drafts.remove(d.id);
+      return true;
+    });
+    if (done) drafts = drafts.filter((x) => x.id !== d.id);
+  }
 
   /** Recettes existantes ayant un brouillon : badge « brouillon ». */
   const drafted = $derived(new Set(drafts.flatMap((d) => (d.recipe_id ? [d.recipe_id] : []))));
@@ -47,7 +66,7 @@
   const toConvert = $derived(
     new Set(
       recipes
-        .filter((r) => !r.archived && !dismissed.includes(r.id))
+        .filter((r) => !dismissed.includes(r.id))
         .filter((r) => {
           const v = currents.get(r.id);
           if (!v) return false;
@@ -76,7 +95,6 @@
   <label for="rq">Rechercher</label>
   <input id="rq" type="search" bind:value={query} autocomplete="off" autocorrect="off" spellcheck="false" />
 </div>
-<label class="check"><input type="checkbox" bind:checked={showArchived} /> Afficher les recettes archivées</label>
 
 {#if newDrafts.length > 0}
   <h2 class="cat"><span aria-hidden="true">📝</span> Brouillons</h2>
@@ -87,6 +105,7 @@
           <span>{draftLabel(d, untitled)} <span class="badge warn">brouillon</span></span>
           <span class="small muted">{formatAgoFr(d.updated_at)}</span>
         </a>
+        <button class="ghost" aria-label="Supprimer le brouillon {draftLabel(d, untitled)}" onclick={() => removeDraft(d)}>✕</button>
       </li>
     {/each}
   </ul>
@@ -109,7 +128,6 @@
         <a class="item" href={href(`/recette/${r.id}`)}>
           <span>
             {r.name}
-            {#if r.archived}<span class="badge">Archivée</span>{/if}
             {#if drafted.has(r.id)}<span class="badge warn">brouillon</span>{/if}
             {#if toConvert.has(r.id)}<span class="badge accent">à convertir</span>{/if}
           </span>

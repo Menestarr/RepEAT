@@ -158,7 +158,7 @@ describe('suggestions (SPEC v1.5 §2.2)', () => {
     expect(run({ recipes, remainingKcal: 50 })[0]!.blocks).toBe(0.5);
   });
 
-  it('exclues : sans version, kcal ≤ 0, archivées, supprimées', () => {
+  it('exclues : sans version, kcal ≤ 0, supprimées ; plus d\'archivage des recettes (v1.19)', () => {
     const zero = v({ kcal_100g: 0, prot_100g: 0, carb_100g: 0, fat_100g: 0 });
     const list = run({
       recipes: [
@@ -170,7 +170,7 @@ describe('suggestions (SPEC v1.5 §2.2)', () => {
       ],
       remainingKcal: 500,
     });
-    expect(list.map((s) => s.recipe_id)).toEqual(['e']);
+    expect(list.map((s) => s.recipe_id).sort()).toEqual(['c', 'e']);
   });
 
   it('3 suggestions au plus', () => {

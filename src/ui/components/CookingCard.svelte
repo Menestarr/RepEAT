@@ -74,7 +74,7 @@
   let presetsOpen = $state(false);
   let keySeq = 0;
   let savingMode = $state(false);
-  /** Après modification d'un mode : recettes dont la version courante en a un autre contenu (§2.1). */
+  /** Après modification d'un mode : recettes qui en gardent l'ancien contenu (§2.1). */
   let outdated = $state<{ mode: CookingMode; recipes: Recipe[]; selected: string[] } | null>(null);
 
   /** Préréglage : formulaire pré-rempli, aucune entité créée d'office. Poêle : 1 c. à soupe d'huile d'olive. */
@@ -144,11 +144,11 @@
     modeEditor = null;
   }
 
-  async function createVersions() {
+  async function updateRecipes() {
     if (!outdated) return;
     const o = outdated;
     const n = await attempt(() => repos().recipes.refreshMode(o.selected, o.mode.id));
-    if (n !== undefined) notify(`${n} nouvelle(s) version(s) créée(s).`);
+    if (n !== undefined) notify(`${n} recette${n > 1 ? 's' : ''} mise${n > 1 ? 's' : ''} à jour.`);
     outdated = null;
   }
 
@@ -323,7 +323,7 @@
 <BottomSheet open={outdated !== null} title="Recettes concernées" onclose={() => (outdated = null)}>
   {#if outdated}
     <p class="small">
-      Ces recettes utilisent « {outdated.mode.name} » avec son ancien contenu. Créer leur nouvelle version ? Les journées déjà
+      Ces recettes utilisent « {outdated.mode.name} » avec son ancien contenu. Les mettre à jour ? Les journées déjà
       composées ne changent pas.
     </p>
     <ul class="list">
@@ -343,7 +343,7 @@
     </ul>
     <div class="row wrap actions">
       <button onclick={() => (outdated = null)}>Plus tard</button>
-      <button class="primary" disabled={outdated.selected.length === 0} onclick={createVersions}>Créer les nouvelles versions</button>
+      <button class="primary" disabled={outdated.selected.length === 0} onclick={updateRecipes}>Mettre à jour les recettes</button>
     </div>
   {/if}
 </BottomSheet>
