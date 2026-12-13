@@ -16,9 +16,11 @@ migrations/                 schéma : entities, push_entities, delete_account, o
                             quantités saisies d'une recette du jour : format du client 4 (9)
                             import d'un reel : cache des publications, quotas (10)
                             vidéos TikTok : clé (plateforme, code), liens courts (11)
+                            pages web : plateforme web dans le cache (12)
+                            import depuis un lien : liste des comptes autorisés (13)
 functions/off-product/      Edge Function du code-barres (proxy Open Food Facts)
 functions/send-reminders/   Edge Function du rappel de validation (web push, appelée par pg_cron)
-functions/reel-recipe/      Edge Function de l'import d'une vidéo Instagram ou TikTok (Apify, analyse Claude), facultative
+functions/reel-recipe/      Edge Function de l'import d'une recette (page web, vidéo Instagram ou TikTok ; Apify, analyse Claude), facultative
 tests/                      tests SQL (npm run test:db), sur un Postgres local
 ```
 
@@ -244,6 +246,18 @@ inchangé, ordre indifférent. Appliquée même si l'import n'est pas activé (t
 **Ordre** : la fonction `reel-recipe` v1.17 ne fonctionne plus une fois la migration appliquée ; le workflow redéploie la
 fonction v1.18 juste après (appels en échec entre les deux étapes, à réessayer).
 
+### Migration 12 : pages web (v1.20)
+
+`migrations/20261216000000_web_recipe.sql` ([SPEC-v1.20.md](../SPEC-v1.20.md) §4) : `reel_sources` accepte la plateforme
+`web` (identifiant : SHA-256 du lien canonique). Contraintes seulement élargies : ordre indifférent avec le déploiement de
+la fonction.
+
+### Migration 13 : comptes autorisés à importer depuis un lien (v1.20.1)
+
+`migrations/20261217000000_reel_allowlist.sql` ([SPEC-v1.17.md](../SPEC-v1.17.md) §11) : `reel_allowlist` et
+`reel_import_allowed()`. Liste vide à la création : personne n'importe avant le premier ajout (§ 4 bis).
+
+
 ## 3. Authentification par code à usage unique
 
 *Authentication → Sign In / Providers → Email* **(emplacements à vérifier)** :
@@ -306,17 +320,20 @@ npx supabase functions deploy off-product
 - `SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY` sont fournies automatiquement à la fonction : ne pas les définir.
 - La vérification du JWT reste activée (défaut) : seul un utilisateur connecté peut appeler la fonction.
 
-## 4 bis. Edge Function `reel-recipe` (import d'une vidéo, facultatif)
+## 4 bis. Edge Function `reel-recipe` (import d'une recette depuis un lien, facultatif)
 
-[SPEC-v1.17.md](../SPEC-v1.17.md), [SPEC-v1.18.md](../SPEC-v1.18.md) (TikTok). Deux comptes payants, à créer par vous :
+[SPEC-v1.17.md](../SPEC-v1.17.md), [SPEC-v1.18.md](../SPEC-v1.18.md) (TikTok), [SPEC-v1.20.md](../SPEC-v1.20.md) (pages
+web). Deux comptes payants, à créer par vous :
 
 1. **Apify** (<https://console.apify.com>) : *Settings → API & Integrations* → jeton personnel **(emplacement à vérifier)**.
    Acteurs utilisés : `apify~instagram-scraper` et `clockworks~tiktok-scraper` (facturés à l'usage ; vérifier le tarif
    par résultat sur leur page : pour TikTok, la vidéo et la couverture sont téléchargées dans le stockage Apify, en
    supplément). Le scraping d'Instagram et de TikTok est contraire à leurs conditions : il peut cesser de fonctionner
-   sans préavis.
+   sans préavis. Pages web : `apify~cheerio-scraper` (facturé au calcul, proxy d'Apify compris ; vérifier que l'offre du
+   compte inclut le proxy).
 2. **Anthropic** (<https://console.anthropic.com>) : *API Keys* → clé dédiée à cette fonction, avec une limite de
-   dépense mensuelle (*Limits*). Un import envoie la légende et jusqu'à 13 images.
+   dépense mensuelle (*Limits*). Un import de vidéo envoie la légende et jusqu'à 13 images ; un import de page, jusqu'à
+   20 000 caractères de texte.
 
 ```sh
 npx supabase secrets set APIFY_TOKEN="apify_api_…" ANTHROPIC_API_KEY="sk-ant-…"
@@ -324,13 +341,31 @@ npx supabase functions deploy reel-recipe
 ```
 
 - `APIFY_TOKEN`, `ANTHROPIC_API_KEY` (obligatoires) : sans eux la fonction répond 500. Jamais dans l'app ni le dépôt.
-- `APIFY_ACTOR`, `APIFY_TIKTOK_ACTOR` (facultatifs) : autre acteur Instagram ou TikTok au format `utilisateur~nom`,
-  même entrée et même sortie attendues.
+- `APIFY_ACTOR`, `APIFY_TIKTOK_ACTOR`, `APIFY_WEB_ACTOR` (facultatifs) : autre acteur Instagram, TikTok ou de page web
+  au format `utilisateur~nom`, même entrée et même sortie attendues.
 - `REEL_MODEL` (facultatif) : modèle Claude, défaut `claude-opus-5-5`.
 - `ALLOWED_ORIGINS` : la même que `off-product` (secret commun aux fonctions).
-- Côté app : construire avec `VITE_REEL_IMPORT=1` (variable GitHub du même nom), sinon le bouton « Depuis une vidéo »
+- Côté app : construire avec `VITE_REEL_IMPORT=1` (variable GitHub du même nom), sinon le bouton « Depuis un lien »
   reste masqué.
-- Quotas : 20 récupérations, 20 vidéos et 20 analyses par compte et par 24 heures.
+- **Comptes autorisés** (migration 13) : seuls les comptes de `reel_allowlist` voient le bouton et peuvent importer
+  (les autres reçoivent 403). *SQL Editor* :
+
+  ```sql
+  -- Ajouter un compte (l'adresse de connexion de la personne) ; note : repère libre.
+  insert into public.reel_allowlist (user_id, note)
+  select id, 'moi' from auth.users where email = 'adresse@exemple.fr'
+  on conflict (user_id) do nothing;
+
+  -- Lister.
+  select u.email, a.note, a.added_at from public.reel_allowlist a join auth.users u on u.id = a.user_id;
+
+  -- Retirer.
+  delete from public.reel_allowlist where user_id = (select id from auth.users where email = 'adresse@exemple.fr');
+  ```
+
+  Effet immédiat côté serveur ; l'app met à jour le bouton à la prochaine ouverture de Recettes. Le compte doit déjà
+  exister (première connexion faite).
+- Quotas : 20 récupérations, 20 vidéos et 20 analyses par compte et par 24 heures, pages web et vidéos confondues.
 - Durée : jusqu'à 2 minutes par analyse, sous la limite de 150 s d'une fonction sur l'offre gratuite.
 - **(à vérifier)** au premier essai : noms des champs renvoyés par l'acteur Apify (`caption`, `videoUrl`, `displayUrl`,
   `ownerUsername`) ; en cas d'écart, la fonction répond « Publication introuvable » (404) et le journal de la fonction
@@ -338,6 +373,8 @@ npx supabase functions deploy reel-recipe
 - **(à vérifier)** au premier essai TikTok ([SPEC-v1.18.md](../SPEC-v1.18.md) §3.2) : liens courts acceptés par
   l'acteur, champs `id`, `text`, `webVideoUrl`, `authorMeta.name`, `mediaUrls`, `videoMeta.coverUrl`, lecture du
   stockage Apify (jeton, redirection éventuelle), durée de l'exécution avec téléchargement de la vidéo (60 s au plus).
+- **(à vérifier)** au premier essai d'une page web ([SPEC-v1.20.md](../SPEC-v1.20.md) §3.2) : proxy d'Apify disponible,
+  coût d'une exécution, lecture d'une page Marmiton (recette structurée) et d'un blog sans recette structurée.
 
 ## 5. Construire l'app avec le compte
 
@@ -377,7 +414,7 @@ En local : un fichier `.env.local` (ignoré par git) avec les deux mêmes variab
 - **Projet suspendu** (offre gratuite) : *Restore project* dans le tableau de bord ; l'app continue hors ligne entre-temps
   et rattrape la synchronisation ensuite.
 - **Journaux** : `off-product` ne journalise ni e-mail ni jeton, seulement le code-barres et le statut ; `reel-recipe`,
-  seulement la plateforme et le code de la publication, l'action et le statut.
+  seulement la plateforme et le code de la publication (page web : empreinte du lien, jamais le lien), l'action et le statut.
 - **Base commune des produits** : pas de modération dans l'app. Un produit proposé fantaisiste se corrige ou se supprime
   dans *Table Editor → products* (supprimer la ligne supprime aussi ses scans ; supprimer aussi ses lignes dans
   `product_proposals`, sinon la prochaine proposition le recrée).

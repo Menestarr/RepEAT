@@ -1,4 +1,4 @@
-/** Recettes supprimées récemment (v1.19.1) : consultables et restaurables depuis le catalogue. */
+/** Recettes supprimées récemment (v1.20.2) : consultables et restaurables depuis le catalogue. */
 import { daysSince } from './dates';
 import type { Recipe } from './types';
 

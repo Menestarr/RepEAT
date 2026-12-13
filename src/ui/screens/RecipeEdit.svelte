@@ -657,7 +657,7 @@
 {:else if !isNew && !recipe}
   <p>Recette introuvable.</p>
 {:else if recipe?.deleted_at}
-  <!-- Recette supprimée (v1.19.1) : consultation et restauration, pas de modification. -->
+  <!-- Recette supprimée (v1.20.2) : consultation et restauration, pas de modification. -->
   <h1 style="margin-top: 0.5rem">{recipe.name}</h1>
   <div class="banner info" role="status">
     <span>Supprimée {formatAgoFr(recipe.deleted_at)}. Les journées où elle figure la gardent.</span>

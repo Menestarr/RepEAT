@@ -49,7 +49,9 @@ insert into allowed_funcs values
   -- Migration 6 (v1.11).
   ('set_day_sharing(boolean,text)'), ('household_day_sharing()'), ('household_shared_days(date,date)'),
   ('save_push_subscription(text,text,text,time without time zone,text)'), ('delete_push_subscription(text)'),
-  ('my_push_subscription(text)');
+  ('my_push_subscription(text)'),
+  -- Migration 13 (v1.20.1).
+  ('reel_import_allowed()');
 
 select pg_temp.lint('fonction exécutable par authenticated hors liste', (select string_agg(sig, ', ') from funcs
   where has_function_privilege('authenticated', oid, 'execute')

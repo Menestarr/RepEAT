@@ -28,7 +28,7 @@ chaque ouverture de « + Nouvelle », et l'abandonner ramène sur l'écran de cr
 - `recipes.list()` : recettes non supprimées, archivées comprises. `list({ includeDeleted: true })` : toutes, pour
   le nom des entrées existantes (Jour, Feuille, succès).
 - Jour : une entrée d'une recette supprimée garde son nom ; pas de mise à jour proposée. « Voir la recette » ouvre la
-  fiche en lecture seule (§5, v1.19.1).
+  fiche en lecture seule (§5, v1.20.2).
   Choix, suggestions et recettes de la phase : recettes non supprimées.
 - Recettes archivées avant la v1.19 : de nouveau visibles (catalogue, choix, suggestions), à supprimer au besoin.
   Le champ `archived` reste dans le format (compatibilité), toujours `false` à la création.
@@ -56,7 +56,7 @@ chaque ouverture de « + Nouvelle », et l'abandonner ramène sur l'écran de cr
 - Correction : l'état « brouillon en base » n'était jamais marqué après une écriture (résultat `void` lu comme un
   échec) ; revenir au contenu de la recette ne retirait pas le brouillon écrit pendant la même visite.
 
-## 5. Supprimées récemment (v1.19.1)
+## 5. Supprimées récemment (v1.20.2)
 
 Besoin : retrouver une recette supprimée par erreur, ou la consulter.
 

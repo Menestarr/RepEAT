@@ -1,4 +1,4 @@
-/** v1.19 : suppression des recettes (plus d'archivage), versions masquées, brouillons vides jamais gardés ; v1.19.1 : restauration. */
+/** v1.19 : suppression des recettes (plus d'archivage), versions masquées, brouillons vides jamais gardés ; v1.20.2 : restauration. */
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { RepeatDB } from '../src/data/db';
@@ -100,7 +100,7 @@ describe('brouillon vide', () => {
   });
 });
 
-describe('restauration (v1.19.1)', () => {
+describe('restauration (v1.20.2)', () => {
   it('tombstone retiré, synchronisé, de nouveau listée ; strictement après la suppression', async () => {
     const { recipe } = await bol();
     await repos.recipes.remove(recipe.id);

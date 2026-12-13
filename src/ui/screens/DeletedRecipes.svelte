@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Recettes supprimées récemment (v1.19.1) : consulter, restaurer. */
+  /** Recettes supprimées récemment (v1.20.2) : consulter, restaurer. */
   import { repos } from '../../data';
   import { versionTotals } from '../../domain/calc';
   import { formatAgoFr } from '../../domain/dates';
