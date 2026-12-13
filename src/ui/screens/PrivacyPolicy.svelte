@@ -134,7 +134,8 @@
     {#if reelImportBuilt}
       <li>
         Import d'une recette depuis un lien : compteurs d'usage 24 heures ; contenu des pages et publications importées et
-        correspondance des liens courts TikTok (publics, sans lien avec votre compte) 30 jours.
+        correspondance des liens courts TikTok (publics, sans lien avec votre compte) 30 jours ; inscription sur la liste
+        des comptes autorisés, jusqu'au retrait de la liste ou à la suppression du compte.
       </li>
     {/if}
   </ul>

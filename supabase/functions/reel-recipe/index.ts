@@ -146,6 +146,13 @@ class Failure extends Error {
 
 // ---------- Limite par utilisateur ----------
 
+/** Liste des comptes autorisés (migration 13, SPEC v1.17 §11) : les appels payants sont réservés à ces comptes. */
+async function assertAllowed(userId: string): Promise<void> {
+  const { data, error } = await admin.from('reel_allowlist').select('user_id').eq('user_id', userId).maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Failure(403, 'not_allowed', 'L’import depuis un lien est réservé à certains comptes : ce compte n’y a pas accès.');
+}
+
 /**
  * Note l'appel payant puis compte ceux des 24 dernières heures (insertion d'abord : deux appels simultanés ne peuvent pas
  * dépasser la limite). Au-delà, l'appel est retiré et refusé.
@@ -593,6 +600,7 @@ Deno.serve(async (req) => {
   const action = (['source', 'video', 'analyze'] as const).find((a) => a === body.action) ?? null;
   const ref = refOf(body);
   try {
+    await assertAllowed(userId);
     if (action === 'source') return await actionSource(body, userId, cors);
     if (action === 'video') return await actionVideo(body, userId, cors);
     if (action === 'analyze') return await actionAnalyze(body, userId, cors);
