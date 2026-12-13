@@ -19,7 +19,9 @@ import { RepeatDB } from '../src/data/db';
 import { createDexieRepos } from '../src/data/dexieRepos';
 import type { Repos } from '../src/data/repos';
 import { restoreDraftExtras, restoreDraftLines } from '../src/domain/drafts';
+import { entityError } from '../src/domain/entities';
 import { parseNumber } from '../src/domain/format';
+import { isSourceUrl, MAX_SOURCE_URL, parseSourceUrl } from '../src/domain/sourceUrl';
 import { GENERIC_FOODS } from '../src/generic/foods';
 import { analyzeReel, fetchReelSource, fetchReelVideo } from '../src/reel/api';
 import { fitSize, frameTimes, thumbDiff, thumbStdDev } from '../src/reel/frames';
@@ -506,6 +508,7 @@ describe('du brouillon à la recette (repositories)', () => {
       now: T0,
       title: 'Bol skyr',
       category: 'petit-dejeuner',
+      sourceUrl: `https://www.instagram.com/reel/${CODE}/`,
       lines: [
         {
           food: skyr,
@@ -545,7 +548,9 @@ describe('du brouillon à la recette (repositories)', () => {
       })),
       cookingModeId: null,
       draftId: draft.id,
+      sourceUrl: stored!.source_url,
     });
+    expect(saved.recipe.source_url).toBe(`https://www.instagram.com/reel/${CODE}/`);
     expect(saved.version.lines).toHaveLength(1);
     expect(saved.version.extras).toHaveLength(1);
     expect(await repos.drafts.get(draft.id)).toBeUndefined();
@@ -641,5 +646,72 @@ describe('appels à la fonction (erreurs lisibles)', () => {
     await expect(call(null as unknown as SupabaseClient)).rejects.toThrow('reconnectez-vous');
     await expect(fetchReelVideo(CODE, client({ data: new Blob([]), error: null }), true)).rejects.toThrow('impossible');
     await expect(analyzeReel(CODE, [], client({ data: { recipe: { lines: [] } }, error: null }), true)).rejects.toThrow('impossible');
+  });
+});
+
+describe('lien de la préparation (v1.17.1)', () => {
+  let db: RepeatDB;
+  afterEach(async () => {
+    db?.close();
+    await db?.delete();
+  });
+
+  it('https seulement, sans identifiants, longueur bornée', () => {
+    expect(isSourceUrl('https://www.instagram.com/reel/DEq_0ZrItcA/')).toBe(true);
+    expect(isSourceUrl('https://cuisine.example/recette?id=3#etapes')).toBe(true);
+    for (const bad of [
+      'http://cuisine.example/',
+      'javascript:alert(1)',
+      'data:text/html,x',
+      'https://user:pw@cuisine.example/',
+      ' https://cuisine.example/',
+      'cuisine.example',
+      '',
+      42,
+      null,
+      `https://cuisine.example/${'a'.repeat(MAX_SOURCE_URL)}`,
+    ]) {
+      expect(isSourceUrl(bad), String(bad)).toBe(false);
+    }
+    expect(parseSourceUrl('  ')).toBeNull();
+    expect(parseSourceUrl(' https://cuisine.example/ ')).toBe('https://cuisine.example/');
+    expect(parseSourceUrl('javascript:alert(1)')).toBeUndefined();
+  });
+
+  it('brouillon importé : lien du reel', () => {
+    const { draft } = buildDraft({ id: 'd', now: T0, title: 'x', category: 'plat', lines: [], sourceUrl: 'https://www.instagram.com/p/ABCDE/' });
+    expect(draft.source_url).toBe('https://www.instagram.com/p/ABCDE/');
+    expect('source_url' in buildDraft({ id: 'd', now: T0, title: 'x', category: 'plat', lines: [] }).draft).toBe(false);
+  });
+
+  it('réception : lien facultatif, https exigé', () => {
+    const recipe = { id: 'r1', name: 'Pâtes', category: 'plat', archived: false, created_at: T0, updated_at: T0 };
+    expect(entityError('recipes', recipe)).toBeNull();
+    expect(entityError('recipes', { ...recipe, source_url: 'https://www.instagram.com/reel/ABCDE/' })).toBeNull();
+    expect(entityError('recipes', { ...recipe, source_url: 'javascript:alert(1)' })).toMatch(/source_url/);
+    expect(entityError('recipes', { ...recipe, source_url: 3 })).toMatch(/source_url/);
+  });
+
+  it('enregistrement : ajouté, gardé, remplacé, retiré ; lien invalide refusé', async () => {
+    db = new RepeatDB(`source-${crypto.randomUUID()}`);
+    const repos = createDexieRepos(db);
+    const f = await repos.foods.create({ name: 'Pâtes', kcal_100g: 350, prot_100g: 12, carb_100g: 70, fat_100g: 2 });
+    const lines = [{ food_id: f.id, quantity: 100, unit: 'g' as const }];
+    const a = 'https://www.instagram.com/reel/ABCDE/';
+    const { recipe } = await repos.recipes.save({ name: 'Pâtes', category: 'plat', lines, sourceUrl: a });
+    expect(recipe.source_url).toBe(a);
+    // Absent : inchangé (y compris par updateMeta).
+    await repos.recipes.save({ recipeId: recipe.id, name: 'Pâtes au four', category: 'plat', lines });
+    await repos.recipes.updateMeta(recipe.id, { archived: true });
+    expect((await repos.recipes.get(recipe.id))?.source_url).toBe(a);
+    const b = 'https://cuisine.example/pates';
+    const before = (await repos.recipes.get(recipe.id))!.updated_at;
+    await repos.recipes.save({ recipeId: recipe.id, name: 'Pâtes au four', category: 'plat', lines, sourceUrl: b });
+    const changed = (await repos.recipes.get(recipe.id))!;
+    expect(changed.source_url).toBe(b);
+    expect(changed.updated_at >= before).toBe(true);
+    await repos.recipes.save({ recipeId: recipe.id, name: 'Pâtes au four', category: 'plat', lines, sourceUrl: null });
+    expect('source_url' in (await repos.recipes.get(recipe.id))!).toBe(false);
+    expect(() => repos.recipes.save({ name: 'Autre', category: 'plat', lines, sourceUrl: 'http://x.example/' })).toThrow(/https/);
   });
 });

@@ -158,3 +158,15 @@ unit, grams, source}`. `source` : `caption`, `screen` ou `estimate` (quantité a
 - Publications privées : introuvables.
 - Coût par import : un appel Apify et un appel Claude (images comprises), bornés par les quotas.
 - Hors ligne : indisponible.
+
+## 10. Lien de la préparation (v1.17.1)
+
+- `Recipe.source_url` (facultatif) : lien HTTPS de la préparation (`isSourceUrl` : https, sans identifiants, 500
+  caractères au plus, sans espace autour). Validé à l'écriture (`recipes.save`) et à la réception (`entities.ts`).
+- Import d'un reel : le lien canonique du reel, figé au lancement de l'import, passe par le brouillon
+  (`RecipeDraft.source_url`) puis dans la recette.
+- Écran Recette : champ « Lien de la préparation » (vide : aucun lien), lien « Voir sur {site} ↗ » s'il est valide,
+  enregistrement bloqué sinon. Brouillon : le texte saisi est gardé.
+- `RecipeSaveInput.sourceUrl` : absent, inchangé ; `null`, retiré ; texte, remplacé.
+- Synchronisation : format du client inchangé (4). Champ facultatif : une app v1.17.0 l'accepte à la réception et le
+  garde en réenregistrant la recette (copie de l'objet entier). Partagé avec le foyer comme le reste de la recette.
