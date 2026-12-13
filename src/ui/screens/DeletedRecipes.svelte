@@ -48,7 +48,7 @@
         <a class="item" href={href(withReturn(`/recette/${r.id}`, '/recettes-supprimees'))}>
           <span><span aria-hidden="true">{CATEGORY_EMOJI[r.category]}</span> {r.name}</span>
           <span class="small muted">
-            Supprimée {formatAgoFr(r.deleted_at)}{#if v}{' · '}<span class="num">{fmtInt(versionTotals(v).kcal)} kcal</span>{/if}
+            {`Supprimée ${formatAgoFr(r.deleted_at)}${v ? ` · ${fmtInt(versionTotals(v).kcal)} kcal` : ''}`}
           </span>
         </a>
         <button onclick={() => restore(r)}>Restaurer</button>
