@@ -1,8 +1,9 @@
 <script lang="ts">
   /**
-   * Import d'une recette depuis un reel Instagram (SPEC v1.17 §5) ou une vidéo TikTok (v1.18) : lien collé, récupération de la publication,
-   * images de la vidéo extraites sur l'appareil, analyse, vérification des aliments proposés, puis brouillon de
-   * l'écran Recette (quantités, cuisson et enregistrement s'y font comme pour toute recette).
+   * Import d'une recette depuis un reel Instagram (SPEC v1.17 §5), une vidéo TikTok (v1.18) ou une page web (v1.20) : lien
+   * collé, récupération de la publication ou de la page, images de la vidéo extraites sur l'appareil, analyse,
+   * vérification des aliments proposés, puis brouillon de l'écran Recette (quantités, cuisson et enregistrement s'y font
+   * comme pour toute recette).
    */
   import { repos } from '../../data';
   import { cloudEnabled } from '../../cloud/config';
@@ -13,13 +14,13 @@
   import { CATEGORIES, type Category, type Food } from '../../domain/types';
   import { UNIT_DEFS } from '../../domain/units';
   import {
-    parseReelLink,
     PLATFORM_LABEL,
     type ReelKind,
     type ReelLine,
     type ReelRecipe,
     type ReelSourceInfo,
   } from '../../../supabase/functions/reel-recipe/reel';
+  import { parseImportLink } from '../../../supabase/functions/reel-recipe/web';
   import { buildDraft, catalogueIndex, findCandidates, mine, quantityFor, type Candidate, type ReviewedLine } from '../../reel/review';
   import BottomSheet from '../components/BottomSheet.svelte';
   import FoodPicker from '../components/FoodPicker.svelte';
@@ -32,7 +33,9 @@
   const OTHER = '__autre';
 
   let text = $state(route.query.get('lien') ?? '');
-  const link = $derived(parseReelLink(text));
+  const link = $derived(parseImportLink(text));
+  /** Import en cours ou affiché : page web (pas de vidéo, contenu de la page analysé). */
+  let web = $state(false);
   let stage = $state<Stage>('idle');
   let error = $state('');
   let framesProgress = $state('');
@@ -62,18 +65,18 @@
   const included = $derived(rows.filter((r) => r.include));
   const missingChoice = $derived(included.filter((r) => !r.choice || r.choice === OTHER));
 
-  const STAGE_LABEL: Record<Stage, string> = {
+  const STAGE_LABEL: Record<Stage, string> = $derived({
     idle: '',
-    source: 'Récupération de la publication…',
+    source: web ? 'Lecture de la page…' : 'Récupération de la publication…',
     video: 'Téléchargement de la vidéo…',
     frames: 'Extraction des images…',
     analyze: 'Analyse de la recette (jusqu’à 2 minutes)…',
     matching: 'Recherche des aliments…',
     review: '',
     creating: 'Création du brouillon…',
-  };
+  });
 
-  const SOURCE_BADGE = { caption: 'légende', screen: 'vidéo', estimate: 'estimé' } as const;
+  const SOURCE_BADGE = $derived({ caption: web ? 'page' : 'légende', screen: 'vidéo', estimate: 'estimé' } as const);
 
   async function paste() {
     try {
@@ -98,6 +101,7 @@
     videoNote = '';
     source = null;
     const pasted = link;
+    web = pasted.platform === 'web';
     importedUrl = '';
     try {
       const [{ supabase }, api] = await Promise.all([import('../../cloud/client'), import('../../reel/api')]);
@@ -123,7 +127,7 @@
       stage = 'analyze';
       const r = await api.analyzeReel(src, frames, client);
       if (!r.is_recipe) {
-        error = 'Aucune recette trouvée dans cette publication.';
+        error = web ? 'Aucune recette trouvée dans cette page.' : 'Aucune recette trouvée dans cette publication.';
         stage = 'idle';
         return;
       }
@@ -207,31 +211,32 @@
 </script>
 
 <p><a href={href('/catalogue')}>← Recettes</a></p>
-<h1>Importer une vidéo</h1>
+<h1>Importer une recette</h1>
 
 {#if !reelImportBuilt}
   <div class="card">
-    <p>L’import d’une vidéo n’est pas activé sur ce serveur.</p>
+    <p>L’import d’une recette n’est pas activé sur ce serveur.</p>
   </div>
 {:else if !available}
   <div class="card">
-    <p>L’import d’une vidéo demande un compte connecté (Réglages, Compte).</p>
+    <p>L’import d’une recette demande un compte connecté (Réglages, Compte).</p>
   </div>
 {:else}
   <div class="card">
     <p class="small muted">
-      Dans Instagram ou TikTok : Partager, puis Copier le lien. Colle-le ici : la légende et des images de la vidéo sont analysées
-      (sans le son), puis tu vérifies les aliments avant de créer la recette.
+      Colle le lien d’une page de recette (Marmiton, 750g, blog…), d’un reel Instagram ou d’une vidéo TikTok (Partager, puis
+      Copier le lien). La recette de la page, ou la légende et des images de la vidéo (sans le son), sont analysées, puis tu
+      vérifies les aliments avant de créer la recette.
     </p>
     <div class="field">
-      <label for="reel-link">Lien de la vidéo</label>
+      <label for="reel-link">Lien de la recette</label>
       <div class="row">
         <input
           id="reel-link"
           class="grow"
           type="url"
           inputmode="url"
-          placeholder="Lien Instagram ou TikTok"
+          placeholder="Page de recette, Instagram ou TikTok"
           bind:value={text}
           disabled={busy}
           autocomplete="off"
@@ -241,7 +246,7 @@
         {#if canPaste}<button type="button" onclick={paste} disabled={busy}>Coller</button>{/if}
       </div>
       {#if text.trim() && !link}
-        <p class="small warn-text">Lien non reconnu : il faut le lien d’un reel Instagram ou d’une vidéo TikTok.</p>
+        <p class="small warn-text">Lien non reconnu : il faut le lien d’une page web (https://…), d’un reel Instagram ou d’une vidéo TikTok.</p>
       {/if}
     </div>
     <button type="button" class="primary" disabled={!link || busy} onclick={run}>
@@ -258,7 +263,11 @@
   {#if recipe && (stage === 'review' || stage === 'creating')}
     <div class="card">
       {#if videoNote}<p class="small warn-text">{videoNote}</p>{/if}
-      {#if source?.owner}
+      {#if source?.platform === 'web'}
+        <p class="small muted">
+          Recette de <a href={importedUrl} target="_blank" rel="noopener noreferrer">{source.owner ?? new URL(importedUrl).hostname}</a>
+        </p>
+      {:else if source?.owner}
         <p class="small muted">
           Recette de <a href={importedUrl} target="_blank" rel="noopener noreferrer">@{source.owner}</a> sur {PLATFORM_LABEL[source.platform]}
         </p>

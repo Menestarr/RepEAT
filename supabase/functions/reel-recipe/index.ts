@@ -1,10 +1,11 @@
 /**
- * Edge Function `reel-recipe` (SPEC v1.17 §4, v1.18) : recette extraite d'un reel Instagram ou d'une vidéo TikTok.
- * Runtime Deno (Supabase Edge Runtime).
+ * Edge Function `reel-recipe` (SPEC v1.17 §4, v1.18, v1.20) : recette extraite d'un reel Instagram, d'une vidéo TikTok ou
+ * d'une page web. Runtime Deno (Supabase Edge Runtime).
  *
  * Trois actions (POST JSON, utilisateur connecté) :
  * - `source` { url } : légende et médias de la publication, via le service de récupération (Apify), cache partagé ;
- *   lien court TikTok : correspondance gardée avec l'identifiant de la vidéo ;
+ *   lien court TikTok : correspondance gardée avec l'identifiant de la vidéo ; page web : recette structurée ou texte
+ *   de la page, lus par l'acteur Apify (aucune requête du serveur vers le site) ;
  * - `video` { platform, code } : la vidéo, relayée octet par octet (les CDN n'autorisent pas la lecture depuis l'app ;
  *   TikTok : fichier du stockage Apify) ; le client en extrait des images ;
  * - `analyze` { platform, code, frames } : légende (lue en cache, jamais fournie par le client), images de la vidéo et
@@ -13,7 +14,7 @@
  *
  * Variables : SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (fournies par Supabase), ALLOWED_ORIGINS, APIFY_TOKEN,
  * ANTHROPIC_API_KEY ; facultatives : APIFY_ACTOR (défaut apify~instagram-scraper), APIFY_TIKTOK_ACTOR (défaut
- * clockworks~tiktok-scraper), REEL_MODEL (défaut claude-opus-5-5).
+ * clockworks~tiktok-scraper), APIFY_WEB_ACTOR (défaut apify~cheerio-scraper), REEL_MODEL (défaut claude-opus-5-5).
  * Journaux : plateforme et identifiant de la publication, action et statut seulement, jamais d'identifiant
  * d'utilisateur ni de jeton.
  */
@@ -30,25 +31,30 @@ import {
   MAX_FRAMES,
   normalizeInstagramItems,
   normalizeTiktokItems,
-  parseReelLink,
   PLATFORM_LABEL,
   RECIPE_JSON_SCHEMA,
   refOf,
   SYSTEM_PROMPT,
   validateRecipe,
+  WEB_SYSTEM_PROMPT,
   type ReelAnalysis,
   type ReelErrorBody,
-  type ReelLink,
   type ReelPlatform,
   type ReelRef,
   type ReelSource,
   type ReelSourceInfo,
 } from './reel.ts';
+import { normalizeWebItems, pageMessage, parseImportLink, webActorInput, webCode, type ImportLink, type WebFailure } from './web.ts';
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 /** Les adresses des médias renvoyées par Instagram sont signées et expirent : au-delà, nouvelle récupération. */
 const MEDIA_TTL_MS = 6 * HOUR_MS;
+/**
+ * Cache frais : vidéos, durée de validité des médias ; page web (sans média), 24 h (une page corrigée par son site, ou
+ * une page d'attente mise en cache, est relue le lendemain).
+ */
+const FRESH_MS: Record<ReelPlatform, number> = { instagram: MEDIA_TTL_MS, tiktok: MEDIA_TTL_MS, web: DAY_MS };
 /** Légendes gardées 30 jours au plus (purge à chaque écriture). */
 const CACHE_MAX_AGE_MS = 30 * DAY_MS;
 const DAILY_LIMIT = { source: 20, video: 20, analyze: 20 } as const;
@@ -72,6 +78,7 @@ const apifyToken = env('APIFY_TOKEN');
 const apifyActors: Record<ReelPlatform, string> = {
   instagram: env('APIFY_ACTOR') || 'apify~instagram-scraper',
   tiktok: env('APIFY_TIKTOK_ACTOR') || 'clockworks~tiktok-scraper',
+  web: env('APIFY_WEB_ACTOR') || 'apify~cheerio-scraper',
 };
 const anthropicKey = env('ANTHROPIC_API_KEY');
 const model = env('REEL_MODEL') || 'claude-opus-5-5';
@@ -186,6 +193,7 @@ async function readCache(ref: ReelRef): Promise<CacheRow | null> {
 }
 
 const age = (row: CacheRow) => Date.now() - new Date(row.fetched_at).getTime();
+const fresh = (ref: ReelRef, row: CacheRow) => age(row) < FRESH_MS[ref.platform];
 
 async function writeCache(ref: ReelRef, source: ReelSource): Promise<void> {
   const now = new Date();
@@ -217,12 +225,12 @@ async function writeAlias(alias: string, ref: ReelRef): Promise<void> {
   if (error) console.error(JSON.stringify({ ...ref, outcome: 'alias_write_failed' }));
 }
 
-function info(ref: ReelRef, link: ReelLink, source: ReelSource, mediaValid: boolean): ReelSourceInfo {
+function info(ref: ReelRef, link: ImportLink, source: ReelSource, mediaValid: boolean): ReelSourceInfo {
   return {
     platform: ref.platform,
     code: ref.code,
     // Lignes v1.17 sans lien : celui du lien collé (publication Instagram identifiée).
-    url: source.url ?? (link.kind === 'post' ? link.url : null),
+    url: source.url ?? (link.kind === 'short' ? null : link.url),
     caption: source.caption,
     owner: source.owner,
     has_video: mediaValid && source.video_url !== null,
@@ -231,8 +239,12 @@ function info(ref: ReelRef, link: ReelLink, source: ReelSource, mediaValid: bool
   };
 }
 
-/** Entrée de l'acteur. Paramètres **à vérifier** sur la documentation de chaque acteur (SPEC v1.17 §4.2, v1.18 §3.2). */
-function apifyInput(link: ReelLink): Record<string, unknown> {
+/**
+ * Entrée de l'acteur. Paramètres **à vérifier** sur la documentation de chaque acteur (SPEC v1.17 §4.2, v1.18 §3.2) ;
+ * page web : schéma d'entrée de cheerio-scraper (SPEC v1.20 §3.2).
+ */
+function apifyInput(link: ImportLink): Record<string, unknown> {
+  if (link.platform === 'web') return webActorInput(link.url);
   if (link.platform === 'instagram') {
     return { directUrls: [link.url], resultsType: 'posts', resultsLimit: 1, addParentData: false };
   }
@@ -248,9 +260,9 @@ function apifyInput(link: ReelLink): Record<string, unknown> {
 }
 
 /** Exécution synchrone de l'acteur de la plateforme ; données brutes, lues de façon défensive par `normalize*`. */
-async function runApify(link: ReelLink, ref: ReelRef | null): Promise<unknown> {
+async function runApify(link: ImportLink, ref: ReelRef | null): Promise<unknown> {
   const actor = apifyActors[link.platform];
-  const label = PLATFORM_LABEL[link.platform];
+  const label = link.platform === 'web' ? 'Le site' : PLATFORM_LABEL[link.platform];
   const endpoint = `https://api.apify.com/v2/acts/${encodeURIComponent(actor)}/run-sync-get-dataset-items?timeout=${APIFY_RUN_TIMEOUT_S}`;
   let res: Response;
   try {
@@ -278,9 +290,23 @@ async function runApify(link: ReelLink, ref: ReelRef | null): Promise<unknown> {
   return await res.json();
 }
 
+/** Page web illisible : message selon la cause (SPEC v1.20 §3.1). */
+const WEB_FAILURES: Record<WebFailure, [number, string, string]> = {
+  blocked: [502, 'blocked', 'Ce site refuse la lecture automatique de ses pages : saisissez la recette à la main.'],
+  not_found: [404, 'not_found', 'Page introuvable : vérifiez le lien.'],
+  not_html: [422, 'not_html', 'Ce lien ne mène pas à une page web.'],
+  empty: [422, 'empty', 'Page sans texte lisible (contenu affiché par JavaScript ou réservé aux abonnés) : saisissez la recette à la main.'],
+  unreachable: [502, 'upstream', 'Page inaccessible, réessayez plus tard.'],
+};
+
 /** Publication récupérée : identifiant (lu dans la réponse pour un lien court) et contenu ; null si introuvable. */
-async function fetchSource(link: ReelLink, ref: ReelRef | null): Promise<{ code: string; source: ReelSource } | null> {
+async function fetchSource(link: ImportLink, ref: ReelRef | null): Promise<{ code: string; source: ReelSource } | null> {
   const data = await runApify(link, ref);
+  if (link.platform === 'web') {
+    const page = normalizeWebItems(data, link.url);
+    if (!page.ok) throw new Failure(...WEB_FAILURES[page.reason]);
+    return { code: await webCode(link.url), source: page.source };
+  }
   if (link.platform === 'instagram') {
     const source = normalizeInstagramItems(data, link.code);
     return source ? { code: link.code, source: { ...source, url: link.url } } : null;
@@ -292,11 +318,16 @@ async function fetchSource(link: ReelLink, ref: ReelRef | null): Promise<{ code:
 }
 
 async function actionSource(body: Record<string, unknown>, userId: string, cors: Record<string, string>): Promise<Response> {
-  const link = typeof body.url === 'string' ? parseReelLink(body.url) : null;
-  if (!link) throw new Failure(400, 'url', 'Lien non reconnu : collez le lien d’un reel Instagram ou d’une vidéo TikTok.');
-  let ref: ReelRef | null = link.kind === 'post' ? { platform: link.platform, code: link.code } : await readAlias(link.alias);
+  const link = typeof body.url === 'string' ? parseImportLink(body.url) : null;
+  if (!link) throw new Failure(400, 'url', 'Lien non reconnu : collez le lien d’une page de recette, d’un reel Instagram ou d’une vidéo TikTok.');
+  let ref: ReelRef | null =
+    link.kind === 'post'
+      ? { platform: link.platform, code: link.code }
+      : link.kind === 'page'
+        ? { platform: 'web', code: await webCode(link.url) }
+        : await readAlias(link.alias);
   const cached = ref ? await readCache(ref) : null;
-  if (ref && cached && age(cached) < MEDIA_TTL_MS) {
+  if (ref && cached && fresh(ref, cached)) {
     log(ref, 'source', link.kind === 'short' ? 'alias_cache' : 'cache', 200);
     return json(info(ref, link, cached.source, true), 200, cors);
   }
@@ -305,7 +336,8 @@ async function actionSource(body: Record<string, unknown>, userId: string, cors:
   try {
     found = await fetchSource(link, ref);
   } catch (e) {
-    // Service indisponible : la légende en cache vaut mieux qu'une erreur (médias expirés, non proposés).
+    // Service ou site indisponible : la légende (page web : le contenu) en cache vaut mieux qu'une erreur (médias
+    // expirés, non proposés).
     if (ref && cached && e instanceof Failure && e.status !== 500) {
       log(ref, 'source', 'stale', 200);
       return json(info(ref, link, cached.source, false), 200, cors);
@@ -426,7 +458,9 @@ async function actionAnalyze(body: Record<string, unknown>, userId: string, cors
   const ref = refOf(body);
   if (!ref) throw new Failure(400, 'code', 'Publication inconnue.');
   const frames = Array.isArray(body.frames) ? body.frames : [];
-  if (frames.length > MAX_FRAMES || !frames.every(isFrame)) throw new Failure(400, 'frames', 'Images de la vidéo invalides.');
+  // Page web : aucune vidéo, rien d'autre que le contenu lu par le serveur.
+  const maxFrames = ref.platform === 'web' ? 0 : MAX_FRAMES;
+  if (frames.length > maxFrames || !frames.every(isFrame)) throw new Failure(400, 'frames', 'Images de la vidéo invalides.');
   const cached = await readCache(ref);
   if (!cached) throw new Failure(410, 'expired', 'Publication à récupérer de nouveau : relancez l’import.');
   const image = await cover(ref.platform, cached.source, age(cached) < MEDIA_TTL_MS);
@@ -438,7 +472,10 @@ async function actionAnalyze(body: Record<string, unknown>, userId: string, cors
   const content: Anthropic.Beta.BetaContentBlockParam[] = [
     {
       type: 'text',
-      text: captionMessage(ref.platform, cached.source.caption, cached.source.owner),
+      text:
+        ref.platform === 'web'
+          ? pageMessage(cached.source.owner, cached.source.caption)
+          : captionMessage(ref.platform, cached.source.caption, cached.source.owner),
     },
   ];
   if (frames.length > 0) {
@@ -476,7 +513,7 @@ async function actionAnalyze(body: Record<string, unknown>, userId: string, cors
           schema: RECIPE_JSON_SCHEMA as unknown as Record<string, unknown>,
         },
       },
-      system: SYSTEM_PROMPT,
+      system: ref.platform === 'web' ? WEB_SYSTEM_PROMPT : SYSTEM_PROMPT,
       messages: [{ role: 'user', content }],
     });
   } catch (e) {
