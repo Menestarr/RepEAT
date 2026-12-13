@@ -1,6 +1,6 @@
-# SPEC v1.19 : recette depuis une page web
+# SPEC v1.20 : recette depuis une page web
 
-Suite de [SPEC-v1.18.md](SPEC-v1.18.md). Dexie : inchangé (version 5). Format du client inchangé (4). Serveur :
+Suite de [SPEC-v1.19.md](SPEC-v1.19.md). Dexie : inchangé (version 5). Format du client inchangé (4). Serveur :
 migration 12 (plateforme `web` dans le cache), Edge Function `reel-recipe` étendue (module `web.ts`).
 
 Besoin : coller le lien d'une recette publiée sur un site (Marmiton, 750g, CuisineAZ, blog…) comme celui d'une vidéo.
@@ -114,7 +114,7 @@ Même écran, même revue des ingrédients, même brouillon.
 
 ## 7. Tests
 
-- Vitest (`tests/v119.test.ts`) : liens (canonique, suivi, encodage, refus, plateformes vidéo), `webCode`, `isCode`,
+- Vitest (`tests/v120.test.ts`) : liens (canonique, suivi, encodage, refus, plateformes vidéo), `webCode`, `isCode`,
   `refOf`, `PAGE_FUNCTION` exécutée avec Cheerio (devDependency) sur des pages types, `recipeFromJsonLd`, bornes,
   classement des échecs, messages et neutralisation des balises, consigne web, appels du client.
 - SQL (`reel_web.test.sql`) : accès refusé aux clients, empreinte, contraintes des autres plateformes, pas de lien court

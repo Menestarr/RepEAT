@@ -1,4 +1,4 @@
--- v1.19 (migration 12) : pages web dans le cache des publications ; accès réservé à service_role.
+-- v1.20 (migration 12) : pages web dans le cache des publications ; accès réservé à service_role.
 
 begin;
 

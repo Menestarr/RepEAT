@@ -1,4 +1,4 @@
--- RepEAT v1.19 : import d'une recette depuis une page web (SPEC-v1.19.md §5).
+-- RepEAT v1.20 : import d'une recette depuis une page web (SPEC-v1.20.md §5).
 --
 -- `reel_sources` accepte la plateforme `web` : identifiant = empreinte SHA-256 (hexadécimal) du lien canonique de la
 -- page, calculée par l'Edge Function. Contenu gardé : recette structurée ou texte de la page, nom du site, lien.

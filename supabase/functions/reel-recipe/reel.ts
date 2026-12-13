@@ -1,5 +1,5 @@
 /**
- * Import d'une recette depuis un reel Instagram (SPEC v1.17), une vidéo TikTok (SPEC v1.18) ou une page web (SPEC v1.19,
+ * Import d'une recette depuis un reel Instagram (SPEC v1.17), une vidéo TikTok (SPEC v1.18) ou une page web (SPEC v1.20,
  * `web.ts`). Module pur, sans API Deno : partagé par l'Edge Function `reel-recipe`, le client (lien collé, types des
  * réponses) et les tests (Vitest).
  */
@@ -56,7 +56,7 @@ export type ReelRecipe = {
   notes: string;
 };
 
-/** Plateformes prises en charge (v1.18 : TikTok ; v1.19 : page web quelconque). */
+/** Plateformes prises en charge (v1.18 : TikTok ; v1.20 : page web quelconque). */
 export const REEL_PLATFORMS = ['instagram', 'tiktok', 'web'] as const;
 export type ReelPlatform = (typeof REEL_PLATFORMS)[number];
 /** Plateformes vidéo : celles dont le lien est reconnu par `parseReelLink`. */
@@ -489,7 +489,7 @@ ${RULES_UNITS}
 - Pas de recette dans la publication : is_recipe à false et lines vide.
 ${RULE_NOTES}`;
 
-/** Consigne du modèle pour une page web (SPEC v1.19 §4.3). Stable : le contenu de la page arrive dans le message. */
+/** Consigne du modèle pour une page web (SPEC v1.20 §4.3). Stable : le contenu de la page arrive dans le message. */
 export const WEB_SYSTEM_PROMPT = `Tu extrais une recette d'une page web (site ou blog de cuisine) pour une app de nutrition française.
 
 Tu reçois le contenu de la page : soit la recette structurée publiée par le site (titre, portions, ingrédients, préparation), soit le texte de la page, qui peut aussi contenir des menus, des publicités, des commentaires ou d'autres recettes : ne retiens que la recette principale de la page.

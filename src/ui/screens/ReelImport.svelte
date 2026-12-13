@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Import d'une recette depuis un reel Instagram (SPEC v1.17 §5), une vidéo TikTok (v1.18) ou une page web (v1.19) : lien
+   * Import d'une recette depuis un reel Instagram (SPEC v1.17 §5), une vidéo TikTok (v1.18) ou une page web (v1.20) : lien
    * collé, récupération de la publication ou de la page, images de la vidéo extraites sur l'appareil, analyse,
    * vérification des aliments proposés, puis brouillon de l'écran Recette (quantités, cuisson et enregistrement s'y font
    * comme pour toute recette).

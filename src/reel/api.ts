@@ -1,5 +1,5 @@
 /**
- * Appels à l'Edge Function `reel-recipe` (SPEC v1.17 §4, v1.18, v1.19) : récupération de la publication ou de la page web,
+ * Appels à l'Edge Function `reel-recipe` (SPEC v1.17 §4, v1.18, v1.20) : récupération de la publication ou de la page web,
  * vidéo relayée, analyse.
  * Les erreurs sont traduites en messages lisibles ; la réponse de l'analyse est validée à nouveau ici.
  */

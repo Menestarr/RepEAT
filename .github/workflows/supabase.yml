@@ -1,7 +1,7 @@
 name: Supabase
 
 # Mise en service et mises à jour du serveur (SPEC-v1.5.md §7, supabase/README.md) :
-# tables et règles d'accès, fonctions off-product, send-reminders (v1.11) et reel-recipe (v1.17, TikTok v1.18, pages web v1.19), secrets
+# tables et règles d'accès, fonctions off-product, send-reminders (v1.11) et reel-recipe (v1.17, TikTok v1.18, pages web v1.20), secrets
 # des fonctions.
 # Lancement automatique à chaque push sur main touchant supabase/ ou ce fichier (une migration fusionnée sans
 # déploiement casse la synchronisation : v1.13.1), ou manuel (onglet Actions → Supabase → Run workflow).

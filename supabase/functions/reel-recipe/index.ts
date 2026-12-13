@@ -1,5 +1,5 @@
 /**
- * Edge Function `reel-recipe` (SPEC v1.17 §4, v1.18, v1.19) : recette extraite d'un reel Instagram, d'une vidéo TikTok ou
+ * Edge Function `reel-recipe` (SPEC v1.17 §4, v1.18, v1.20) : recette extraite d'un reel Instagram, d'une vidéo TikTok ou
  * d'une page web. Runtime Deno (Supabase Edge Runtime).
  *
  * Trois actions (POST JSON, utilisateur connecté) :
@@ -241,7 +241,7 @@ function info(ref: ReelRef, link: ImportLink, source: ReelSource, mediaValid: bo
 
 /**
  * Entrée de l'acteur. Paramètres **à vérifier** sur la documentation de chaque acteur (SPEC v1.17 §4.2, v1.18 §3.2) ;
- * page web : schéma d'entrée de cheerio-scraper (SPEC v1.19 §3.2).
+ * page web : schéma d'entrée de cheerio-scraper (SPEC v1.20 §3.2).
  */
 function apifyInput(link: ImportLink): Record<string, unknown> {
   if (link.platform === 'web') return webActorInput(link.url);
@@ -290,7 +290,7 @@ async function runApify(link: ImportLink, ref: ReelRef | null): Promise<unknown>
   return await res.json();
 }
 
-/** Page web illisible : message selon la cause (SPEC v1.19 §3.1). */
+/** Page web illisible : message selon la cause (SPEC v1.20 §3.1). */
 const WEB_FAILURES: Record<WebFailure, [number, string, string]> = {
   blocked: [502, 'blocked', 'Ce site refuse la lecture automatique de ses pages : saisissez la recette à la main.'],
   not_found: [404, 'not_found', 'Page introuvable : vérifiez le lien.'],

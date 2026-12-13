@@ -1,5 +1,5 @@
 /**
- * Import d'une recette depuis une page web quelconque (SPEC v1.19) : Marmiton, 750g, blog… Module pur, sans API Deno,
+ * Import d'une recette depuis une page web quelconque (SPEC v1.20) : Marmiton, 750g, blog… Module pur, sans API Deno,
  * partagé par l'Edge Function `reel-recipe`, le client et les tests.
  *
  * La page est lue par l'acteur Apify `apify~cheerio-scraper` (aucune requête du serveur vers le site), qui renvoie les

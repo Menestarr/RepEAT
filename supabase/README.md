@@ -245,9 +245,9 @@ inchangé, ordre indifférent. Appliquée même si l'import n'est pas activé (t
 **Ordre** : la fonction `reel-recipe` v1.17 ne fonctionne plus une fois la migration appliquée ; le workflow redéploie la
 fonction v1.18 juste après (appels en échec entre les deux étapes, à réessayer).
 
-### Migration 12 : pages web (v1.19)
+### Migration 12 : pages web (v1.20)
 
-`migrations/20261216000000_web_recipe.sql` ([SPEC-v1.19.md](../SPEC-v1.19.md) §4) : `reel_sources` accepte la plateforme
+`migrations/20261216000000_web_recipe.sql` ([SPEC-v1.20.md](../SPEC-v1.20.md) §4) : `reel_sources` accepte la plateforme
 `web` (identifiant : SHA-256 du lien canonique). Contraintes seulement élargies : ordre indifférent avec le déploiement de
 la fonction.
 
@@ -315,7 +315,7 @@ npx supabase functions deploy off-product
 
 ## 4 bis. Edge Function `reel-recipe` (import d'une recette depuis un lien, facultatif)
 
-[SPEC-v1.17.md](../SPEC-v1.17.md), [SPEC-v1.18.md](../SPEC-v1.18.md) (TikTok), [SPEC-v1.19.md](../SPEC-v1.19.md) (pages
+[SPEC-v1.17.md](../SPEC-v1.17.md), [SPEC-v1.18.md](../SPEC-v1.18.md) (TikTok), [SPEC-v1.20.md](../SPEC-v1.20.md) (pages
 web). Deux comptes payants, à créer par vous :
 
 1. **Apify** (<https://console.apify.com>) : *Settings → API & Integrations* → jeton personnel **(emplacement à vérifier)**.
@@ -348,7 +348,7 @@ npx supabase functions deploy reel-recipe
 - **(à vérifier)** au premier essai TikTok ([SPEC-v1.18.md](../SPEC-v1.18.md) §3.2) : liens courts acceptés par
   l'acteur, champs `id`, `text`, `webVideoUrl`, `authorMeta.name`, `mediaUrls`, `videoMeta.coverUrl`, lecture du
   stockage Apify (jeton, redirection éventuelle), durée de l'exécution avec téléchargement de la vidéo (60 s au plus).
-- **(à vérifier)** au premier essai d'une page web ([SPEC-v1.19.md](../SPEC-v1.19.md) §3.2) : proxy d'Apify disponible,
+- **(à vérifier)** au premier essai d'une page web ([SPEC-v1.20.md](../SPEC-v1.20.md) §3.2) : proxy d'Apify disponible,
   coût d'une exécution, lecture d'une page Marmiton (recette structurée) et d'un blog sans recette structurée.
 
 ## 5. Construire l'app avec le compte

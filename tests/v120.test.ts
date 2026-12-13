@@ -1,4 +1,4 @@
-/** v1.19 : import d'une recette depuis une page web (SPEC-v1.19.md §8). */
+/** v1.20 : import d'une recette depuis une page web (SPEC-v1.20.md §8). */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { load } from 'cheerio';
 import { describe, expect, it } from 'vitest';
