@@ -105,6 +105,8 @@ export interface RecipeRepo {
    * partage du foyer qui les référencent gardent leurs valeurs et le nom de la recette.
    */
   remove(id: string): Promise<void>;
+  /** Annule la suppression (v1.19.1). Sans effet sur une recette non supprimée. */
+  restore(id: string): Promise<Recipe>;
   /** Crée une nouvelle version immuable à partir des aliments actuels. Renvoie la version courante si rien n'a changé. */
   addVersion(recipeId: string, lines: LineInput[]): Promise<RecipeVersion>;
   /** Restaurer = nouvelle version aux lignes identiques (instantanés compris). */

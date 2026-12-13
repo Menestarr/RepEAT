@@ -32,6 +32,7 @@
   import { formatAmount } from '../../domain/amountFormat';
   import { cookingContext, cookingSnapshotOf, overrideState } from '../../domain/cooking';
   import { conversionCandidates, typicalPortionKcal, type Candidate } from '../../domain/convert';
+  import { TRASH_DAYS } from '../../domain/trash';
   import { isFoodEntry, recipeVersionIds } from '../../domain/foodEntries';
   import { normalizeSpoons } from '../../domain/rounding';
   import {
@@ -618,13 +619,18 @@
     }
   }
 
+  async function restoreRecipe() {
+    const r = await attempt(() => repos().recipes.restore(id), 'Recette restaurée.');
+    if (r) recipe = r;
+  }
+
   /** Suppression (v1.19) : la recette quitte le catalogue ; les journées qui l'utilisent la gardent. */
   async function removeRecipe() {
     if (!recipe) return;
     const used = usedBy.length > 0 ? ` Elle sera ignorée dans ${usedBy.length > 1 ? 'les modèles' : 'le modèle'} ${usedBy.map((t) => `« ${t.name} »`).join(', ')}.` : '';
     const ok = await confirmAction({
       title: 'Supprimer la recette ?',
-      message: `« ${recipe.name} » disparaît des recettes. Les journées où elle figure la gardent.${used}`,
+      message: `« ${recipe.name} » disparaît des recettes ; tu la retrouves ${TRASH_DAYS} jours dans « Supprimées récemment ». Les journées où elle figure la gardent.${used}`,
       confirmLabel: 'Supprimer',
     });
     if (!ok) return;
@@ -651,7 +657,34 @@
 {:else if !isNew && !recipe}
   <p>Recette introuvable.</p>
 {:else if recipe?.deleted_at}
-  <p>Cette recette a été supprimée.</p>
+  <!-- Recette supprimée (v1.19.1) : consultation et restauration, pas de modification. -->
+  <h1 style="margin-top: 0.5rem">{recipe.name}</h1>
+  <div class="banner info" role="status">
+    <span>Supprimée {formatAgoFr(recipe.deleted_at)}. Les journées où elle figure la gardent.</span>
+    <button class="primary" onclick={restoreRecipe}>Restaurer</button>
+  </div>
+  {#if current}
+    {@const t = versionTotals(current)}
+    <div class="card">
+      <h2>Ingrédients</h2>
+      <ul class="small">
+        {#each current.lines as l, j (j)}
+          <li>
+            {l.food_snapshot.name} : {fmt1(l.quantity)} {unitOptionLabel(l.unit, l.food_snapshot)}
+            {#if l.role}<span class="muted"> · {ROLE_SHORT[l.role]}</span>{/if}
+            {#if l.group_id}<span class="muted"> · interchangeable</span>{/if}
+          </li>
+        {/each}
+        {#if current.cooking}<li>🍳 {current.cooking.name}</li>{/if}
+        {#each current.extras ?? [] as x, j (j)}<li>🧂 {extraText(x)}</li>{/each}
+      </ul>
+      <p class="num">
+        <strong>{fmtInt(t.kcal)} kcal</strong><br />
+        <span class="muted small"><Macros values={t} fmt={fmt1} /></span>
+      </p>
+      {#if recipe.source_url}<p><a href={recipe.source_url} target="_blank" rel="noopener noreferrer">{sourceLabel(recipe.source_url)}</a></p>{/if}
+    </div>
+  {/if}
 {:else}
   <h1 style="margin-top: 0.5rem">{isNew ? 'Nouvelle recette' : name || 'Recette'}</h1>
 

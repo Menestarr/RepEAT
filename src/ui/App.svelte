@@ -14,6 +14,7 @@
   import { dismiss, toasts } from './toast.svelte';
   import Catalogue from './screens/Catalogue.svelte';
   import Day from './screens/Day.svelte';
+  import DeletedRecipes from './screens/DeletedRecipes.svelte';
   import FoodEdit from './screens/FoodEdit.svelte';
   import Foods from './screens/Foods.svelte';
   import ConsentScreen from './screens/ConsentScreen.svelte';
@@ -87,7 +88,7 @@
 
   function activeNav(id: string): boolean {
     if (id === 'jour') return section === 'jour' || section === 'feuille' || section === 'courses';
-    if (id === 'catalogue') return section === 'catalogue' || section === 'recette' || section === 'import-reel';
+    if (id === 'catalogue') return section === 'catalogue' || section === 'recette' || section === 'import-reel' || section === 'recettes-supprimees';
     if (id === 'aliments') return section === 'aliments' || section === 'aliment';
     if (id === 'reglages') return section === 'reglages' || section === 'cycle' || section === 'confidentialite';
     if (id === 'progres') return section === 'progres' || section === 'phases';
@@ -142,6 +143,8 @@
       {/key}
     {:else if section === 'import-reel'}
       <ReelImport />
+    {:else if section === 'recettes-supprimees'}
+      <DeletedRecipes />
     {:else if section === 'aliments'}
       <Foods />
     {:else if section === 'aliment'}

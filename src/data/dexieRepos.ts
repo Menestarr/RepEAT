@@ -488,6 +488,19 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
           await db.recipes.put({ ...cur, deleted_at: now, updated_at: now });
         });
       },
+      restore(id) {
+        return write('recette', ['recipes'], async () => {
+          const cur = await mustGet(db.recipes.get(id), 'Recette');
+          if (!cur.deleted_at) return cur;
+          const { deleted_at, ...rest } = cur;
+          // Strictement après la suppression : la restauration doit gagner partout (dernière écriture gagnante).
+          let now = nowIso();
+          if (now <= deleted_at) now = new Date(new Date(deleted_at).getTime() + 1).toISOString();
+          const next: Recipe = { ...rest, updated_at: now };
+          await db.recipes.put(next);
+          return next;
+        });
+      },
       addVersion(recipeId, inputs) {
         return write('version de recette', ['recipes', 'recipeVersions', 'foods'], async () => {
           await mustGet(db.recipes.get(recipeId), 'Recette');
