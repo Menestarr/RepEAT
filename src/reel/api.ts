@@ -1,0 +1,104 @@
+/**
+ * Appels à l'Edge Function `reel-recipe` (SPEC v1.17 §4) : récupération de la publication, vidéo relayée, analyse.
+ * Les erreurs sont traduites en messages lisibles ; la réponse de l'analyse est validée à nouveau ici.
+ */
+import { FunctionsFetchError, FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js';
+import {
+  isShortcode,
+  validateRecipe,
+  type ReelErrorBody,
+  type ReelRecipe,
+  type ReelSourceInfo,
+} from '../../supabase/functions/reel-recipe/reel';
+
+/** Délais côté client, au-delà de ceux de la fonction (75 s vers le service, 110 s vers le modèle). */
+const TIMEOUT_MS = { source: 90_000, video: 60_000, analyze: 140_000 } as const;
+
+export class ReelImportError extends Error {
+  constructor(
+    message: string,
+    /** Code stable de la fonction (`expired`, `rate_limited`…), ou d'une erreur locale. */
+    readonly code: string,
+  ) {
+    super(message);
+  }
+}
+
+const MESSAGES = {
+  offline: 'Hors ligne : l’import d’un reel demande une connexion.',
+  auth: 'Session expirée, reconnectez-vous dans Réglages.',
+  timeout: 'Le service ne répond pas, réessayez plus tard.',
+  network: 'Serveur injoignable, vérifiez la connexion.',
+  server: 'Import impossible pour le moment, réessayez plus tard.',
+} as const;
+
+async function httpError(res: Response): Promise<ReelImportError> {
+  if (res.status === 401) return new ReelImportError(MESSAGES.auth, 'auth');
+  try {
+    const body = (await res.json()) as Partial<ReelErrorBody>;
+    if (typeof body.message === 'string' && body.message)
+      return new ReelImportError(body.message, typeof body.error === 'string' ? body.error : 'server');
+  } catch {
+    // corps absent ou non JSON : message générique
+  }
+  if (res.status === 504) return new ReelImportError(MESSAGES.timeout, 'timeout');
+  return new ReelImportError(MESSAGES.server, 'server');
+}
+
+async function invoke(
+  client: SupabaseClient | null,
+  action: keyof typeof TIMEOUT_MS,
+  body: Record<string, unknown>,
+  online: boolean,
+): Promise<unknown> {
+  if (!online) throw new ReelImportError(MESSAGES.offline, 'offline');
+  if (!client) throw new ReelImportError(MESSAGES.auth, 'auth');
+  const { data, error } = await client.functions.invoke<unknown>('reel-recipe', { body: { action, ...body }, timeout: TIMEOUT_MS[action] });
+  if (error instanceof FunctionsHttpError) throw await httpError(error.context as Response);
+  if (error instanceof FunctionsFetchError) {
+    const cause = error.context as { name?: string } | undefined;
+    const timeout = cause?.name === 'AbortError' || cause?.name === 'TimeoutError';
+    throw new ReelImportError(timeout ? MESSAGES.timeout : MESSAGES.network, timeout ? 'timeout' : 'network');
+  }
+  if (error) throw new ReelImportError(MESSAGES.server, 'server');
+  return data;
+}
+
+function isSourceInfo(v: unknown): v is ReelSourceInfo {
+  if (typeof v !== 'object' || v === null) return false;
+  const o = v as Record<string, unknown>;
+  return (
+    isShortcode(o.shortcode) &&
+    (o.caption === null || typeof o.caption === 'string') &&
+    (o.owner === null || typeof o.owner === 'string') &&
+    typeof o.has_video === 'boolean' &&
+    typeof o.has_image === 'boolean'
+  );
+}
+
+/** Légende et médias disponibles d'une publication (`url` : lien Instagram tel que collé). */
+export async function fetchReelSource(url: string, client: SupabaseClient | null, online = navigator.onLine): Promise<ReelSourceInfo> {
+  const data = await invoke(client, 'source', { url }, online);
+  if (!isSourceInfo(data)) throw new ReelImportError(MESSAGES.server, 'server');
+  return data;
+}
+
+/** Vidéo de la publication, relayée par le serveur. */
+export async function fetchReelVideo(shortcode: string, client: SupabaseClient | null, online = navigator.onLine): Promise<Blob> {
+  const data = await invoke(client, 'video', { shortcode }, online);
+  if (!(data instanceof Blob) || data.size === 0) throw new ReelImportError(MESSAGES.server, 'server');
+  return data;
+}
+
+/** Recette extraite de la légende et des images (`frames` : JPEG en base64). */
+export async function analyzeReel(
+  shortcode: string,
+  frames: string[],
+  client: SupabaseClient | null,
+  online = navigator.onLine,
+): Promise<ReelRecipe> {
+  const data = await invoke(client, 'analyze', { shortcode, frames }, online);
+  const recipe = typeof data === 'object' && data !== null ? validateRecipe((data as { recipe?: unknown }).recipe) : null;
+  if (!recipe) throw new ReelImportError(MESSAGES.server, 'server');
+  return recipe;
+}

@@ -1,7 +1,7 @@
 name: Supabase
 
 # Mise en service et mises à jour du serveur (SPEC-v1.5.md §7, supabase/README.md) :
-# tables et règles d'accès, fonctions off-product et send-reminders (v1.11), secrets des fonctions.
+# tables et règles d'accès, fonctions off-product, send-reminders (v1.11) et reel-recipe (v1.17), secrets des fonctions.
 # Lancement automatique à chaque push sur main touchant supabase/ ou ce fichier (une migration fusionnée sans
 # déploiement casse la synchronisation : v1.13.1), ou manuel (onglet Actions → Supabase → Run workflow).
 # Depuis main seulement : les secrets ne sont jamais lus par une branche.
@@ -35,6 +35,10 @@ env:
   VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
   VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
   REMINDERS_SECRET: ${{ secrets.REMINDERS_SECRET }}
+  # Import d'un reel (SPEC-v1.17.md) : activé par la variable VITE_REEL_IMPORT=1, avec ses deux clés.
+  REEL_IMPORT: ${{ vars.VITE_REEL_IMPORT }}
+  APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+  ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
 jobs:
   deploy:
@@ -68,6 +72,16 @@ jobs:
             printf '%s' "$VAPID_SUBJECT" | grep -Eq '^(mailto:|https:)' || { echo "::error::VAPID_SUBJECT doit commencer par mailto: ou https:"; missing=1; }
             [ "${#REMINDERS_SECRET}" -ge 32 ] || { echo "::error::REMINDERS_SECRET : 32 caractères au moins (openssl rand -hex 32)"; missing=1; }
           fi
+          # Import d'un reel facultatif : la variable et les deux clés ensemble.
+          if [ "$REEL_IMPORT" = "1" ]; then
+            for v in APIFY_TOKEN ANTHROPIC_API_KEY; do
+              if [ -z "${!v}" ]; then echo "::error::Import d'un reel (VITE_REEL_IMPORT=1) : secret manquant : $v"; missing=1; fi
+            done
+          elif [ -n "$REEL_IMPORT" ]; then
+            echo "::error::VITE_REEL_IMPORT : 1 ou vide"; missing=1
+          elif [ -n "$APIFY_TOKEN$ANTHROPIC_API_KEY" ]; then
+            echo "::warning::APIFY_TOKEN ou ANTHROPIC_API_KEY renseigné sans VITE_REEL_IMPORT=1 : import d'un reel non déployé."
+          fi
           exit $missing
 
       - name: Lier le projet
@@ -96,6 +110,15 @@ jobs:
             origin="https://${GITHUB_REPOSITORY_OWNER,,}.github.io"
           fi
           npx --yes "$SUPABASE_CLI" secrets set "OFF_CONTACT=$OFF_CONTACT" "ALLOWED_ORIGINS=$origin" --yes
+
+      # Clés posées avant le déploiement : la fonction ne démarre jamais sans elles.
+      - name: Secrets de l'import d'un reel
+        if: env.REEL_IMPORT == '1'
+        run: npx --yes "$SUPABASE_CLI" secrets set "APIFY_TOKEN=$APIFY_TOKEN" "ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY" --yes
+
+      - name: Déployer la fonction reel-recipe
+        if: env.REEL_IMPORT == '1'
+        run: npx --yes "$SUPABASE_CLI" functions deploy reel-recipe --yes
 
       - name: Secrets du rappel
         if: env.REMINDERS_SECRET != ''

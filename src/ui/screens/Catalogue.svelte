@@ -8,6 +8,9 @@
   import { conversionCandidates, DEFAULT_PORTION_KCAL } from '../../domain/convert';
   import { CATEGORIES, type CookingMode, type Recipe, type RecipeDraft, type RecipeVersion } from '../../domain/types';
   import { CATEGORY_EMOJI } from '../categoryStyle';
+  import { cloudEnabled } from '../../cloud/config';
+  import { isSignedIn } from '../../cloud/session.svelte';
+  import { reelImportBuilt } from '../../reel/enabled';
   import { href } from '../router.svelte';
   import { data } from '../store.svelte';
 
@@ -63,7 +66,10 @@
 
 <div class="spread">
   <h1>Recettes</h1>
-  <a class="btn primary" href={href('/recette/new')}>+ Nouvelle</a>
+  <span class="row">
+    {#if reelImportBuilt && cloudEnabled && isSignedIn()}<a class="btn" href={href('/import-reel')}>Depuis un reel</a>{/if}
+    <a class="btn primary" href={href('/recette/new')}>+ Nouvelle</a>
+  </span>
 </div>
 
 <div class="field">

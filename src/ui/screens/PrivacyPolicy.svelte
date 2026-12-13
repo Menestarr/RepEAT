@@ -4,6 +4,7 @@
   import { PRIVACY_VERSION, privacyController } from '../../cloud/privacy';
   import { turnstileSiteKey } from '../../cloud/turnstile';
   import { formatDayFr } from '../../domain/dates';
+  import { reelImportBuilt } from '../../reel/enabled';
   import { href } from '../router.svelte';
 </script>
 
@@ -101,6 +102,13 @@
       Open Food Facts reçoit uniquement des codes-barres, par l'intermédiaire du serveur, jamais d'identifiant ni
       d'information sur vous.
     </li>
+    {#if reelImportBuilt}
+      <li>
+        Si vous importez un reel Instagram : Apify (service de récupération) reçoit le lien de la publication, Anthropic
+        (analyse par l'IA Claude) sa légende et des images de sa vidéo. Ce sont des contenus publics, transmis par
+        l'intermédiaire du serveur, jamais avec un identifiant ou une information sur vous.
+      </li>
+    {/if}
   </ul>
 </section>
 
@@ -122,6 +130,12 @@
     </li>
     <li>Sauvegardes chiffrées : 30 jours au plus.</li>
     <li>Essais de code et limites de débit : 1 heure.</li>
+    {#if reelImportBuilt}
+      <li>
+        Import d'un reel : compteurs d'usage 24 heures ; contenu des publications importées (public, sans lien avec votre
+        compte) 30 jours.
+      </li>
+    {/if}
   </ul>
 </section>
 
