@@ -1,18 +1,19 @@
 /**
- * Appels à l'Edge Function `reel-recipe` (SPEC v1.17 §4, v1.18) : récupération de la publication, vidéo relayée, analyse.
+ * Appels à l'Edge Function `reel-recipe` (SPEC v1.17 §4, v1.18, v1.19) : récupération de la publication ou de la page web,
+ * vidéo relayée, analyse.
  * Les erreurs sont traduites en messages lisibles ; la réponse de l'analyse est validée à nouveau ici.
  */
 import { FunctionsFetchError, FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js';
 import {
   isCode,
   isPlatform,
-  parseReelLink,
   validateRecipe,
   type ReelErrorBody,
   type ReelRecipe,
   type ReelRef,
   type ReelSourceInfo,
 } from '../../supabase/functions/reel-recipe/reel';
+import { parseImportLink } from '../../supabase/functions/reel-recipe/web';
 import { isSourceUrl } from '../domain/sourceUrl';
 
 /** Délais côté client, au-delà de ceux de la fonction (75 s vers le service, 110 s vers le modèle). */
@@ -29,7 +30,7 @@ export class ReelImportError extends Error {
 }
 
 const MESSAGES = {
-  offline: 'Hors ligne : l’import d’une vidéo demande une connexion.',
+  offline: 'Hors ligne : l’import d’une recette demande une connexion.',
   auth: 'Session expirée, reconnectez-vous dans Réglages.',
   timeout: 'Le service ne répond pas, réessayez plus tard.',
   network: 'Serveur injoignable, vérifiez la connexion.',
@@ -74,8 +75,8 @@ function isSourceInfo(v: unknown): v is ReelSourceInfo {
   return (
     isPlatform(o.platform) &&
     isCode(o.platform, o.code) &&
-    // Lien affiché et gardé dans la recette : canonique, de la même plateforme.
-    (o.url === null || (isSourceUrl(o.url) && parseReelLink(o.url)?.platform === o.platform)) &&
+    // Lien affiché et gardé dans la recette : canonique, de la même plateforme (page web : lien de page, pas de vidéo).
+    (o.url === null || (isSourceUrl(o.url) && parseImportLink(o.url)?.platform === o.platform)) &&
     (o.caption === null || typeof o.caption === 'string') &&
     (o.owner === null || typeof o.owner === 'string') &&
     typeof o.has_video === 'boolean' &&
@@ -83,7 +84,7 @@ function isSourceInfo(v: unknown): v is ReelSourceInfo {
   );
 }
 
-/** Légende et médias disponibles d'une publication (`url` : lien Instagram ou TikTok tel que collé). */
+/** Légende et médias disponibles d'une publication (`url` : lien Instagram, TikTok ou d'une page web, tel que collé). */
 export async function fetchReelSource(url: string, client: SupabaseClient | null, online = navigator.onLine): Promise<ReelSourceInfo> {
   const data = await invoke(client, 'source', { url }, online);
   if (!isSourceInfo(data)) throw new ReelImportError(MESSAGES.server, 'server');

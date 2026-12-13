@@ -104,8 +104,9 @@
     </li>
     {#if reelImportBuilt}
       <li>
-        Si vous importez un reel Instagram ou une vidéo TikTok : Apify (service de récupération) reçoit le lien de la publication, Anthropic
-        (analyse par l'IA Claude) sa légende et des images de sa vidéo. Ce sont des contenus publics, transmis par
+        Si vous importez une recette depuis un lien (page web, reel Instagram ou vidéo TikTok) : Apify (service de
+        récupération) reçoit le lien de la page ou de la publication, Anthropic (analyse par l'IA Claude) la recette ou le
+        texte de la page, ou la légende et des images de la vidéo. Ce sont des contenus publics, transmis par
         l'intermédiaire du serveur, jamais avec un identifiant ou une information sur vous.
       </li>
     {/if}
@@ -132,8 +133,8 @@
     <li>Essais de code et limites de débit : 1 heure.</li>
     {#if reelImportBuilt}
       <li>
-        Import d'une vidéo : compteurs d'usage 24 heures ; contenu des publications importées et correspondance des liens
-        courts TikTok (publics, sans lien avec votre compte) 30 jours.
+        Import d'une recette depuis un lien : compteurs d'usage 24 heures ; contenu des pages et publications importées et
+        correspondance des liens courts TikTok (publics, sans lien avec votre compte) 30 jours.
       </li>
     {/if}
   </ul>
