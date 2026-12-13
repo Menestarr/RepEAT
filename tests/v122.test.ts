@@ -1,4 +1,4 @@
-/** v1.21 : lignes libres d'une entrée à quantités saisies (SPEC-v1.21.md §7). */
+/** v1.22 : lignes libres d'une entrée à quantités saisies (SPEC-v1.22.md §7). */
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CLIENT_FORMAT } from '../src/cloud/remote';
@@ -282,7 +282,7 @@ afterEach(async () => {
 });
 
 async function open(): Promise<Repos> {
-  const db = new RepeatDB(`v121-${crypto.randomUUID()}`);
+  const db = new RepeatDB(`v122-${crypto.randomUUID()}`);
   await db.open();
   opened.push(db);
   return createDexieRepos(db);

@@ -1,6 +1,6 @@
--- RepEAT v1.21 : lignes libres d'une entrée à quantités saisies (SPEC-v1.21.md §6).
+-- RepEAT v1.22 : lignes libres d'une entrée à quantités saisies (SPEC-v1.22.md §6).
 --
--- Une app v1.16 à v1.20 ne connaît pas RecipeEntry.free : elle le retirerait d'une journée qu'elle réenregistre (copie
+-- Une app v1.16 à v1.21 ne connaît pas RecipeEntry.free : elle le retirerait d'une journée qu'elle réenregistre (copie
 -- explicite des champs connus), et toutes les lignes deviendraient figées. Format minimal des données du client relevé
 -- à 5 (refus RPE18, migration 7).
 

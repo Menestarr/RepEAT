@@ -25,7 +25,7 @@ export function validateQuantities(q: unknown): string | null {
 }
 
 /**
- * Lignes libres d'une entrée à quantités saisies (v1.21) : indices entiers croissants d'une ligne de `quantities`, au
+ * Lignes libres d'une entrée à quantités saisies (v1.22) : indices entiers croissants d'une ligne de `quantities`, au
  * moins une ligne figée. `quantities` déjà validées.
  */
 export function validateFreeLines(free: unknown, quantities: unknown): string | null {

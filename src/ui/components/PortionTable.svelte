@@ -5,7 +5,7 @@
    * `compact` (feuille de détail du Jour, SPEC v1.4 §1) : quantité et équivalence seules.
    * `fixed` (v1.14 §5) : cuisson et assaisonnement, quantités indicatives par portion, non pesées.
    * `onedit` (v1.16) : la quantité d'une ligne principale devient un bouton qui ouvre sa saisie.
-   * `locked` (v1.21) : quantité saisie, figée quand les kcal changent (étiquette « saisi »).
+   * `locked` (v1.22) : quantité saisie, figée quand les kcal changent (étiquette « saisi »).
    */
   import { formatAmount, hintFor } from '../../domain/amountFormat';
   import type { PortionLine } from '../../domain/calc';

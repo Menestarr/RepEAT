@@ -161,7 +161,7 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
   }
 
   /**
-   * Blocs, cible de macros, moment, remplacements, cuisson, quantités saisies (v1.16) et lignes libres (v1.21) de
+   * Blocs, cible de macros, moment, remplacements, cuisson, quantités saisies (v1.16) et lignes libres (v1.22) de
    * chaque entrée de recette ; aliment, unité et quantité d'un aliment seul (SPEC v1.15 §1).
    */
   function checkEntries(entries: readonly (DayEntry | TemplateEntry)[]): void {

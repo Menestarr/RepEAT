@@ -196,7 +196,7 @@ export type RecipeEntry = {
    */
   quantities?: number[];
   /**
-   * Lignes libres (v1.21) : indices croissants des lignes principales non saisies, sous-ensemble strict, avec
+   * Lignes libres (v1.22) : indices croissants des lignes principales non saisies, sous-ensemble strict, avec
    * `quantities` seulement. De nouvelles kcal ne changent que ces lignes (même facteur) ; les autres restent figées.
    * Absent : toutes les lignes sont figées (entrée v1.16).
    */

@@ -257,13 +257,13 @@ la fonction.
 `migrations/20261217000000_reel_allowlist.sql` ([SPEC-v1.17.md](../SPEC-v1.17.md) §11) : `reel_allowlist` et
 `reel_import_allowed()`. Liste vide à la création : personne n'importe avant le premier ajout (§ 4 bis).
 
-### Migration 14 : lignes libres d'une entrée à quantités saisies (v1.21)
+### Migration 15 : lignes libres d'une entrée à quantités saisies (v1.22)
 
-`migrations/20261218000000_entry_free_lines.sql` ([SPEC-v1.21.md](../SPEC-v1.21.md) §6) : `min_client_format()` renvoie
-`5`. Une app v1.16 à v1.20 copie les entrées champ par champ et retirerait `free` d'une journée qu'elle réenregistre
+`migrations/20261219000000_entry_free_lines.sql` ([SPEC-v1.22.md](../SPEC-v1.22.md) §6) : `min_client_format()` renvoie
+`5`. Une app v1.16 à v1.21 copie les entrées champ par champ et retirerait `free` d'une journée qu'elle réenregistre
 (toutes les lignes deviendraient figées) : elle ne peut plus envoyer (`RPE18`). La lecture n'est pas bloquée. Une app
-v1.21 (format 5) est acceptée par la migration 9 : ordre indifférent, mais tant que la migration 14 n'est pas
-appliquée, une app v1.20 peut encore retirer des lignes libres.
+v1.22 (format 5) est acceptée par la migration 9 : ordre indifférent, mais tant que la migration 15 n'est pas
+appliquée, une app v1.21 peut encore retirer des lignes libres.
 
 ## 3. Authentification par code à usage unique
 

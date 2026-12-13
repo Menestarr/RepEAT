@@ -445,7 +445,7 @@
     setBlocks(i, Math.round((i.entry.blocks + delta) * 2) / 2);
   }
 
-  /** Nouvelles kcal d'une entrée : les quantités saisies restent, les lignes libres suivent (v1.21 §4). */
+  /** Nouvelles kcal d'une entrée : les quantités saisies restent, les lignes libres suivent (v1.22 §4). */
   function setBlocks(i: Item, blocks: number) {
     const r = withBlocks(i.version, i.entry, blocks);
     if (!r.ok) return void notify(r.error);
@@ -630,7 +630,7 @@
 
   /**
    * Quantité d'une ligne : les autres lignes ne bougent pas, les kcal suivent (arrondies à 50 kcal). La ligne reste
-   * figée quand les kcal changent ensuite (v1.21).
+   * figée quand les kcal changent ensuite (v1.22).
    */
   function commitQuantity(ev: SubmitEvent) {
     ev.preventDefault();

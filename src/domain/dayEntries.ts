@@ -1,5 +1,5 @@
 /**
- * Entrées du jour (SPEC v1.11 §1, v1.14 §2.1, §2.2, §5, v1.15 §1, v1.16, v1.21) : identité, fusion, remplacements,
+ * Entrées du jour (SPEC v1.11 §1, v1.14 §2.1, §2.2, §5, v1.15 §1, v1.16, v1.22) : identité, fusion, remplacements,
  * cuisson, quantités saisies et lignes libres, modèles, nouvelle version. Une entrée est une recette ou un aliment seul (foodEntries.ts). Pur :
  * versions, aliments et modes sont fournis par l'appelant.
  */
@@ -56,7 +56,7 @@ export function plainRecipeEntry(e: RecipeEntry): RecipeEntry {
  * Forme canonique d'une entrée pour sa version (§2.1) : remplacements seulement pour les lignes interchangeables
  * de la version, un par slot, jamais vers l'aliment par défaut, dans l'ordre des lignes ; cuisson stockée seulement
  * si elle diffère de celle de la version ; quantités saisies gardées seulement si elles comptent une par ligne,
- * lignes libres seulement si elles sont valides pour ces quantités (v1.21).
+ * lignes libres seulement si elles sont valides pour ces quantités (v1.22).
  */
 export function normalizeEntry(v: Pick<Version, 'lines' | 'cooking'>, e: RecipeEntry): RecipeEntry {
   const out = plainRecipeEntry(e);
@@ -190,7 +190,7 @@ export function replaceEntry(entries: readonly DayEntry[], at: number, next: Day
  * Choisit l'aliment d'une ligne interchangeable ; l'aliment par défaut retire le remplacement. Avec des quantités
  * saisies (v1.16 §4) : la ligne remplacée garde les grammes de la macro de son rôle (même règle que la quantité de
  * départ, v1.14 §3.3), arrondis au pas de son unité ; les autres lignes ne bougent pas ; kcal recalculées. La ligne
- * remplacée devient libre (v1.21 §3) ; plus aucune ligne saisie : retour au calcul automatique, kcal gardées.
+ * remplacée devient libre (v1.22 §3) ; plus aucune ligne saisie : retour au calcul automatique, kcal gardées.
  */
 export function withSwap(v: EntryVersionOf, e: RecipeEntry, slotId: string, food: Pick<Food, 'id'> & Parameters<typeof snapshotOf>[0]): RecipeEntry {
   const swaps = (e.swaps ?? []).filter((s) => s.slot_id !== slotId);
@@ -221,7 +221,7 @@ export function withCooking(v: EntryVersionOf, e: RecipeEntry, mode: Pick<Cookin
   return resolveEntry(v, next).manual ? withManual(v, next, next.quantities!, next.free ?? []) : next;
 }
 
-// ---------- Quantités saisies (v1.16) et lignes libres (v1.21) ----------
+// ---------- Quantités saisies (v1.16) et lignes libres (v1.22) ----------
 
 /** Ce que les quantités saisies lisent d'une version. */
 type EntryVersionOf = Pick<Version, 'lines' | 'cooking' | 'extras'>;
@@ -257,7 +257,7 @@ export type QuantityEdit = EntryEdit;
  * Saisit la quantité d'une ligne principale (indice dans les lignes après remplacement), dans l'unité affichée pour
  * cette ligne (cuillères en c. à café). Les autres lignes gardent leurs quantités : celles déjà saisies, sinon les
  * quantités à peser affichées. Les kcal de l'entrée en découlent, arrondies à 50 kcal (v1.16 §3).
- * La ligne saisie est figée ; à la première saisie, les autres lignes sont libres (v1.21 §3).
+ * La ligne saisie est figée ; à la première saisie, les autres lignes sont libres (v1.22 §3).
  */
 export function withQuantity(v: EntryVersionOf, e: RecipeEntry, index: number, amount: Amount): QuantityEdit {
   const p = resolveEntry(v, e);
@@ -281,7 +281,7 @@ export function withoutQuantities(e: RecipeEntry): RecipeEntry {
 }
 
 /**
- * Nouvelles kcal d'une entrée (− / +, saisie, « = reste », v1.21 §4). Sans quantités saisies : calcul automatique.
+ * Nouvelles kcal d'une entrée (− / +, saisie, « = reste », v1.22 §4). Sans quantités saisies : calcul automatique.
  * Avec des lignes libres : les lignes saisies restent figées, les lignes libres prennent toutes le même facteur pour
  * que l'entrée fasse exactement ces kcal (partie fixe comprise) ; refus si les lignes figées et la partie fixe les
  * atteignent déjà. Sans ligne libre à ajuster (entrée v1.16, lignes libres sans kcal) : retour au calcul automatique.

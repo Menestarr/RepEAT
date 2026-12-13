@@ -1,7 +1,7 @@
-# SPEC v1.21 : lignes libres d'une recette à quantités saisies
+# SPEC v1.22 : lignes libres d'une recette à quantités saisies
 
-Suite de [SPEC-v1.20.md](SPEC-v1.20.md), modifie [SPEC-v1.16.md](SPEC-v1.16.md) §1, §4 et §5. Dexie inchangé (version
-5). Champ optionnel ajouté à `RecipeEntry` (§2). Format du client 5, serveur : migration 14 (§6).
+Suite de [SPEC-v1.21.md](SPEC-v1.21.md), modifie [SPEC-v1.16.md](SPEC-v1.16.md) §1, §4 et §5. Dexie inchangé (version
+5). Champ optionnel ajouté à `RecipeEntry` (§2). Format du client 5, serveur : migration 15 (§6).
 
 Besoin : « j'ai moins d'avocat (130 g), je garde mes 1 500 kcal ». En v1.16, changer les kcal d'une entrée à quantités
 saisies relance le calcul automatique : l'avocat revient à sa quantité de recette.
@@ -77,18 +77,18 @@ saisi à 40 g : 684 kcal réelles, 700 kcal comptées. Passage à 800 kcal : avo
 
 ## 6. Serveur et compatibilité
 
-- Une app v1.16 à v1.20 copie les entrées champ par champ (`plainRecipeEntry`) : elle retirerait `free` d'une journée
+- Une app v1.16 à v1.21 copie les entrées champ par champ (`plainRecipeEntry`) : elle retirerait `free` d'une journée
   qu'elle réenregistre, et toutes les lignes deviendraient figées. Lecture non bloquée : elle affiche les mêmes
   quantités (le calcul ne lit pas `free`).
-- Migration 14 (`20261218000000_entry_free_lines.sql`) : `min_client_format()` renvoie `5`. Client : `CLIENT_FORMAT =
-  5`. Une app v1.20 reçoit `RPE18` à l'envoi.
-- Une app v1.21 (format 5) est acceptée par la migration 9 : ordre indifférent ; tant que la migration 14 n'est pas
-  appliquée, une app v1.20 peut encore retirer des lignes libres.
+- Migration 15 (`20261219000000_entry_free_lines.sql`) : `min_client_format()` renvoie `5`. Client : `CLIENT_FORMAT =
+  5`. Une app v1.21 reçoit `RPE18` à l'envoi.
+- Une app v1.22 (format 5) est acceptée par la migration 9 : ordre indifférent ; tant que la migration 15 n'est pas
+  appliquée, une app v1.21 peut encore retirer des lignes libres.
 - Test SQL de v1.16 : vérifie désormais un format minimal « au moins » 4 et envoie au format courant.
 
 ## 7. Tests
 
-- Vitest (`tests/v121.test.ts`) : saisie (lignes libres créées, réduites, entrée v1.16, affichage sans arrondi d'une
+- Vitest (`tests/v122.test.ts`) : saisie (lignes libres créées, réduites, entrée v1.16, affichage sans arrondi d'une
   ligne figée, cuillères), nouvelles kcal (lignes figées
   inchangées, facteur commun, kcal exactes, allers-retours, cuisson, refus et minimum, entrée v1.16, lignes libres sans
   kcal), remplacement (ligne libre, entrée v1.16, seule ligne saisie remplacée, cas de l'avocat), cuisson, « Recalculer »,
