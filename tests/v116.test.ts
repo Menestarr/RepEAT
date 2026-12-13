@@ -58,7 +58,7 @@ function ok(r: QuantityEdit): RecipeEntry {
   return r.entry;
 }
 const shown = (e: RecipeEntry, v = BOL) => resolveEntry(v, e).lines.map((l) => l.rounded.value);
-/** Entrée telle qu'une app v1.16 l'enregistrait : toutes les lignes figées (pas de lignes libres, v1.19). */
+/** Entrée telle qu'une app v1.16 l'enregistrait : toutes les lignes figées (pas de lignes libres, v1.21). */
 function withoutFree(e: RecipeEntry): RecipeEntry {
   const { free: _free, ...rest } = e;
   return rest;

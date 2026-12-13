@@ -9,7 +9,7 @@
  *
  * Quantités saisies (v1.16) : les lignes principales prennent `entry.quantities` telles quelles, sans mise à la
  * portion ; les kcal comptées (blocs × 100) en sont l'arrondi à 50 kcal, l'écart est compté dans `delta_kcal`.
- * Lignes libres (v1.19) : sans effet ici, elles ne bougent qu'avec de nouvelles kcal (`withBlocks`, dayEntries.ts).
+ * Lignes libres (v1.21) : sans effet ici, elles ne bougent qu'avec de nouvelles kcal (`withBlocks`, dayEntries.ts).
  */
 import {
   addMacros,
@@ -73,7 +73,7 @@ export function isFoodItem(i: DayItem): i is FoodItem {
 export type FixedLine = PortionLine & { source: 'cooking' | 'extra' };
 
 /**
- * Ligne principale du tableau des portions, avec sa ligne interchangeable éventuelle. `locked` (v1.19) : quantité
+ * Ligne principale du tableau des portions, avec sa ligne interchangeable éventuelle. `locked` (v1.21) : quantité
  * saisie, figée quand les kcal changent.
  */
 export type MainLine = PortionLine & { slot_id?: string; group_id?: string; swapped: boolean; locked: boolean };
@@ -251,7 +251,7 @@ export function validQuantities(main: readonly RecipeLine[], q: readonly number[
 }
 
 /**
- * Lignes libres utilisables (v1.19) : indices croissants de lignes, au moins une ligne figée. Sinon (absentes ou
+ * Lignes libres utilisables (v1.21) : indices croissants de lignes, au moins une ligne figée. Sinon (absentes ou
  * invalides) : aucune, toutes les lignes saisies sont figées (entrée v1.16).
  */
 export function validFree(count: number, free: readonly number[] | undefined): number[] {

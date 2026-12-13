@@ -244,13 +244,13 @@ inchangé, ordre indifférent. Appliquée même si l'import n'est pas activé (t
 **Ordre** : la fonction `reel-recipe` v1.17 ne fonctionne plus une fois la migration appliquée ; le workflow redéploie la
 fonction v1.18 juste après (appels en échec entre les deux étapes, à réessayer).
 
-### Migration 12 : lignes libres d'une entrée à quantités saisies (v1.19)
+### Migration 14 : lignes libres d'une entrée à quantités saisies (v1.21)
 
-`migrations/20261216000000_entry_free_lines.sql` ([SPEC-v1.19.md](../SPEC-v1.19.md) §6) : `min_client_format()` renvoie
-`5`. Une app v1.16 à v1.18 copie les entrées champ par champ et retirerait `free` d'une journée qu'elle réenregistre
+`migrations/20261218000000_entry_free_lines.sql` ([SPEC-v1.21.md](../SPEC-v1.21.md) §6) : `min_client_format()` renvoie
+`5`. Une app v1.16 à v1.20 copie les entrées champ par champ et retirerait `free` d'une journée qu'elle réenregistre
 (toutes les lignes deviendraient figées) : elle ne peut plus envoyer (`RPE18`). La lecture n'est pas bloquée. Une app
-v1.19 (format 5) est acceptée par la migration 9 : ordre indifférent, mais tant que la migration 12 n'est pas
-appliquée, une app v1.18 peut encore retirer des lignes libres.
+v1.21 (format 5) est acceptée par la migration 9 : ordre indifférent, mais tant que la migration 14 n'est pas
+appliquée, une app v1.20 peut encore retirer des lignes libres.
 
 ## 3. Authentification par code à usage unique
 

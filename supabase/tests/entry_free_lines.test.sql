@@ -1,10 +1,10 @@
--- v1.19 (migration 12) : format minimal des données du client relevé à 5 (lignes libres d'une entrée du jour).
+-- v1.21 (migration 14) : format minimal des données du client relevé à 5 (lignes libres d'une entrée du jour).
 begin;
 
 select tests.act_as('alice');
 select tests.check(public.min_client_format() = 5, 'min_client_format() = 5');
 
--- App v1.16 à v1.18 (format 4) : refusée sans rien écrire.
+-- App v1.16 à v1.20 (format 4) : refusée sans rien écrire.
 select tests.expect_error(format('select public.push_entities(%L, 4)', jsonb_build_array(
   tests.entity('phases', '90000000-0000-4000-8000-000000000001', '2026-01-01T00:00:00.000Z'))), 'RPE18');
 select tests.check(not exists (select from public.entities where kind = 'phases'), 'format 4 : rien d''écrit');
