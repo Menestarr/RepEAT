@@ -28,6 +28,8 @@ import type {
 } from '../domain/types';
 
 export type ListOptions = { includeArchived?: boolean };
+/** Recettes : pas d'archivage (v1.19) ; `includeDeleted` pour les noms des journées passées. */
+export type RecipeListOptions = { includeDeleted?: boolean };
 
 export type LineInput = {
   food_id: string;
@@ -89,7 +91,7 @@ export type RecipeSaveInput = {
 export type RecipeSaveResult = { recipe: Recipe; version: RecipeVersion; newVersion: boolean };
 
 export interface RecipeRepo {
-  list(opts?: ListOptions): Promise<Recipe[]>;
+  list(opts?: RecipeListOptions): Promise<Recipe[]>;
   get(id: string): Promise<Recipe | undefined>;
   create(meta: { name: string; category: Category }, lines: LineInput[]): Promise<{ recipe: Recipe; version: RecipeVersion }>;
   /**
@@ -97,7 +99,12 @@ export interface RecipeRepo {
    * si les lignes changent, suppression du brouillon.
    */
   save(input: RecipeSaveInput): Promise<RecipeSaveResult>;
-  updateMeta(id: string, patch: Partial<Pick<Recipe, 'name' | 'category' | 'archived'>>): Promise<Recipe>;
+  updateMeta(id: string, patch: Partial<Pick<Recipe, 'name' | 'category'>>): Promise<Recipe>;
+  /**
+   * Supprime la recette (tombstone) et son brouillon. Les versions restent : les journées et le
+   * partage du foyer qui les référencent gardent leurs valeurs et le nom de la recette.
+   */
+  remove(id: string): Promise<void>;
   /** Crée une nouvelle version immuable à partir des aliments actuels. Renvoie la version courante si rien n'a changé. */
   addVersion(recipeId: string, lines: LineInput[]): Promise<RecipeVersion>;
   /** Restaurer = nouvelle version aux lignes identiques (instantanés compris). */
@@ -142,7 +149,7 @@ export interface DraftRepo {
   get(id: string): Promise<RecipeDraft | undefined>;
   put(draft: RecipeDraft): Promise<void>;
   remove(id: string): Promise<void>;
-  /** Supprime les brouillons de plus de 30 jours. Renvoie le nombre supprimé. */
+  /** Supprime les brouillons de plus de 30 jours, vides, ou d'une recette supprimée. Renvoie le nombre supprimé. */
   purge(): Promise<number>;
 }
 

@@ -74,9 +74,9 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   def('prot-1', 'proteines', '🥚', 'Protéines au rendez-vous', 'Ta première cible de protéines atteinte.'),
   def('prot-7', 'proteines', '🍗', 'Une semaine protéinée', 'La cible de protéines atteinte 7 jours de suite.', 7),
   def('prot-30', 'proteines', '🥩', 'Protéines au long cours', 'La cible de protéines atteinte 30 journées.', 30),
-  def('recipes-5', 'cuisine', '📖', 'Petit carnet', '5 recettes au catalogue.', 5),
-  def('recipes-15', 'cuisine', '📚', 'Beau répertoire', '15 recettes au catalogue.', 15),
-  def('recipes-30', 'cuisine', '👨‍🍳', 'Grand livre', '30 recettes au catalogue.', 30),
+  def('recipes-5', 'cuisine', '📖', 'Petit carnet', '5 recettes créées.', 5),
+  def('recipes-15', 'cuisine', '📚', 'Beau répertoire', '15 recettes créées.', 15),
+  def('recipes-30', 'cuisine', '👨‍🍳', 'Grand livre', '30 recettes créées.', 30),
   def('classic-10', 'cuisine', '🍲', 'Valeur sûre', 'Une même recette dans 10 journées validées.', 10),
   def('classic-50', 'cuisine', '❤️', 'Le grand classique', 'Une même recette dans 50 journées validées.', 50),
   def('variety-20', 'cuisine', '🥗', 'Assiette variée', '20 aliments différents dans une même semaine.', 20),
@@ -197,7 +197,8 @@ export function computeAchievements(input: AchievementInput): AchievementState[]
   const plannedDates = validated.filter((d) => localDate(d.created_at) < d.date).map((d) => d.date);
   const planRun = runs(plannedDates, 7);
 
-  const recipeDates = live(input.recipes).map((r) => localDate(r.created_at));
+  // Recettes supprimées comprises : supprimer une recette ne retire pas un succès obtenu.
+  const recipeDates = input.recipes.map((r) => localDate(r.created_at));
   const foods = live(input.foods);
   const firstFood = (pred: (f: Food) => boolean): string | undefined => min(foods.filter(pred).map((f) => localDate(f.created_at)));
 

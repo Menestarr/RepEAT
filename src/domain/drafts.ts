@@ -16,6 +16,23 @@ export function isExpired(d: Pick<RecipeDraft, 'updated_at'>, now: string, maxAg
 }
 
 /**
+ * Brouillon de nouvelle recette sans aucun contenu : jamais gardé (v1.19). Même critère que
+ * le formulaire (RecipeEdit `dirty`) ; la catégorie seule ne compte pas.
+ */
+export function isEmptyDraft(
+  d: Pick<RecipeDraft, 'recipe_id' | 'name' | 'lines' | 'extras' | 'source_url' | 'cooking_mode_id'>,
+): boolean {
+  return (
+    !d.recipe_id &&
+    !d.name.trim() &&
+    d.lines.length === 0 &&
+    (d.extras ?? []).length === 0 &&
+    !(d.source_url ?? '').trim() &&
+    (d.cooking_mode_id ?? null) === null
+  );
+}
+
+/**
  * Libellés des nouvelles recettes sans nom, numérotés comme un explorateur de
  * fichiers : « Sans nom », « Sans nom (1) », « Sans nom (2) »… dans l'ordre de création.
  * Les brouillons nommés ou de recettes existantes ne sont pas renvoyés.

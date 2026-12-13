@@ -198,10 +198,10 @@
     }
   }
 
-  async function createVersions() {
+  async function updateRecipes() {
     const n = await attempt(() => repos().recipes.refreshFood(selected, id));
     if (n !== undefined) {
-      notify(`${n} nouvelle(s) version(s) créée(s).`);
+      notify(`${n} recette${n > 1 ? 's' : ''} mise${n > 1 ? 's' : ''} à jour.`);
       await refreshOutdated();
     }
   }
@@ -241,15 +241,15 @@
     <p class="errors">Valeur kcal manquante : complétez-la pour utiliser cet aliment dans une recette.</p>
   {/if}
 
-  <!-- En retour vers une recette, le brouillon relit l'aliment à jour : pas besoin de nouvelles versions ici. -->
+  <!-- En retour vers une recette, le brouillon relit l'aliment à jour : pas besoin de mise à jour ici. -->
   {#if outdated.length > 0 && !back}
     <div class="card warnbox">
       <h2>Recettes concernées</h2>
-      <p class="small">Les versions existantes ne changent pas. Créer une nouvelle version avec les valeurs actuelles pour :</p>
+      <p class="small">Ces recettes gardent les anciennes valeurs de l'aliment. Mettre à jour avec les valeurs actuelles :</p>
       {#each outdated as r (r.id)}
         <label class="check"><input type="checkbox" value={r.id} bind:group={selected} /> {r.name}</label>
       {/each}
-      <button class="primary" disabled={selected.length === 0} onclick={createVersions}>Créer les nouvelles versions</button>
+      <button class="primary" disabled={selected.length === 0} onclick={updateRecipes}>Mettre à jour les recettes</button>
     </div>
   {/if}
 
