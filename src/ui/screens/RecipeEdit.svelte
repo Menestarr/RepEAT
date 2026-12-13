@@ -129,7 +129,7 @@
   const qtyText = (n: number) => String(n).replace('.', ',');
 
   /** Texte du lien : nom du site (« Voir sur instagram.com »). */
-  const sourceLabel = (url: string) => `Voir sur ${new URL(url).hostname.replace(/^(www|m)\./, '')}`;
+  const sourceLabel = (url: string) => `Voir sur ${new URL(url).hostname.replace(/^(www|m|vm|vt)\./, '')}`;
 
   /** Relit les aliments des lignes (brouillon ou version) depuis la base. */
   async function restoreLines(src: DraftLine[]) {

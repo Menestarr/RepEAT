@@ -1,4 +1,4 @@
-/** v1.17 : import d'une recette depuis un reel Instagram (SPEC-v1.17.md §8). */
+/** v1.17 : import d'une recette depuis un reel Instagram (SPEC-v1.17.md §8 ; signatures v1.18). */
 import 'fake-indexeddb/auto';
 import { FunctionsFetchError, FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -9,7 +9,7 @@ import {
   isFrame,
   MAX_FRAME_B64,
   MAX_LINES,
-  normalizeApifyItems,
+  normalizeInstagramItems,
   parseReelLink,
   RECIPE_JSON_SCHEMA,
   validateRecipe,
@@ -58,19 +58,24 @@ function reelLine(p: Partial<ReelLine> = {}): ReelLine {
 }
 
 describe('lien collé', () => {
+  const codeOf = (text: string) => {
+    const l = parseReelLink(text);
+    return l?.kind === 'post' ? l.code : null;
+  };
+
   it('reel, reels, publication, IGTV, lien de profil, paramètres de suivi retirés', () => {
     const url = (k: string) => `https://www.instagram.com/${k}/${CODE}/`;
-    expect(parseReelLink(`https://www.instagram.com/reel/${CODE}/?igsh=MTc4MmM1YmI2Ng==`)).toEqual({ shortcode: CODE, url: url('reel') });
+    expect(parseReelLink(`https://www.instagram.com/reel/${CODE}/?igsh=MTc4MmM1YmI2Ng==`)).toEqual({ kind: 'post', platform: 'instagram', code: CODE, url: url('reel') });
     expect(parseReelLink(`https://instagram.com/reels/${CODE}`)?.url).toBe(url('reel'));
     expect(parseReelLink(`https://m.instagram.com/p/${CODE}/?img_index=1`)?.url).toBe(url('p'));
     expect(parseReelLink(`https://www.instagram.com/tv/${CODE}`)?.url).toBe(url('tv'));
     expect(parseReelLink(`https://www.instagram.com/chef.lea/reel/${CODE}/`)?.url).toBe(url('reel'));
-    expect(parseReelLink(`instagram.com/reel/${CODE}`)?.shortcode).toBe(CODE);
+    expect(codeOf(`instagram.com/reel/${CODE}`)).toBe(CODE);
   });
 
   it('lien au milieu d’un message, ponctuation finale ignorée', () => {
-    expect(parseReelLink(`Regarde ça : https://www.instagram.com/reel/${CODE}/?igsh=abc). Trop bon !`)?.shortcode).toBe(CODE);
-    expect(parseReelLink(`(https://www.instagram.com/p/${CODE}).`)?.shortcode).toBe(CODE);
+    expect(codeOf(`Regarde ça : https://www.instagram.com/reel/${CODE}/?igsh=abc). Trop bon !`)).toBe(CODE);
+    expect(codeOf(`(https://www.instagram.com/p/${CODE}).`)).toBe(CODE);
   });
 
   it('refus : autre site, profil, identifiant trop court ou invalide, texte vide', () => {
@@ -86,19 +91,19 @@ describe('lien collé', () => {
 
 describe('médias et publication (Apify)', () => {
   it('CDN d’Instagram seulement, en https, sans identifiants ni port', () => {
-    expect(isAllowedMediaUrl(CDN)).toBe(true);
-    expect(isAllowedMediaUrl('https://video.xx.fbcdn.net/v/a.mp4')).toBe(true);
-    expect(isAllowedMediaUrl('http://scontent.cdninstagram.com/a.mp4')).toBe(false);
-    expect(isAllowedMediaUrl('https://cdninstagram.com.evil.example/a.mp4')).toBe(false);
-    expect(isAllowedMediaUrl('https://evilcdninstagram.com/a.mp4')).toBe(false);
-    expect(isAllowedMediaUrl('https://user:pw@scontent.cdninstagram.com/a.mp4')).toBe(false);
-    expect(isAllowedMediaUrl('https://scontent.cdninstagram.com:8443/a.mp4')).toBe(false);
-    expect(isAllowedMediaUrl('https://169.254.169.254/latest')).toBe(false);
-    expect(isAllowedMediaUrl(42)).toBe(false);
+    expect(isAllowedMediaUrl(CDN, 'instagram')).toBe(true);
+    expect(isAllowedMediaUrl('https://video.xx.fbcdn.net/v/a.mp4', 'instagram')).toBe(true);
+    expect(isAllowedMediaUrl('http://scontent.cdninstagram.com/a.mp4', 'instagram')).toBe(false);
+    expect(isAllowedMediaUrl('https://cdninstagram.com.evil.example/a.mp4', 'instagram')).toBe(false);
+    expect(isAllowedMediaUrl('https://evilcdninstagram.com/a.mp4', 'instagram')).toBe(false);
+    expect(isAllowedMediaUrl('https://user:pw@scontent.cdninstagram.com/a.mp4', 'instagram')).toBe(false);
+    expect(isAllowedMediaUrl('https://scontent.cdninstagram.com:8443/a.mp4', 'instagram')).toBe(false);
+    expect(isAllowedMediaUrl('https://169.254.169.254/latest', 'instagram')).toBe(false);
+    expect(isAllowedMediaUrl(42, 'instagram')).toBe(false);
   });
 
   it('légende nettoyée, vidéo, couverture, compte', () => {
-    const r = normalizeApifyItems(
+    const r = normalizeInstagramItems(
       [
         {
           shortCode: CODE,
@@ -119,7 +124,7 @@ describe('médias et publication (Apify)', () => {
   });
 
   it('carrousel : première vidéo des publications enfants ; images[0] en couverture', () => {
-    const r = normalizeApifyItems(
+    const r = normalizeInstagramItems(
       [
         {
           caption: 'x',
@@ -134,12 +139,12 @@ describe('médias et publication (Apify)', () => {
   });
 
   it('introuvable : liste vide, élément d’erreur, autre publication, rien d’utile, médias hors CDN écartés', () => {
-    expect(normalizeApifyItems([], CODE)).toBeNull();
-    expect(normalizeApifyItems({ caption: 'x' }, CODE)).toBeNull();
-    expect(normalizeApifyItems([{ error: 'not_found', errorDescription: 'Private' }], CODE)).toBeNull();
-    expect(normalizeApifyItems([{ shortCode: 'AUTRE1', caption: 'x' }], CODE)).toBeNull();
-    expect(normalizeApifyItems([{ shortCode: CODE, videoUrl: 'https://evil.example/v.mp4' }], CODE)).toBeNull();
-    expect(normalizeApifyItems([{ caption: 'x', videoUrl: 'https://evil.example/v.mp4' }], CODE)).toEqual({
+    expect(normalizeInstagramItems([], CODE)).toBeNull();
+    expect(normalizeInstagramItems({ caption: 'x' }, CODE)).toBeNull();
+    expect(normalizeInstagramItems([{ error: 'not_found', errorDescription: 'Private' }], CODE)).toBeNull();
+    expect(normalizeInstagramItems([{ shortCode: 'AUTRE1', caption: 'x' }], CODE)).toBeNull();
+    expect(normalizeInstagramItems([{ shortCode: CODE, videoUrl: 'https://evil.example/v.mp4' }], CODE)).toBeNull();
+    expect(normalizeInstagramItems([{ caption: 'x', videoUrl: 'https://evil.example/v.mp4' }], CODE)).toEqual({
       caption: 'x',
       owner: null,
       video_url: null,
@@ -148,14 +153,14 @@ describe('médias et publication (Apify)', () => {
   });
 
   it('légende coupée à 5 000 caractères', () => {
-    expect(normalizeApifyItems([{ caption: 'a'.repeat(6000) }], CODE)?.caption).toHaveLength(5000);
+    expect(normalizeInstagramItems([{ caption: 'a'.repeat(6000) }], CODE)?.caption).toHaveLength(5000);
     expect(cleanText('  a \t b  ', 10)).toBe('a b');
   });
 
   it('message de la légende : encadrée, compte cité ; sans légende', () => {
-    expect(captionMessage('200 g de pâtes', 'chef.lea')).toContain('<legende>\n200 g de pâtes\n</legende>');
-    expect(captionMessage('x', 'chef.lea')).toContain('@chef.lea');
-    expect(captionMessage(null, null)).toBe("La publication n'a pas de légende.");
+    expect(captionMessage('instagram', '200 g de pâtes', 'chef.lea')).toContain('<legende>\n200 g de pâtes\n</legende>');
+    expect(captionMessage('instagram', 'x', 'chef.lea')).toContain('@chef.lea');
+    expect(captionMessage('instagram', null, null)).toBe("La publication Instagram n'a pas de légende.");
   });
 });
 
@@ -574,8 +579,11 @@ describe('appels à la fonction (erreurs lisibles)', () => {
         headers: { 'Content-Type': 'application/json' },
       }),
     );
+  const REF = { platform: 'instagram', code: CODE } as const;
   const info = {
-    shortcode: CODE,
+    platform: 'instagram',
+    code: CODE,
+    url: `https://www.instagram.com/reel/${CODE}/`,
     caption: 'x',
     owner: null,
     has_video: true,
@@ -594,7 +602,7 @@ describe('appels à la fonction (erreurs lisibles)', () => {
       },
     });
     const blob = new Blob([new Uint8Array([1, 2, 3])]);
-    await expect(fetchReelVideo(CODE, client({ data: blob, error: null }), true)).resolves.toBe(blob);
+    await expect(fetchReelVideo(REF, client({ data: blob, error: null }), true)).resolves.toBe(blob);
     const recipe = {
       is_recipe: true,
       title: 't',
@@ -603,7 +611,7 @@ describe('appels à la fonction (erreurs lisibles)', () => {
       lines: [reelLine()],
       notes: '',
     };
-    await expect(analyzeReel(CODE, [], client({ data: { shortcode: CODE, recipe }, error: null }), true)).resolves.toEqual(recipe);
+    await expect(analyzeReel(REF, [], client({ data: { ...REF, recipe }, error: null }), true)).resolves.toEqual(recipe);
   });
 
   it('hors ligne, 401, message du serveur, délai, réseau, réponses inattendues', async () => {
@@ -642,10 +650,10 @@ describe('appels à la fonction (erreurs lisibles)', () => {
         }),
       ),
     ).rejects.toThrow('injoignable');
-    await expect(call(client({ data: { ...info, shortcode: 'a/b' }, error: null }))).rejects.toThrow('impossible');
+    await expect(call(client({ data: { ...info, code: 'a/b' }, error: null }))).rejects.toThrow('impossible');
     await expect(call(null as unknown as SupabaseClient)).rejects.toThrow('reconnectez-vous');
-    await expect(fetchReelVideo(CODE, client({ data: new Blob([]), error: null }), true)).rejects.toThrow('impossible');
-    await expect(analyzeReel(CODE, [], client({ data: { recipe: { lines: [] } }, error: null }), true)).rejects.toThrow('impossible');
+    await expect(fetchReelVideo(REF, client({ data: new Blob([]), error: null }), true)).rejects.toThrow('impossible');
+    await expect(analyzeReel(REF, [], client({ data: { recipe: { lines: [] } }, error: null }), true)).rejects.toThrow('impossible');
   });
 });
 
