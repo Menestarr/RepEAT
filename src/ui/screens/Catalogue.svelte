@@ -95,7 +95,7 @@
 <div class="spread">
   <h1>Recettes</h1>
   <span class="row">
-    {#if showReelImport}<a class="btn" href={href('/import-reel')}>Depuis une vidéo</a>{/if}
+    {#if showReelImport}<a class="btn" href={href('/import-reel')}>Depuis un lien</a>{/if}
     <a class="btn primary" href={href('/recette/new')}>+ Nouvelle</a>
   </span>
 </div>

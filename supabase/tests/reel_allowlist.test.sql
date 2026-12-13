@@ -1,4 +1,4 @@
--- v1.19.1 (migration 12) : liste des comptes autorisés à importer une vidéo.
+-- v1.20.1 (migration 13) : liste des comptes autorisés à importer depuis un lien.
 begin;
 
 -- Clients de l'API : la table est fermée ; la fonction ne répond que pour soi.

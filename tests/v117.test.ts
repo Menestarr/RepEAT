@@ -725,7 +725,7 @@ describe('lien de la préparation (v1.17.1)', () => {
   });
 });
 
-describe('liste des comptes autorisés (v1.19.1)', () => {
+describe('liste des comptes autorisés (v1.20.1)', () => {
   it('réponse gardée : seulement pour le même compte et si autorisé', () => {
     expect(cachedReelAccess(JSON.stringify({ userId: 'u1', allowed: true }), 'u1')).toBe(true);
     expect(cachedReelAccess(JSON.stringify({ userId: 'u1', allowed: true }), 'u2')).toBe(false);
