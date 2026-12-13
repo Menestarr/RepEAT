@@ -94,6 +94,8 @@ export type Recipe = {
   name: string;
   category: Category;
   archived: boolean;
+  /** Lien de la préparation (v1.17.1), HTTPS : reel importé ou saisi à la main. */
+  source_url?: string;
 } & Timestamps;
 
 export type FoodSnapshot = Pick<
@@ -317,6 +319,8 @@ export type RecipeDraft = {
   cooking_mode_id?: string | null;
   /** Assaisonnement (v1.14). Absent : celui de la version de base. */
   extras?: DraftExtraLine[];
+  /** Lien de la préparation (v1.17.1), texte saisi. Absent : celui de la recette. */
+  source_url?: string;
   /** Sert à numéroter les brouillons « Sans nom (n) » de façon stable. */
   created_at: string;
   updated_at: string;

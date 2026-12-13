@@ -6,6 +6,7 @@ import { validateMacroTarget } from '../domain/macroTarget';
 import type { GenericFood } from '../generic/foods';
 import type { OffProduct } from '../../supabase/functions/off-product/normalize';
 import { isExpired } from '../domain/drafts';
+import { isSourceUrl } from '../domain/sourceUrl';
 import { isMeal } from '../domain/meals';
 import { cookingSnapshotOf } from '../domain/cooking';
 import { plainEntry } from '../domain/dayEntries';
@@ -435,6 +436,7 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
       save(input) {
         if (!input.name.trim()) throw new DataError('Le nom de la recette est requis.');
         const name = input.name.trim();
+        if (input.sourceUrl != null && !isSourceUrl(input.sourceUrl)) throw new DataError('Le lien de la préparation doit commencer par https://.');
         return write('recette', ['recipes', 'recipeVersions', 'foods', 'cookingModes', 'recipeDrafts'], async () => {
           const lines = await buildLines(input.lines);
           fail(validateLines(lines));
@@ -445,6 +447,7 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
           if (input.recipeId === undefined) {
             const now = nowIso();
             const recipe: Recipe = { id: newId(), name, category: input.category, archived: false, created_at: now, updated_at: now };
+            if (input.sourceUrl) recipe.source_url = input.sourceUrl;
             await db.recipes.add(recipe);
             if (c.cooking) fail(validateExtraLines(c.cooking.lines));
             const version: RecipeVersion = { id: newId(), recipe_id: recipe.id, created_at: now, ...c };
@@ -452,8 +455,12 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
             result = { recipe, version, newVersion: true };
           } else {
             const cur = await mustGet(db.recipes.get(input.recipeId), 'Recette');
-            if (cur.name !== name || cur.category !== input.category) {
-              await db.recipes.put({ ...cur, name, category: input.category, updated_at: nowIso() });
+            const source = input.sourceUrl === undefined ? cur.source_url : (input.sourceUrl ?? undefined);
+            if (cur.name !== name || cur.category !== input.category || cur.source_url !== source) {
+              const next: Recipe = { ...cur, name, category: input.category, updated_at: nowIso() };
+              if (source === undefined) delete next.source_url;
+              else next.source_url = source;
+              await db.recipes.put(next);
             }
             const version = await insertVersion(cur.id, c);
             const recipe = await mustGet(db.recipes.get(cur.id), 'Recette');

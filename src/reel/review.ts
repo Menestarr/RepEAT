@@ -198,6 +198,8 @@ export function buildDraft(input: {
   title: string;
   category: Category;
   lines: readonly ReviewedLine[];
+  /** Lien de la publication, gardé comme lien de la préparation (v1.17.1). */
+  sourceUrl?: string;
 }): DraftBuild {
   const main: DraftLine[] = [];
   const extras: DraftExtraLine[] = [];
@@ -231,6 +233,7 @@ export function buildDraft(input: {
       lines: main,
       cooking_mode_id: null,
       extras,
+      ...(input.sourceUrl ? { source_url: input.sourceUrl } : {}),
       created_at: input.now,
       updated_at: input.now,
     },

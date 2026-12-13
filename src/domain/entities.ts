@@ -1,3 +1,4 @@
+import { isSourceUrl } from './sourceUrl';
 import { isIsoDate } from './dates';
 import { validateCycleLength } from './cycle';
 import type { CookingMode, CookingOverride, CycleSettings, Day, Food, FoodGroup, Period, Phase, Recipe, RecipeVersion, Template } from './types';
@@ -126,6 +127,8 @@ function checkRecipe(c: Checker, o: Obj) {
   c.str(o, 'name');
   c.oneOf(o, 'category', CATEGORIES.map((x) => x.id));
   c.bool(o, 'archived');
+  c.str(o, 'source_url', true);
+  if (o.source_url !== undefined && !isSourceUrl(o.source_url)) throw c.err('« source_url » doit être un lien https.');
   c.timestamps(o);
 }
 

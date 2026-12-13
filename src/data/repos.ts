@@ -82,6 +82,8 @@ export type RecipeSaveInput = {
   extras?: ExtraInput[];
   /** Brouillon supprimé dans la même transaction (SPEC v1.1 §6.1). */
   draftId?: string;
+  /** Lien de la préparation (v1.17.1) : absent, inchangé ; null, retiré. */
+  sourceUrl?: string | null;
 };
 
 export type RecipeSaveResult = { recipe: Recipe; version: RecipeVersion; newVersion: boolean };

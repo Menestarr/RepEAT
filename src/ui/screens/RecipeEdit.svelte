@@ -66,6 +66,7 @@
   import { confirmAction } from '../confirm.svelte';
   import { currentPath, go, href, replace, route } from '../router.svelte';
   import { attempt, notify } from '../toast.svelte';
+  import { parseSourceUrl } from '../../domain/sourceUrl';
 
   let { id }: { id: string } = $props();
   const isNew = $derived(id === 'new');
@@ -79,6 +80,8 @@
   let versions = $state<RecipeVersion[]>([]);
   let name = $state('');
   let category = $state<Category>('plat');
+  /** Lien de la préparation, tel que saisi (v1.17.1). */
+  let sourceUrl = $state('');
   let lines = $state<FormLine[]>([]);
   /** Mode de cuisson choisi (null : aucun) et assaisonnement (v1.14 §4). */
   let cookingModeId = $state<string | null>(null);
@@ -125,6 +128,9 @@
 
   const qtyText = (n: number) => String(n).replace('.', ',');
 
+  /** Texte du lien : nom du site (« Voir sur instagram.com »). */
+  const sourceLabel = (url: string) => `Voir sur ${new URL(url).hostname.replace(/^(www|m)\./, '')}`;
+
   /** Relit les aliments des lignes (brouillon ou version) depuis la base. */
   async function restoreLines(src: DraftLine[]) {
     const ids = [...new Set(src.map((l) => l.food_id))];
@@ -142,6 +148,7 @@
   async function fillFromVersion() {
     name = recipe?.name ?? '';
     category = recipe?.category ?? 'plat';
+    sourceUrl = recipe?.source_url ?? '';
     const src = (current?.lines ?? []).map((l) => {
       const d: DraftLine = { food_id: l.food_id, quantity: qtyText(l.quantity), unit: l.unit };
       if (l.role !== undefined) d.role = l.role;
@@ -207,6 +214,7 @@
     if (d) {
       name = d.name;
       category = d.category;
+      if (d.source_url !== undefined) sourceUrl = d.source_url;
       const restored = await restoreLines(d.lines);
       lines = toFormLines(restored.lines);
       missingFoods = restored.removed;
@@ -266,6 +274,7 @@
       lines: $state.snapshot(draftLines),
       cooking_mode_id: cookingModeId,
       extras: $state.snapshot(draftExtras),
+      source_url: sourceUrl,
       created_at: draftCreatedAt,
       updated_at: nowIso(),
     };
@@ -278,7 +287,7 @@
 
   // Chaque modification (nom, catégorie, lignes, quantités, unités) programme une écriture.
   $effect(() => {
-    void JSON.stringify([name, category, draftLines, cookingModeId, draftExtras]);
+    void JSON.stringify([name, category, sourceUrl, draftLines, cookingModeId, draftExtras]);
     if (loaded) autosave.schedule();
   });
 
@@ -352,10 +361,16 @@
   const fixedKcal = $derived(extraMacros([...(previewCooking?.lines ?? []), ...previewExtras.filter((l) => Number.isFinite(l.quantity))]).kcal);
   const per = $derived(errors.length === 0 ? perBlock({ lines: preview }) : []);
   const linesChanged = $derived(!current || !sameContent(current, { lines: preview, cooking: previewCooking, extras: previewExtras }));
-  const metaChanged = $derived(!recipe || recipe.name !== name.trim() || recipe.category !== category);
+  /** null : pas de lien ; undefined : lien invalide (enregistrement bloqué). */
+  const parsedSourceUrl = $derived(parseSourceUrl(sourceUrl));
+  const metaChanged = $derived(
+    !recipe || recipe.name !== name.trim() || recipe.category !== category || (recipe.source_url ?? null) !== (parsedSourceUrl ?? sourceUrl.trim()),
+  );
   const dirty = $derived(
     loaded &&
-      (isNew ? lines.length > 0 || name.trim() !== '' || extras.length > 0 || cookingModeId !== null : linesChanged || metaChanged),
+      (isNew
+        ? lines.length > 0 || name.trim() !== '' || sourceUrl.trim() !== '' || extras.length > 0 || cookingModeId !== null
+        : linesChanged || metaChanged),
   );
 
   /** Lignes principales groupées par rôle : protéines, lipides, glucides (§4). */
@@ -530,7 +545,7 @@
   async function save(e: SubmitEvent) {
     e.preventDefault();
     tried = true;
-    if (errors.length > 0 || !name.trim()) return;
+    if (errors.length > 0 || !name.trim() || parsedSourceUrl === undefined) return;
     saving = true;
     // Plus d'écriture de brouillon : il est supprimé dans la transaction d'enregistrement.
     await autosave.close();
@@ -546,6 +561,7 @@
           cookingModeId,
           extras: extraInputs,
           draftId,
+          sourceUrl: parsedSourceUrl,
         }),
       );
       if (!res) {
@@ -670,6 +686,27 @@
           {/each}
         </select>
       </div>
+      <div class="field">
+        <label for="rsource">Lien de la préparation</label>
+        <input
+          id="rsource"
+          type="url"
+          inputmode="url"
+          bind:value={sourceUrl}
+          placeholder="https://…"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          aria-invalid={parsedSourceUrl === undefined}
+        />
+        {#if parsedSourceUrl}
+          <p class="small">
+            <a href={parsedSourceUrl} target="_blank" rel="noopener noreferrer">{sourceLabel(parsedSourceUrl)} ↗</a>
+          </p>
+        {:else if parsedSourceUrl === undefined}
+          <p class="small warn-text">Lien https:// attendu.</p>
+        {/if}
+      </div>
     </div>
 
     <div class="card">
@@ -758,9 +795,10 @@
       {/if}
     </div>
 
-    {#if tried && (errors.length > 0 || !name.trim())}
+    {#if tried && (errors.length > 0 || !name.trim() || parsedSourceUrl === undefined)}
       <ul class="errors">
         {#if !name.trim()}<li>Le nom est requis.</li>{/if}
+        {#if parsedSourceUrl === undefined}<li>Le lien de la préparation doit commencer par https://.</li>{/if}
         {#each errors as e (e)}<li>{e}</li>{/each}
       </ul>
     {/if}

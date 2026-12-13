@@ -38,6 +38,8 @@
   /** Vidéo non analysée (erreur ou aucune image utile) : l'analyse s'est faite sans elle. */
   let videoNote = $state('');
   let source = $state.raw<ReelSourceInfo | null>(null);
+  /** Lien canonique du reel importé, figé au lancement (le champ peut changer ensuite). */
+  let importedUrl = $state('');
   let recipe = $state.raw<ReelRecipe | null>(null);
   let rows = $state<Row[]>([]);
   let title = $state('');
@@ -90,6 +92,7 @@
     recipe = null;
     rows = [];
     videoNote = '';
+    importedUrl = link.url;
     try {
       const [{ supabase }, api] = await Promise.all([import('../../cloud/client'), import('../../reel/api')]);
       const client = supabase();
@@ -172,7 +175,14 @@
         if (!food) continue;
         lines.push({ food, kind: row.kind, quantity: quantityFor(row.line, row.kind, food, servings), text: row.line.text });
       }
-      const { draft, merged, dropped } = buildDraft({ id: crypto.randomUUID(), now: nowIso(), title: title || 'Recette importée', category, lines });
+      const { draft, merged, dropped } = buildDraft({
+        id: crypto.randomUUID(),
+        now: nowIso(),
+        title: title || 'Recette importée',
+        category,
+        lines,
+        sourceUrl: importedUrl || undefined,
+      });
       await repos().drafts.put(draft);
       const toCheck = lines.filter((l) => l.quantity.estimated || l.quantity.quantity === '').length;
       const parts = [
@@ -243,7 +253,7 @@
       {#if videoNote}<p class="small warn-text">{videoNote}</p>{/if}
       {#if source?.owner}
         <p class="small muted">
-          Recette de <a href={link?.url ?? '#'} target="_blank" rel="noopener noreferrer">@{source.owner}</a>
+          Recette de <a href={importedUrl} target="_blank" rel="noopener noreferrer">@{source.owner}</a>
         </p>
       {/if}
       <div class="field">
