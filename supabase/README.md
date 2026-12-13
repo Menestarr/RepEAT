@@ -14,8 +14,10 @@ migrations/                 schéma : entities, push_entities, delete_account, o
                             cuisine : groupes, modes de cuisson, réglage personnel, format du client (7)
                             aliments seuls dans la journée : format du client 3 (8)
                             quantités saisies d'une recette du jour : format du client 4 (9)
+                            import d'un reel : cache des publications, quotas (10)
 functions/off-product/      Edge Function du code-barres (proxy Open Food Facts)
 functions/send-reminders/   Edge Function du rappel de validation (web push, appelée par pg_cron)
+functions/reel-recipe/      Edge Function de l'import d'un reel (scraping Apify, analyse Claude), facultative
 tests/                      tests SQL (npm run test:db), sur un Postgres local
 ```
 
@@ -59,8 +61,11 @@ Il ne règle pas l'authentification (étape 3 : longueur du code et modèles d'e
    - `OFF_CONTACT` : contact placé dans le User-Agent envoyé à Open Food Facts (adresse e-mail ou site ; visible d'Open Food Facts).
    - Rappel de validation (facultatif, tout ou rien, voir « Migration 6 ») : `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`,
      `REMINDERS_SECRET`, plus la **variable** `VITE_VAPID_PUBLIC_KEY`.
+   - Import d'un reel (facultatif, tout ou rien, voir § 4 bis) : `APIFY_TOKEN`, `ANTHROPIC_API_KEY`, plus la **variable**
+     `VITE_REEL_IMPORT` à `1`.
 3. Le workflow part tout seul à chaque push sur `main` qui touche `supabase/` ou le workflow lui-même (v1.13.1) ; sinon,
-   onglet *Actions* → *Supabase* → *Run workflow* (branche `main`). Il applique les migrations, déploie `off-product` et pose
+   onglet *Actions* → *Supabase* → *Run workflow* (branche `main`). Il applique les migrations, déploie `off-product`
+   (et `reel-recipe` si `VITE_REEL_IMPORT` vaut `1`) et pose
    `OFF_CONTACT` et `ALLOWED_ORIGINS` (origine de la variable `APP_URL` si elle est renseignée, sinon `https://<propriétaire>.github.io`). Rejouable sans risque : seules les migrations
    nouvelles sont appliquées.
 4. Jeton expiré ou plus nécessaire : le révoquer sur la même page Supabase et supprimer le secret GitHub. L'app en ligne n'en dépend pas.
@@ -223,6 +228,13 @@ ne peut plus envoyer (`RPE18`). La lecture n'est pas bloquée. Une app v1.16 (fo
 ordre indifférent, mais tant que la migration 9 n'est pas appliquée, une app v1.15 peut encore effacer des quantités
 saisies.
 
+### Migration 10 : import d'un reel (v1.17)
+
+`migrations/20261214000000_reel_import.sql` ([SPEC-v1.17.md](../SPEC-v1.17.md) §6) : `reel_sources` (cache partagé des
+publications : légende, compte, liens du CDN ; purgé après 30 jours) et `reel_usage` (quotas par compte, supprimé avec
+le compte). RLS sans politique : seule l'Edge Function `reel-recipe` (`service_role`) y accède. Format du client
+inchangé, ordre indifférent. Appliquée même si l'import n'est pas activé (tables vides).
+
 ## 3. Authentification par code à usage unique
 
 *Authentication → Sign In / Providers → Email* **(emplacements à vérifier)** :
@@ -285,6 +297,33 @@ npx supabase functions deploy off-product
 - `SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY` sont fournies automatiquement à la fonction : ne pas les définir.
 - La vérification du JWT reste activée (défaut) : seul un utilisateur connecté peut appeler la fonction.
 
+## 4 bis. Edge Function `reel-recipe` (import d'un reel, facultatif)
+
+[SPEC-v1.17.md](../SPEC-v1.17.md). Deux comptes payants, à créer par vous :
+
+1. **Apify** (<https://console.apify.com>) : *Settings → API & Integrations* → jeton personnel **(emplacement à vérifier)**.
+   L'acteur utilisé est `apify~instagram-scraper` (facturé à l'usage ; vérifier le tarif par résultat sur sa page). Le
+   scraping d'Instagram est contraire à ses conditions : il peut cesser de fonctionner sans préavis.
+2. **Anthropic** (<https://console.anthropic.com>) : *API Keys* → clé dédiée à cette fonction, avec une limite de
+   dépense mensuelle (*Limits*). Un import envoie la légende et jusqu'à 13 images.
+
+```sh
+npx supabase secrets set APIFY_TOKEN="apify_api_…" ANTHROPIC_API_KEY="sk-ant-…"
+npx supabase functions deploy reel-recipe
+```
+
+- `APIFY_TOKEN`, `ANTHROPIC_API_KEY` (obligatoires) : sans eux la fonction répond 500. Jamais dans l'app ni le dépôt.
+- `APIFY_ACTOR` (facultatif) : autre acteur au format `utilisateur~nom`, même sortie attendue.
+- `REEL_MODEL` (facultatif) : modèle Claude, défaut `claude-opus-5-5`.
+- `ALLOWED_ORIGINS` : la même que `off-product` (secret commun aux fonctions).
+- Côté app : construire avec `VITE_REEL_IMPORT=1` (variable GitHub du même nom), sinon le bouton « Depuis un reel »
+  reste masqué.
+- Quotas : 20 récupérations, 20 vidéos et 20 analyses par compte et par 24 heures.
+- Durée : jusqu'à 2 minutes par analyse, sous la limite de 150 s d'une fonction sur l'offre gratuite.
+- **(à vérifier)** au premier essai : noms des champs renvoyés par l'acteur Apify (`caption`, `videoUrl`, `displayUrl`,
+  `ownerUsername`) ; en cas d'écart, la fonction répond « Publication introuvable » (404) et le journal de la fonction
+  l'indique.
+
 ## 5. Construire l'app avec le compte
 
 *Project Settings → API Keys* : copier l'URL du projet et la clé **publishable** (`sb_publishable_…`).
@@ -322,7 +361,8 @@ En local : un fichier `.env.local` (ignoré par git) avec les deux mêmes variab
   → *Delete user*, même nettoyage (déclencheur sur `auth.users`).
 - **Projet suspendu** (offre gratuite) : *Restore project* dans le tableau de bord ; l'app continue hors ligne entre-temps
   et rattrape la synchronisation ensuite.
-- **Journaux** : la fonction ne journalise ni e-mail ni jeton, seulement le code-barres et le statut.
+- **Journaux** : `off-product` ne journalise ni e-mail ni jeton, seulement le code-barres et le statut ; `reel-recipe`,
+  seulement le code de la publication, l'action et le statut.
 - **Base commune des produits** : pas de modération dans l'app. Un produit proposé fantaisiste se corrige ou se supprime
   dans *Table Editor → products* (supprimer la ligne supprime aussi ses scans ; supprimer aussi ses lignes dans
   `product_proposals`, sinon la prochaine proposition le recrée).

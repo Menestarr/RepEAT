@@ -25,6 +25,7 @@
   import Phases from './screens/Phases.svelte';
   import PrivacyPolicy from './screens/PrivacyPolicy.svelte';
   import RecipeEdit from './screens/RecipeEdit.svelte';
+  import ReelImport from './screens/ReelImport.svelte';
   import Settings from './screens/Settings.svelte';
   import Sheet from './screens/Sheet.svelte';
   import Shopping from './screens/Shopping.svelte';
@@ -86,7 +87,7 @@
 
   function activeNav(id: string): boolean {
     if (id === 'jour') return section === 'jour' || section === 'feuille' || section === 'courses';
-    if (id === 'catalogue') return section === 'catalogue' || section === 'recette';
+    if (id === 'catalogue') return section === 'catalogue' || section === 'recette' || section === 'import-reel';
     if (id === 'aliments') return section === 'aliments' || section === 'aliment';
     if (id === 'reglages') return section === 'reglages' || section === 'cycle' || section === 'confidentialite';
     if (id === 'progres') return section === 'progres' || section === 'phases';
@@ -139,6 +140,8 @@
       {#key route.parts[1]}
         <RecipeEdit id={route.parts[1] ?? 'new'} />
       {/key}
+    {:else if section === 'import-reel'}
+      <ReelImport />
     {:else if section === 'aliments'}
       <Foods />
     {:else if section === 'aliment'}

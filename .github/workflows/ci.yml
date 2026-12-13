@@ -45,6 +45,8 @@ jobs:
           VITE_PRIVACY_CONTACT: ${{ vars.VITE_PRIVACY_CONTACT }}
           # Facultative (v1.11) : rappel de validation par notification ; absente, la carte Rappel est masquée.
           VITE_VAPID_PUBLIC_KEY: ${{ vars.VITE_VAPID_PUBLIC_KEY }}
+          # Facultative (v1.17) : « 1 » affiche l'import d'un reel (Edge Function reel-recipe et ses clés, workflow Supabase).
+          VITE_REEL_IMPORT: ${{ vars.VITE_REEL_IMPORT }}
           BASE_PATH: ${{ vars.APP_URL != '' && '/' || '/RepEAT/' }}
       - name: Avertissements de configuration
         env:
