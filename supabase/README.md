@@ -18,9 +18,11 @@ migrations/                 schéma : entities, push_entities, delete_account, o
                             vidéos TikTok : clé (plateforme, code), liens courts (11)
                             pages web : plateforme web dans le cache (12)
                             import depuis un lien : liste des comptes autorisés (13)
+                            administration de la liste des comptes autorisés (14)
 functions/off-product/      Edge Function du code-barres (proxy Open Food Facts)
 functions/send-reminders/   Edge Function du rappel de validation (web push, appelée par pg_cron)
 functions/reel-recipe/      Edge Function de l'import d'une recette (page web, vidéo Instagram ou TikTok ; Apify, analyse Claude), facultative
+functions/reel-admin/       Edge Function de l'administration (liste des comptes autorisés), facultative
 tests/                      tests SQL (npm run test:db), sur un Postgres local
 ```
 
@@ -66,6 +68,7 @@ Il ne règle pas l'authentification (étape 3 : longueur du code et modèles d'e
      `REMINDERS_SECRET`, plus la **variable** `VITE_VAPID_PUBLIC_KEY`.
    - Import d'un reel (facultatif, tout ou rien, voir § 4 bis) : `APIFY_TOKEN`, `ANTHROPIC_API_KEY`, plus la **variable**
      `VITE_REEL_IMPORT` à `1`.
+   - Administration de l'import (facultatif) : `ADMIN_EMAILS`, adresses des administrateurs (§ 4 bis).
 3. Le workflow part tout seul à chaque push sur `main` qui touche `supabase/` ou le workflow lui-même (v1.13.1) ; sinon,
    onglet *Actions* → *Supabase* → *Run workflow* (branche `main`). Il applique les migrations, déploie `off-product`
    (et `reel-recipe` si `VITE_REEL_IMPORT` vaut `1`) et pose
@@ -257,6 +260,11 @@ la fonction.
 `migrations/20261217000000_reel_allowlist.sql` ([SPEC-v1.17.md](../SPEC-v1.17.md) §11) : `reel_allowlist` et
 `reel_import_allowed()`. Liste vide à la création : personne n'importe avant le premier ajout (§ 4 bis).
 
+### Migration 14 : administration de la liste (v1.21)
+
+`migrations/20261218000000_reel_admin.sql` ([SPEC-v1.21.md](../SPEC-v1.21.md) §3) : `reel_admin_list()`,
+`reel_admin_grant(email, note)`, `reel_admin_revoke(email)`, réservées à `service_role` (Edge Function `reel-admin`).
+
 
 ## 3. Authentification par code à usage unique
 
@@ -348,7 +356,12 @@ npx supabase functions deploy reel-recipe
 - Côté app : construire avec `VITE_REEL_IMPORT=1` (variable GitHub du même nom), sinon le bouton « Depuis un lien »
   reste masqué.
 - **Comptes autorisés** (migration 13) : seuls les comptes de `reel_allowlist` voient le bouton et peuvent importer
-  (les autres reçoivent 403). *SQL Editor* :
+  (les autres reçoivent 403).
+- **Administration dans l'app** (v1.21) : secret GitHub `ADMIN_EMAILS` (ton adresse de connexion ; plusieurs adresses
+  séparées par des virgules), puis relancer le workflow *Supabase*. Réglages → Administration → Gérer : ajouter
+  (adresse, note) ou retirer un compte. L'adresse doit être confirmée (connexion par code faite). Secret vidé : plus
+  personne n'est administrateur après la relance.
+- Sans l'app, *SQL Editor* :
 
   ```sql
   -- Ajouter un compte (l'adresse de connexion de la personne) ; note : repère libre.

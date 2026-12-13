@@ -1,0 +1,74 @@
+/** Appels à l'Edge Function `reel-admin` (SPEC v1.21) : statut d'administrateur, liste des comptes autorisés. */
+import { FunctionsFetchError, FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js';
+import { isAdminEntry, isGrantOutcome, type AdminAction, type AdminEntry, type AdminErrorBody, type GrantOutcome } from '../../supabase/functions/reel-admin/admin';
+
+export class AdminError extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+  ) {
+    super(message);
+  }
+}
+
+const MESSAGES = {
+  offline: 'Hors ligne : l’administration demande une connexion.',
+  auth: 'Session expirée, reconnectez-vous dans Réglages.',
+  network: 'Serveur injoignable, vérifiez la connexion.',
+  server: 'Action impossible pour le moment, réessayez plus tard.',
+} as const;
+
+type Client = Pick<SupabaseClient, 'functions'>;
+
+async function invoke(client: Client | null, action: AdminAction, body: Record<string, unknown>, online: boolean): Promise<unknown> {
+  if (!online) throw new AdminError(MESSAGES.offline, 'offline');
+  if (!client) throw new AdminError(MESSAGES.auth, 'auth');
+  const { data, error } = await client.functions.invoke<unknown>('reel-admin', { body: { action, ...body }, timeout: 30_000 });
+  if (error instanceof FunctionsHttpError) {
+    const res = error.context as Response;
+    if (res.status === 401) throw new AdminError(MESSAGES.auth, 'auth');
+    try {
+      const b = (await res.json()) as Partial<AdminErrorBody>;
+      if (typeof b.message === 'string' && b.message) throw new AdminError(b.message, typeof b.error === 'string' ? b.error : 'server');
+    } catch (e) {
+      if (e instanceof AdminError) throw e;
+    }
+    // Fonction absente (pas encore déployée) : 404 sans corps lisible.
+    throw new AdminError(MESSAGES.server, res.status === 404 ? 'missing' : 'server');
+  }
+  if (error instanceof FunctionsFetchError) throw new AdminError(MESSAGES.network, 'network');
+  if (error) throw new AdminError(MESSAGES.server, 'server');
+  return data;
+}
+
+const bad = () => new AdminError(MESSAGES.server, 'server');
+
+/** Le compte connecté est-il administrateur ? null : inconnu (réseau, hors ligne), garder la réponse précédente. */
+export async function askAdmin(client: Client | null, online = navigator.onLine): Promise<boolean | null> {
+  try {
+    const d = (await invoke(client, 'status', {}, online)) as { admin?: unknown } | null;
+    return d?.admin === true;
+  } catch (e) {
+    // Fonction absente (pas encore déployée) : non. Réseau, session, erreur passagère : inconnu.
+    if (e instanceof AdminError && e.code === 'missing') return false;
+    return null;
+  }
+}
+
+export async function listAllowed(client: Client | null, online = navigator.onLine): Promise<AdminEntry[]> {
+  const d = (await invoke(client, 'list', {}, online)) as { entries?: unknown } | null;
+  if (!Array.isArray(d?.entries) || !d.entries.every(isAdminEntry)) throw bad();
+  return d.entries;
+}
+
+export async function grantAccess(client: Client | null, email: string, note: string, online = navigator.onLine): Promise<GrantOutcome> {
+  const d = (await invoke(client, 'grant', { email, note }, online)) as { outcome?: unknown } | null;
+  if (!isGrantOutcome(d?.outcome)) throw bad();
+  return d.outcome;
+}
+
+export async function revokeAccess(client: Client | null, email: string, online = navigator.onLine): Promise<boolean> {
+  const d = (await invoke(client, 'revoke', { email }, online)) as { removed?: unknown } | null;
+  if (typeof d?.removed !== 'boolean') throw bad();
+  return d.removed;
+}
