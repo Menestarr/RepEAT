@@ -247,7 +247,7 @@ describe('protéines', () => {
 describe('cuisine', () => {
   const at = (i: number) => `2026-0${1 + Math.floor(i / 28)}-${String((i % 28) + 1).padStart(2, '0')}T12:00:00.000Z`;
 
-  it('recipes-N : date locale de création de la N-ième ; archivées comptent, supprimées non', () => {
+  it('recipes-N : date locale de création de la N-ième ; supprimées comprises (v1.19)', () => {
     const rs = Array.from({ length: 5 }, (_, i) => recipe(at(i)));
     const s = states({ recipes: rs });
     expect(s.get('recipes-5').earned_on).toBe(toLocalDate(new Date(at(4))));
@@ -258,7 +258,7 @@ describe('cuisine', () => {
     const arch = states({ recipes: [...rs.slice(0, 4), recipe(at(9), { archived: true })] });
     expect(arch.get('recipes-5').earned_on).toBe(toLocalDate(new Date(at(9))));
     const del = states({ recipes: [...rs.slice(0, 4), recipe(at(9), { deleted_at: 'x' })] });
-    expect(del.get('recipes-5').earned_on).toBeUndefined();
+    expect(del.get('recipes-5').earned_on).toBe(toLocalDate(new Date(at(9))));
   });
 
   it('recipes : ordre chronologique indépendant de l\'ordre de la liste ; 15 et 30', () => {

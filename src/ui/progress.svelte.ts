@@ -32,7 +32,7 @@ async function compute(): Promise<Computed> {
   const [days, phases, recipes, foods, templates, settings] = await Promise.all([
     r.days.list(),
     r.phases.list(),
-    r.recipes.list({ includeArchived: true }),
+    r.recipes.list({ includeDeleted: true }),
     r.foods.list({ includeArchived: true }),
     r.templates.list(),
     r.settings.get(),

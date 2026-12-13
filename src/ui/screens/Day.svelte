@@ -87,6 +87,7 @@
   let phases = $state<Phase[]>([]);
   let day = $state<Day | undefined>(undefined);
   let yesterday = $state<Day | undefined>(undefined);
+  /** Recettes, supprimées comprises (nom des entrées existantes) ; `liveRecipes` pour les choix. */
   let recipes = $state<Recipe[]>([]);
   let currents = $state(new Map<string, RecipeVersion>());
   let dayVersions = $state(new Map<string, RecipeVersion>());
@@ -179,7 +180,7 @@
       r.phases.list(),
       r.days.getByDate(d),
       r.days.getByDate(addDays(d, -1)),
-      r.recipes.list({ includeArchived: true }),
+      r.recipes.list({ includeDeleted: true }),
       r.recipes.currents(),
       r.templates.list(),
       r.cycle.settings(),
@@ -225,6 +226,7 @@
   const phase = $derived(activePhase(phases, date));
   const readOnly = $derived(day?.status === 'validated');
   const recipeById = $derived(new Map(recipes.map((r) => [r.id, r])));
+  const liveRecipes = $derived(recipes.filter((r) => !r.deleted_at));
   /** Réglage personnel de cuisson (v1.14 §2.2), appliqué aux entrées créées ici. */
   const ctx = $derived(cookingContext(overrides, modes));
   const groupById = $derived(new Map(foodGroups.map((g) => [g.id, g])));
@@ -339,7 +341,7 @@
     const protTarget = phase?.prot_target_g;
     const fatTarget = phase?.fat_target_g;
     return suggest({
-      recipes: recipes.map((recipe) => {
+      recipes: liveRecipes.map((recipe) => {
         const version = currents.get(recipe.id);
         // Portion entière avec la cuisson que recevrait l'entrée (réglage personnel, v1.14 §8).
         return version ? { recipe, version, entry: newEntry(version, 1, ctx) } : { recipe };
@@ -361,14 +363,14 @@
   /** Recettes adaptées à la phase (SPEC v1.12 §2) : toutes, pour le repère des listes ; les premières en tête. */
   const phaseMatches = $derived(
     cyclePhase
-      ? phasePicks({ phase: cyclePhase.phase, recipes: recipes.map((recipe) => ({ recipe, version: currents.get(recipe.id) })) })
+      ? phasePicks({ phase: cyclePhase.phase, recipes: liveRecipes.map((recipe) => ({ recipe, version: currents.get(recipe.id) })) })
       : [],
   );
   const phaseIds = $derived(new Set(phaseMatches.map((p) => p.recipe_id)));
 
   const groups = $derived.by(() => {
     const visible = filterByQuery(
-      recipes.filter((r) => !r.archived && currents.has(r.id)),
+      liveRecipes.filter((r) => currents.has(r.id)),
       (r) => r.name,
       query,
     );
@@ -377,7 +379,9 @@
     );
   });
 
+  /** Recette modifiée depuis l'ajout de l'entrée ; une recette supprimée ne change plus. */
   function outdated(v: RecipeVersion): boolean {
+    if (recipeById.get(v.recipe_id)?.deleted_at) return false;
     const cur = currents.get(v.recipe_id);
     return !!cur && cur.id !== v.id;
   }
@@ -889,7 +893,7 @@
                     <Macros values={m} />
                     {#if i.portion.manual}<span class="tag">quantités saisies</span>
                     {:else if i.kind === 'recipe' && i.entry.macros}<span class="tag">macros réglées</span>{/if}
-                    {#if !readOnly && i.outdated}<span class="tag warn">{i.kind === 'food' ? 'aliment modifié' : 'nouvelle version'}</span>{/if}
+                    {#if !readOnly && i.outdated}<span class="tag warn">{i.kind === 'food' ? 'aliment modifié' : 'recette modifiée'}</span>{/if}
                   </span>
                 </span>
                 <span class="kcal num"><strong>{fmtInt(i.kcal)}</strong><span class="small muted">kcal</span></span>
@@ -1022,7 +1026,7 @@
   {/if}
   {#if groups.length === 0}
     <p class="muted">
-      {recipes.length === 0 ? 'Aucune recette pour l’instant.' : 'Aucune recette ne correspond.'}
+      {liveRecipes.length === 0 ? 'Aucune recette pour l’instant.' : 'Aucune recette ne correspond.'}
       <a href={href('/recette/new')}>Créer une recette</a>
     </p>
   {/if}
@@ -1222,10 +1226,10 @@
 
     {#if !readOnly}
       {#if outdated(detail.version)}
-        <button class="update" onclick={() => updateVersion(detail)}>La recette a changé : utiliser la nouvelle version</button>
+        <button class="update" onclick={() => updateVersion(detail)}>La recette a changé : mettre à jour</button>
       {/if}
       <div class="detail-actions">
-        {#if detail.recipe}<button onclick={() => openWithReturn(`/recette/${rid}`, detail.key)}>Voir la recette</button>{/if}
+        {#if detail.recipe && !detail.recipe.deleted_at}<button onclick={() => openWithReturn(`/recette/${rid}`, detail.key)}>Voir la recette</button>{/if}
         <button class="ghost danger-text" disabled={busy} onclick={() => removeEntry(detail)}>Retirer du menu</button>
       </div>
     {/if}

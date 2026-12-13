@@ -158,7 +158,7 @@ select tests.check(
           'fold_text', 'has_unsafe_chars', 'household_day_sharing', 'household_members', 'household_shared_days',
           'join_household', 'leave_household', 'min_client_format', 'my_household', 'my_household_id',
           'my_privacy_consent', 'my_push_subscription', 'note_product', 'propose_product', 'push_entities',
-          'push_entities', 'remove_member',
+          'push_entities', 'reel_import_allowed', 'remove_member',
           'rename_household', 'save_push_subscription', 'search_products', 'set_day_sharing'],
   'authenticated : seulement les fonctions de l''API');
 select tests.check(

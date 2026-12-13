@@ -5,7 +5,7 @@ import { canValidate } from '../domain/progress';
 import { validateMacroTarget } from '../domain/macroTarget';
 import type { GenericFood } from '../generic/foods';
 import type { OffProduct } from '../../supabase/functions/off-product/normalize';
-import { isExpired } from '../domain/drafts';
+import { isEmptyDraft, isExpired } from '../domain/drafts';
 import { isSourceUrl } from '../domain/sourceUrl';
 import { isMeal } from '../domain/meals';
 import { cookingSnapshotOf } from '../domain/cooking';
@@ -425,10 +425,8 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
 
     recipes: {
       async list(opts) {
-        const all = (await db.recipes.toArray()).filter(alive);
-        return all
-          .filter((r) => opts?.includeArchived || !r.archived)
-          .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+        const all = await db.recipes.toArray();
+        return all.filter((r) => opts?.includeDeleted || alive(r)).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
       },
       get: (id) => db.recipes.get(id),
       async create(meta, inputs) {
@@ -457,6 +455,7 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
             result = { recipe, version, newVersion: true };
           } else {
             const cur = await mustGet(db.recipes.get(input.recipeId), 'Recette');
+            if (cur.deleted_at) throw new DataError('Cette recette a été supprimée.');
             const source = input.sourceUrl === undefined ? cur.source_url : (input.sourceUrl ?? undefined);
             if (cur.name !== name || cur.category !== input.category || cur.source_url !== source) {
               const next: Recipe = { ...cur, name, category: input.category, updated_at: nowIso() };
@@ -480,6 +479,15 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
           next.name = next.name.trim();
           await db.recipes.put(next);
           return next;
+        });
+      },
+      remove(id) {
+        return write('recette', ['recipes', 'recipeDrafts'], async () => {
+          const cur = await mustGet(db.recipes.get(id), 'Recette');
+          await db.recipeDrafts.where('recipe_id').equals(id).delete();
+          if (cur.deleted_at) return;
+          const now = nowIso();
+          await db.recipes.put({ ...cur, deleted_at: now, updated_at: now });
         });
       },
       addVersion(recipeId, inputs) {
@@ -564,7 +572,13 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
       purge() {
         return quiet('brouillons', async () => {
           const now = nowIso();
-          const old = (await db.recipeDrafts.toArray()).filter((d) => isExpired(d, now)).map((d) => d.id);
+          const drafts = await db.recipeDrafts.toArray();
+          const recipes = await db.recipes.bulkGet([...new Set(drafts.flatMap((d) => (d.recipe_id ? [d.recipe_id] : [])))]);
+          const gone = new Set(recipes.flatMap((r) => (r?.deleted_at ? [r.id] : [])));
+          // Trop anciens, vides (« Sans nom » d'avant la v1.19) ou d'une recette supprimée (ex. par le foyer).
+          const old = drafts
+            .filter((d) => isExpired(d, now) || isEmptyDraft(d) || (d.recipe_id !== undefined && gone.has(d.recipe_id)))
+            .map((d) => d.id);
           await db.recipeDrafts.bulkDelete(old);
           return old.length;
         });
