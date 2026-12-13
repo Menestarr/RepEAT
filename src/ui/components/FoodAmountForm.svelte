@@ -2,8 +2,9 @@
   /**
    * Quantité d'un aliment seul dans la journée (SPEC v1.15 §3) : quantité et unité saisies, kcal et macros en direct,
    * raccourci « Compléter le reste », moment du repas. La quantité est ramenée au pas de son unité à l'envoi.
+   * kcal affichées : kcal comptées (arrondies à 50 kcal, v1.18.1), kcal exactes en rappel si elles diffèrent.
    */
-  import { foodPortion } from '../../domain/entry';
+  import { foodKcal, foodPortion } from '../../domain/entry';
   import { foodQuantityForKcal, roundFoodQuantity } from '../../domain/foodEntries';
   import { formatAmount } from '../../domain/amountFormat';
   import { fmtInt, parseNumber } from '../../domain/format';
@@ -54,7 +55,9 @@
   const noKcal = $derived(snapshot.kcal_100g === null);
   const parsed = $derived(parseNumber(text));
   const valid = $derived(parsed !== null && parsed > 0);
-  const preview = $derived(valid ? foodPortion({ food_id: foodId, food_snapshot: snapshot, quantity: parsed!, unit }) : null);
+  const line = $derived(valid ? { food_id: foodId, food_snapshot: snapshot, quantity: parsed!, unit } : null);
+  const preview = $derived(line ? foodPortion(line) : null);
+  const counted = $derived(line ? foodKcal(line) : null);
   const fill = $derived(availableKcal > 0 ? foodQuantityForKcal(snapshot, unit, availableKcal) : null);
   /** Rappel en grammes hors g (« = 52 g »). */
   const gramsHint = $derived(valid && unit !== 'g' ? Math.round(toGrams({ unit, value: parsed! }, snapshot)) : null);
@@ -97,8 +100,9 @@
   {/if}
 
   <p class="preview num" aria-live="polite">
-    {#if preview}
-      <strong>{fmtInt(preview.macros.kcal)} kcal</strong>
+    {#if preview && counted !== null}
+      <strong>{fmtInt(counted)} kcal</strong>
+      {#if Math.round(preview.macros.kcal) !== counted}<span class="muted small">({fmtInt(preview.macros.kcal)} exactes)</span>{/if}
       {#if gramsHint !== null}<span class="muted small">(= {fmtInt(gramsHint)} g)</span>{/if}
       <span class="small muted"><Macros values={{ prot: preview.macros.prot, carb: preview.macros.carb, fat: preview.macros.fat }} /></span>
     {:else}

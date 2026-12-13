@@ -32,7 +32,7 @@ import {
   type EquationWeights,
   type MacroSolution,
 } from './macroTarget';
-import { normalizeSpoons } from './rounding';
+import { normalizeSpoons, roundHalfUp } from './rounding';
 import type {
   CookingSnapshot,
   ExtraLine,
@@ -355,16 +355,18 @@ export function naturalTarget(v: EntryVersion, e: EntryInput): MacroTarget {
 // ---------- Aliment seul (SPEC v1.15 §2) ----------
 
 /**
- * kcal d'un aliment seul, à la kcal près : la journée garde un total entier, comparé tel quel à la cible et à la
- * marge de réussite. Les macros restent exactes.
+ * kcal comptées d'un aliment seul (v1.18.1) : kcal exactes arrondies à 50 kcal, demi vers le haut, 0 possible (moins de
+ * 25 kcal). Le total du jour reste un multiple de 50, comparé tel quel à la cible et à la marge de réussite. L'écart avec
+ * les kcal exactes est compté dans `delta_kcal` ; les macros restent exactes.
  */
 export function foodKcal(line: FoodLine): number {
-  return Math.round(lineMacros(line).kcal);
+  return roundHalfUp(lineMacros(line).kcal / (BLOCK_KCAL / 2)) * (BLOCK_KCAL / 2);
 }
 
 /**
  * Portion d'un aliment seul : la quantité saisie est celle qu'on pèse (déjà au pas de son unité, foodEntries.ts),
- * sans arrondi ni écart, sans partie fixe. Cuillères en c. à café pour l'affichage et les totaux.
+ * sans arrondi de quantité, sans partie fixe. Cuillères en c. à café pour l'affichage et les totaux. `delta_kcal` :
+ * kcal exactes moins kcal comptées (arrondi à 50 kcal, v1.18.1).
  */
 export function foodPortion(line: FoodLine): Portion {
   const macros = lineMacros(line);
@@ -380,7 +382,7 @@ export function foodPortion(line: FoodLine): Portion {
     main_macros: macros,
     fixed_macros: { ...ZERO_MACROS },
     solution: null,
-    delta_kcal: 0,
+    delta_kcal: macros.kcal - foodKcal(line),
     manual: false,
     manual_gap_kcal: 0,
     warnings: [],
