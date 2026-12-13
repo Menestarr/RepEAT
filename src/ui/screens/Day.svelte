@@ -1209,7 +1209,7 @@
         <button class="update" onclick={() => updateVersion(detail)}>La recette a changé : mettre à jour</button>
       {/if}
       <div class="detail-actions">
-        {#if detail.recipe && !detail.recipe.deleted_at}<button onclick={() => openWithReturn(`/recette/${rid}`, detail.key)}>Voir la recette</button>{/if}
+        {#if detail.recipe}<button onclick={() => openWithReturn(`/recette/${rid}`, detail.key)}>Voir la recette</button>{/if}
         <button class="ghost danger-text" disabled={busy} onclick={() => removeEntry(detail)}>Retirer du menu</button>
       </div>
     {/if}
