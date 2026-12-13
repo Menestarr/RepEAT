@@ -44,7 +44,7 @@ const EPS = 1e-9;
 export type SuggestInput = {
   /** Recettes avec leur version courante (absente : recette sans version). */
   recipes: {
-    recipe: Pick<Recipe, 'id' | 'name' | 'archived' | 'deleted_at'>;
+    recipe: Pick<Recipe, 'id' | 'name' | 'deleted_at'>;
     version?: EntryVersion;
     /** Cuisson de l'entrée qui serait ajoutée (réglage personnel appliqué, v1.14 §2.2) ; absente : celle de la version. */
     entry?: Pick<EntryInput, 'cooking'>;
@@ -104,7 +104,7 @@ export function suggest(input: SuggestInput): Suggestion[] {
   if (fitHalves < 1) return [];
   const out: Suggestion[] = [];
   for (const { recipe, version, entry } of input.recipes) {
-    if (!version || recipe.archived || recipe.deleted_at) continue;
+    if (!version || recipe.deleted_at) continue;
     if (!(versionTotals(version).kcal > 0)) continue;
     const cooking = entry?.cooking === undefined ? {} : { cooking: entry.cooking };
     // Plafond : la recette entière (partie fixe d'une portion comprise, v1.14 §8). Sinon, le score décroissant

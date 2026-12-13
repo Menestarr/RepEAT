@@ -120,11 +120,21 @@ describe('brouillons', () => {
     await repos.drafts.remove('d1');
     expect(calls).toBe(0);
   });
-  it('purge des brouillons de plus de 30 jours', async () => {
-    await repos.drafts.put(draft({ id: 'old', updated_at: '2020-01-01T00:00:00.000Z' }));
-    await repos.drafts.put(draft({ id: 'recent' }));
-    expect(await repos.drafts.purge()).toBe(1);
-    expect((await repos.drafts.list()).map((d) => d.id)).toEqual(['recent']);
+  it('purge : plus de 30 jours, nouvelles recettes vides, recettes supprimées', async () => {
+    const riz = await repos.foods.create(RIZ);
+    const { recipe: kept } = await repos.recipes.save({ name: 'Bol', category: 'plat', lines: [{ food_id: riz.id, quantity: 100, unit: 'g' }] });
+    const { recipe: gone } = await repos.recipes.save({ name: 'Riz', category: 'plat', lines: [{ food_id: riz.id, quantity: 100, unit: 'g' }] });
+    await repos.drafts.put(draft({ id: 'old', name: 'Vieux', updated_at: '2020-01-01T00:00:00.000Z' }));
+    await repos.drafts.put(draft({ id: 'recent', name: 'Bol' }));
+    await repos.drafts.put(draft({ id: 'empty' }));
+    await repos.drafts.put(draft({ id: 'category-only', category: 'gouter' }));
+    await repos.drafts.put(draft({ id: 'url', source_url: 'https://x.example/' }));
+    await repos.drafts.put(draft({ id: kept.id, recipe_id: kept.id }));
+    // Supprimée ailleurs (foyer) : le brouillon local de cette recette reste jusqu'à la purge.
+    await repos.recipes.remove(gone.id);
+    await repos.drafts.put(draft({ id: gone.id, recipe_id: gone.id }));
+    expect(await repos.drafts.purge()).toBe(4);
+    expect((await repos.drafts.list()).map((d) => d.id).sort()).toEqual([kept.id, 'recent', 'url'].sort());
   });
   it('jamais synchronisés : base avec seulement un brouillon = sans données', async () => {
     await repos.drafts.put(draft());

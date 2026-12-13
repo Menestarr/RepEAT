@@ -1,7 +1,7 @@
 # RepEAT
 Compose tes repas en kcal et obtiens les grammes à peser. PWA hors ligne une fois connecté (compte par code e-mail), pensée pour la prise de masse et la sèche.
 
-Spécification : [SPEC.md](SPEC.md), [SPEC-v1.1.md](SPEC-v1.1.md), [SPEC-v1.2.md](SPEC-v1.2.md), [SPEC-v1.3.md](SPEC-v1.3.md), [SPEC-v1.4.md](SPEC-v1.4.md), [SPEC-v1.5.md](SPEC-v1.5.md), [SPEC-v1.6.md](SPEC-v1.6.md), [SPEC-v1.7.md](SPEC-v1.7.md), [SPEC-v1.8.md](SPEC-v1.8.md) (sécurité, actions du propriétaire §4), [SPEC-v1.9.md](SPEC-v1.9.md) (cycle menstruel), [SPEC-v1.10.md](SPEC-v1.10.md) (séries, jokers, succès), [SPEC-v1.11.md](SPEC-v1.11.md) (moments de repas, liste de courses, journées partagées du foyer, rappel), [SPEC-v1.12.md](SPEC-v1.12.md) (recettes adaptées à la phase du cycle), [SPEC-v1.13.md](SPEC-v1.13.md) (refonte visuelle : couleurs, emojis, thème et accent), [SPEC-v1.14.md](SPEC-v1.14.md) (recettes modulables, cuisson et assaisonnement), [SPEC-v1.15.md](SPEC-v1.15.md) (aliments seuls dans la journée), [SPEC-v1.16.md](SPEC-v1.16.md) (quantités saisies d'une recette du jour), [SPEC-v1.17.md](SPEC-v1.17.md) (recette depuis un reel Instagram).
+Spécification : [SPEC.md](SPEC.md), [SPEC-v1.1.md](SPEC-v1.1.md), [SPEC-v1.2.md](SPEC-v1.2.md), [SPEC-v1.3.md](SPEC-v1.3.md), [SPEC-v1.4.md](SPEC-v1.4.md), [SPEC-v1.5.md](SPEC-v1.5.md), [SPEC-v1.6.md](SPEC-v1.6.md), [SPEC-v1.7.md](SPEC-v1.7.md), [SPEC-v1.8.md](SPEC-v1.8.md) (sécurité, actions du propriétaire §4), [SPEC-v1.9.md](SPEC-v1.9.md) (cycle menstruel), [SPEC-v1.10.md](SPEC-v1.10.md) (séries, jokers, succès), [SPEC-v1.11.md](SPEC-v1.11.md) (moments de repas, liste de courses, journées partagées du foyer, rappel), [SPEC-v1.12.md](SPEC-v1.12.md) (recettes adaptées à la phase du cycle), [SPEC-v1.13.md](SPEC-v1.13.md) (refonte visuelle : couleurs, emojis, thème et accent), [SPEC-v1.14.md](SPEC-v1.14.md) (recettes modulables, cuisson et assaisonnement), [SPEC-v1.15.md](SPEC-v1.15.md) (aliments seuls dans la journée), [SPEC-v1.16.md](SPEC-v1.16.md) (quantités saisies d'une recette du jour), [SPEC-v1.17.md](SPEC-v1.17.md) (recette depuis un reel Instagram), [SPEC-v1.18.md](SPEC-v1.18.md) (recette depuis une vidéo TikTok), [SPEC-v1.19.md](SPEC-v1.19.md) (suppression des recettes, versions masquées, brouillons vides).
 
 ## Développement
 
@@ -43,7 +43,7 @@ src/cloud/     compte (Supabase, obligatoire en production) : connexion par code
 src/ciqual/    format, normalisation, chargement du JSON, moteur de recherche commun
 src/generic/   aliments génériques embarqués (hors Ciqual)
 src/off/       code-barres : scan (chargé à la demande, WASM auto-hébergé), proxy Open Food Facts, base commune des produits
-src/reel/      import d'un reel : appels à l'Edge Function, images de la vidéo, revue des ingrédients, brouillon
+src/reel/      import d'une vidéo (Instagram, TikTok) : appels à l'Edge Function, images de la vidéo, revue des ingrédients, brouillon
 src/platform/  standalone iOS, stockage persistant, wake lock, partage de texte
 src/ui/        écrans Svelte 5, routeur par hash
 scripts/       prétraitement Ciqual

@@ -35,17 +35,28 @@ const BOL = version([line({ food_id: 'riz', quantity: 100, snapshot: { name: 'Ri
 const VERSIONS = new Map([[BOL.id, BOL]]);
 
 describe('portion et kcal d’un aliment seul (SPEC v1.15 §2)', () => {
-  it('quantité pesée telle quelle, sans écart d’arrondi ; macros exactes', () => {
+  it('quantité pesée telle quelle, écart avec les kcal comptées ; macros exactes', () => {
     const p = foodPortion(fl(AMANDES, 33));
     expect(p.lines[0]!.rounded).toEqual({ unit: 'g', value: 33 });
-    expect(p.delta_kcal).toBe(0);
+    expect(p.lines[0]!.delta_kcal).toBe(0);
+    // 198 kcal comptées 200 (v1.18.1).
+    expect(p.delta_kcal).toBeCloseTo(-2);
     expect(p.macros.kcal).toBeCloseTo(198);
     expect(p.macros.prot).toBeCloseTo(6.93);
   });
-  it('kcal comptées à la kcal près ; cuillères en c. à café', () => {
+  it('kcal comptées à 50 kcal près, demi vers le haut, 0 possible (v1.18.1)', () => {
+    expect(foodKcal(fl(AMANDES, 4))).toBe(0); // 24 kcal
+    expect(foodKcal(fl(AMANDES, 5))).toBe(50); // 30 kcal
+    // 75 kcal : demi vers le haut, sans faux négatif flottant.
+    expect(foodKcal(fl(snap({ kcal_100g: 150 }), 50))).toBe(100);
+    expect(foodKcal(fl(AMANDES, 26))).toBe(150); // 156 kcal
+    expect(foodPortion(fl(AMANDES, 4)).delta_kcal).toBeCloseTo(24);
+  });
+  it('cuillères en c. à café ; écart d’arrondi compté', () => {
     const l = fl(HUILE, 1, 'cas');
     expect(foodPortion(l).macros.kcal).toBeCloseTo(124.2);
-    expect(foodKcal(l)).toBe(124);
+    expect(foodKcal(l)).toBe(100);
+    expect(foodPortion(l).delta_kcal).toBeCloseTo(24.2);
     expect(foodPortion(l).lines[0]!.rounded).toEqual({ unit: 'cac', value: 3 });
   });
   it('journée mixte : total entier, reste et macros', () => {
@@ -54,7 +65,7 @@ describe('portion et kcal d’un aliment seul (SPEC v1.15 §2)', () => {
     expect(s.remaining_kcal).toBe(350);
     expect(s.macros.prot).toBeCloseTo(17.5);
     expect(s.done).toBe(false);
-    expect(daySummary([{ food: fl(HUILE, 1, 'cas') }], 124).done).toBe(true);
+    expect(daySummary([{ food: fl(HUILE, 1, 'cas') }], 100).done).toBe(true);
   });
   it('total par aliment : un aliment seul et la même chose dans une recette s’additionnent', () => {
     const a = aggregate([{ version: BOL, entry: { blocks: 3.5 } }, { food: fl(snap({ name: 'Riz' }), 40, 'g', 'riz') }]);
@@ -93,6 +104,7 @@ describe('entrées (foodEntries, dayEntries)', () => {
     // 1 700 kcal : 283,3 g → 283 g (1 698 kcal), pas 284 g (1 704 kcal).
     expect(foodQuantityForKcal(AMANDES, 'g', 1700)).toBe(283);
     expect(foodKcal(fl(AMANDES, foodQuantityForKcal(AMANDES, 'g', 1700)!))).toBeLessThanOrEqual(1700);
+    expect(foodPortion(fl(AMANDES, foodQuantityForKcal(AMANDES, 'g', 1700)!)).macros.kcal).toBeLessThanOrEqual(1700);
     // Banane : 108 kcal l'unité, 300 kcal → 2,5 bananes (270 kcal).
     expect(foodQuantityForKcal(BANANE, 'u', 300)).toBe(2.5);
     // Huile : 124 kcal la c. à soupe ; 100 kcal → ½ c. à soupe ; 50 kcal : moins d'un pas.
@@ -163,12 +175,17 @@ describe('validation à la réception (entities)', () => {
 });
 
 describe('progression, courses, feuille du foyer, succès', () => {
-  it('journée validée : les aliments comptent dans le total', () => {
+  it('journée validée : les aliments comptent dans le total, à 50 kcal près (v1.18.1)', () => {
     const entries: DayEntry[] = [{ recipe_version_id: 'v-bol', blocks: 15 }, { food: fl(AMANDES, 60) }];
     const p = computeProgress([day({ date: '2026-11-05', status: 'validated', kcal_target_snapshot: 1800, entries })], [], '2026-11-05');
-    expect(p.days[0]).toMatchObject({ total_kcal: 1860, outcome: 'success' });
-    const over = computeProgress([day({ date: '2026-11-05', status: 'validated', kcal_target_snapshot: 1800, entries: [entries[0]!, { food: fl(AMANDES, 70) }] })], [], '2026-11-05');
-    expect(over.days[0]).toMatchObject({ total_kcal: 1920, outcome: 'missed' });
+    // 360 kcal comptées 350.
+    expect(p.days[0]).toMatchObject({ total_kcal: 1850, outcome: 'success' });
+    // 420 kcal comptées 400 : 1 900 kcal, dans la marge de 100 kcal.
+    const edge = computeProgress([day({ date: '2026-11-05', status: 'validated', kcal_target_snapshot: 1800, entries: [entries[0]!, { food: fl(AMANDES, 70) }] })], [], '2026-11-05');
+    expect(edge.days[0]).toMatchObject({ total_kcal: 1900, outcome: 'success' });
+    // 450 kcal comptées 450 : 1 950 kcal, hors marge.
+    const over = computeProgress([day({ date: '2026-11-05', status: 'validated', kcal_target_snapshot: 1800, entries: [entries[0]!, { food: fl(AMANDES, 75) }] })], [], '2026-11-05');
+    expect(over.days[0]).toMatchObject({ total_kcal: 1950, outcome: 'missed' });
   });
 
   it('liste de courses : aliments seuls comptés, sans version requise', () => {
@@ -195,10 +212,10 @@ describe('progression, courses, feuille du foyer, succès', () => {
     const collation = sheet.groups.find((g) => g.meal === 'collation')!.recipes[0]!;
     expect(collation.ref).toEqual({ kind: 'food', food_id: 'Amandes', name: 'Amandes' });
     expect(collation.parts.map((p) => [p.personName, p.kcal])).toEqual([
-      ['Moi', 180],
+      ['Moi', 200],
       ['Bob', 300],
     ]);
-    expect(collation.kcal).toBe(480);
+    expect(collation.kcal).toBe(500);
     expect(collation.total[0]!.parts).toEqual([{ unit: 'g', value: 80 }]);
     expect(sheet.missing).toBe(0);
   });

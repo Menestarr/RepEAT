@@ -57,7 +57,7 @@
       const r = repos();
       const d = await r.days.getByDate(date);
       const v = d ? await r.recipes.getVersions(recipeVersionIds(d.entries)) : new Map();
-      const rs = await r.recipes.list({ includeArchived: true });
+      const rs = await r.recipes.list({ includeDeleted: true });
       day = d;
       versions = v;
       recipes = new Map(rs.map((x) => [x.id, x]));

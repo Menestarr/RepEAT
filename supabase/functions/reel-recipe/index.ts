@@ -1,32 +1,46 @@
 /**
- * Edge Function `reel-recipe` (SPEC v1.17 §4) : recette extraite d'un reel Instagram. Runtime Deno (Supabase Edge Runtime).
+ * Edge Function `reel-recipe` (SPEC v1.17 §4, v1.18) : recette extraite d'un reel Instagram ou d'une vidéo TikTok.
+ * Runtime Deno (Supabase Edge Runtime).
  *
  * Trois actions (POST JSON, utilisateur connecté) :
  * - `source` { url } : légende et médias de la publication, via le service de récupération (Apify), cache partagé ;
- * - `video` { shortcode } : la vidéo, relayée octet par octet (le CDN d'Instagram n'autorise pas la lecture depuis
- *   l'app) ; le client en extrait des images ;
- * - `analyze` { shortcode, frames } : légende (lue en cache, jamais fournie par le client), images de la vidéo et
+ *   lien court TikTok : correspondance gardée avec l'identifiant de la vidéo ;
+ * - `video` { platform, code } : la vidéo, relayée octet par octet (les CDN n'autorisent pas la lecture depuis l'app ;
+ *   TikTok : fichier du stockage Apify) ; le client en extrait des images ;
+ * - `analyze` { platform, code, frames } : légende (lue en cache, jamais fournie par le client), images de la vidéo et
  *   couverture envoyées au modèle, réponse structurée validée.
+ * `{ shortcode }` sans plateforme (clients v1.17) : publication Instagram.
  *
  * Variables : SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (fournies par Supabase), ALLOWED_ORIGINS, APIFY_TOKEN,
- * ANTHROPIC_API_KEY ; facultatives : APIFY_ACTOR (défaut apify~instagram-scraper), REEL_MODEL (défaut claude-opus-5-5).
- * Journaux : identifiant de la publication, action et statut seulement, jamais d'identifiant d'utilisateur ni de jeton.
+ * ANTHROPIC_API_KEY ; facultatives : APIFY_ACTOR (défaut apify~instagram-scraper), APIFY_TIKTOK_ACTOR (défaut
+ * clockworks~tiktok-scraper), REEL_MODEL (défaut claude-opus-5-5).
+ * Journaux : plateforme et identifiant de la publication, action et statut seulement, jamais d'identifiant
+ * d'utilisateur ni de jeton.
  */
 import Anthropic from 'npm:@anthropic-ai/sdk@1.20.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
 import {
   captionMessage,
+  isAlias,
   isAllowedMediaUrl,
+  isApifyRedirectTarget,
+  isApifyStorageUrl,
+  isCode,
   isFrame,
-  isShortcode,
   MAX_FRAMES,
-  normalizeApifyItems,
+  normalizeInstagramItems,
+  normalizeTiktokItems,
   parseReelLink,
+  PLATFORM_LABEL,
   RECIPE_JSON_SCHEMA,
+  refOf,
   SYSTEM_PROMPT,
   validateRecipe,
   type ReelAnalysis,
   type ReelErrorBody,
+  type ReelLink,
+  type ReelPlatform,
+  type ReelRef,
   type ReelSource,
   type ReelSourceInfo,
 } from './reel.ts';
@@ -55,7 +69,10 @@ const allowedOrigins = new Set(
     .filter(Boolean),
 );
 const apifyToken = env('APIFY_TOKEN');
-const apifyActor = env('APIFY_ACTOR') || 'apify~instagram-scraper';
+const apifyActors: Record<ReelPlatform, string> = {
+  instagram: env('APIFY_ACTOR') || 'apify~instagram-scraper',
+  tiktok: env('APIFY_TIKTOK_ACTOR') || 'clockworks~tiktok-scraper',
+};
 const anthropicKey = env('ANTHROPIC_API_KEY');
 const model = env('REEL_MODEL') || 'claude-opus-5-5';
 const admin = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), {
@@ -72,8 +89,8 @@ const anthropic = anthropicKey
 
 type Action = 'source' | 'video' | 'analyze';
 
-function log(shortcode: string | null, action: Action | null, outcome: string, status: number): void {
-  console.log(JSON.stringify({ shortcode, action, outcome, status }));
+function log(ref: ReelRef | null, action: Action | null, outcome: string, status: number): void {
+  console.log(JSON.stringify({ platform: ref?.platform ?? null, code: ref?.code ?? null, action, outcome, status }));
 }
 
 function corsHeaders(origin: string | null): Record<string, string> {
@@ -122,11 +139,11 @@ class Failure extends Error {
 
 // ---------- Limite par utilisateur ----------
 
-/** Liste des comptes autorisés (migration 11, SPEC v1.17 §11) : les appels payants sont réservés à ces comptes. */
+/** Liste des comptes autorisés (migration 12, SPEC v1.17 §11) : les appels payants sont réservés à ces comptes. */
 async function assertAllowed(userId: string): Promise<void> {
   const { data, error } = await admin.from('reel_allowlist').select('user_id').eq('user_id', userId).maybeSingle();
   if (error) throw error;
-  if (!data) throw new Failure(403, 'not_allowed', 'L’import d’un reel est réservé à certains comptes : ce compte n’y a pas accès.');
+  if (!data) throw new Failure(403, 'not_allowed', 'L’import d’une vidéo est réservé à certains comptes : ce compte n’y a pas accès.');
 }
 
 /**
@@ -150,9 +167,9 @@ async function spend(userId: string, kind: keyof typeof DAILY_LIMIT): Promise<vo
     // Appel refusé : il ne compte pas, sinon chaque nouvel essai prolongerait le blocage.
     await admin.from('reel_usage').delete().eq('id', ins.data.id);
     const what = {
-      source: 'récupérations de reel',
+      source: 'récupérations de publication',
       video: 'téléchargements de vidéo',
-      analyze: 'analyses de reel',
+      analyze: 'analyses de recette',
     }[kind];
     throw new Failure(429, 'rate_limited', `Limite atteinte : ${DAILY_LIMIT[kind]} ${what} par 24 heures. Réessayez plus tard.`, {
       'Retry-After': String(HOUR_MS / 1000),
@@ -164,41 +181,84 @@ async function spend(userId: string, kind: keyof typeof DAILY_LIMIT): Promise<vo
 
 type CacheRow = { source: ReelSource; fetched_at: string };
 
-async function readCache(shortcode: string): Promise<CacheRow | null> {
-  const { data, error } = await admin.from('reel_sources').select('source, fetched_at').eq('shortcode', shortcode).maybeSingle();
+async function readCache(ref: ReelRef): Promise<CacheRow | null> {
+  const { data, error } = await admin
+    .from('reel_sources')
+    .select('source, fetched_at')
+    .eq('platform', ref.platform)
+    .eq('code', ref.code)
+    .maybeSingle();
   if (error) throw error;
   return (data as CacheRow | null) ?? null;
 }
 
 const age = (row: CacheRow) => Date.now() - new Date(row.fetched_at).getTime();
 
-async function writeCache(shortcode: string, source: ReelSource): Promise<void> {
+async function writeCache(ref: ReelRef, source: ReelSource): Promise<void> {
   const now = new Date();
-  const { error } = await admin.from('reel_sources').upsert({ shortcode, source, fetched_at: now.toISOString() });
-  if (error) console.error(JSON.stringify({ shortcode, outcome: 'cache_write_failed' }));
+  const { error } = await admin
+    .from('reel_sources')
+    .upsert({ platform: ref.platform, code: ref.code, source, fetched_at: now.toISOString() }, { onConflict: 'platform,code' });
+  if (error) console.error(JSON.stringify({ ...ref, outcome: 'cache_write_failed' }));
+  // Correspondances des liens courts supprimées en cascade.
   await admin
     .from('reel_sources')
     .delete()
     .lt('fetched_at', new Date(now.getTime() - CACHE_MAX_AGE_MS).toISOString());
 }
 
-function info(shortcode: string, source: ReelSource, mediaValid: boolean): ReelSourceInfo {
+/** Vidéo désignée par un lien court déjà résolu ; null si inconnu. */
+async function readAlias(alias: string): Promise<ReelRef | null> {
+  const { data, error } = await admin.from('reel_aliases').select('platform, code').eq('alias', alias).maybeSingle();
+  if (error) throw error;
+  const row = data as { platform: unknown; code: unknown } | null;
+  return row && row.platform === 'tiktok' && isCode('tiktok', row.code) ? { platform: 'tiktok', code: row.code } : null;
+}
+
+/** Après l'écriture du cache (clé étrangère) ; un échec fait seulement perdre le raccourci. */
+async function writeAlias(alias: string, ref: ReelRef): Promise<void> {
+  if (!isAlias(alias)) return;
+  const { error } = await admin
+    .from('reel_aliases')
+    .upsert({ alias, platform: ref.platform, code: ref.code, resolved_at: new Date().toISOString() }, { onConflict: 'alias' });
+  if (error) console.error(JSON.stringify({ ...ref, outcome: 'alias_write_failed' }));
+}
+
+function info(ref: ReelRef, link: ReelLink, source: ReelSource, mediaValid: boolean): ReelSourceInfo {
   return {
-    shortcode,
+    platform: ref.platform,
+    code: ref.code,
+    // Lignes v1.17 sans lien : celui du lien collé (publication Instagram identifiée).
+    url: source.url ?? (link.kind === 'post' ? link.url : null),
     caption: source.caption,
     owner: source.owner,
     has_video: mediaValid && source.video_url !== null,
     has_image: mediaValid && source.image_url !== null,
+    ...(ref.platform === 'instagram' ? { shortcode: ref.code } : {}),
   };
 }
 
-/**
- * Exécution synchrone de l'acteur Apify sur une publication. Point d'accès, paramètres d'entrée et champs de sortie
- * **à vérifier** sur la documentation de l'acteur (SPEC v1.17 §4.2) : `normalizeApifyItems` lit la sortie de façon
- * défensive.
- */
-async function fetchApify(url: string, shortcode: string): Promise<ReelSource | null> {
-  const endpoint = `https://api.apify.com/v2/acts/${encodeURIComponent(apifyActor)}/run-sync-get-dataset-items?timeout=${APIFY_RUN_TIMEOUT_S}`;
+/** Entrée de l'acteur. Paramètres **à vérifier** sur la documentation de chaque acteur (SPEC v1.17 §4.2, v1.18 §3.2). */
+function apifyInput(link: ReelLink): Record<string, unknown> {
+  if (link.platform === 'instagram') {
+    return { directUrls: [link.url], resultsType: 'posts', resultsLimit: 1, addParentData: false };
+  }
+  // Vidéo et couverture copiées dans le stockage Apify : les liens du CDN de TikTok ne se lisent pas hors session.
+  return {
+    postURLs: [link.url],
+    resultsPerPage: 1,
+    shouldDownloadVideos: true,
+    shouldDownloadCovers: true,
+    shouldDownloadSubtitles: false,
+    shouldDownloadSlideshowImages: false,
+  };
+}
+
+/** Exécution synchrone de l'acteur de la plateforme ; données brutes, lues de façon défensive par `normalize*`. */
+async function runApify(link: ReelLink, ref: ReelRef | null): Promise<unknown> {
+  const actor = apifyActors[link.platform];
+  const label = PLATFORM_LABEL[link.platform];
+  const endpoint = `https://api.apify.com/v2/acts/${encodeURIComponent(actor)}/run-sync-get-dataset-items?timeout=${APIFY_RUN_TIMEOUT_S}`;
   let res: Response;
   try {
     res = await fetch(endpoint, {
@@ -208,74 +268,93 @@ async function fetchApify(url: string, shortcode: string): Promise<ReelSource | 
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },
-      body: JSON.stringify({
-        directUrls: [url],
-        resultsType: 'posts',
-        resultsLimit: 1,
-        addParentData: false,
-      }),
+      body: JSON.stringify(apifyInput(link)),
       signal: AbortSignal.timeout(APIFY_FETCH_TIMEOUT_MS),
     });
   } catch (e) {
-    if (e instanceof DOMException && e.name === 'TimeoutError')
-      throw new Failure(504, 'timeout', 'Instagram ne répond pas, réessayez plus tard.');
-    throw new Failure(502, 'upstream', 'Récupération du reel impossible, réessayez plus tard.');
+    if (e instanceof DOMException && e.name === 'TimeoutError') throw new Failure(504, 'timeout', `${label} ne répond pas, réessayez plus tard.`);
+    throw new Failure(502, 'upstream', 'Récupération de la publication impossible, réessayez plus tard.');
   }
-  if (res.status === 408) throw new Failure(504, 'timeout', 'Instagram ne répond pas, réessayez plus tard.');
+  if (res.status === 408) throw new Failure(504, 'timeout', `${label} ne répond pas, réessayez plus tard.`);
   if (res.status === 401 || res.status === 403) {
-    console.error(JSON.stringify({ shortcode, outcome: 'apify_auth', status: res.status }));
+    console.error(JSON.stringify({ platform: link.platform, code: ref?.code ?? null, outcome: 'apify_auth', status: res.status }));
     throw new Failure(500, 'config', 'Service mal configuré.');
   }
   if (res.status === 402 || res.status === 429) throw new Failure(503, 'busy', 'Service de récupération saturé, réessayez plus tard.');
-  if (!res.ok) throw new Failure(502, 'upstream', 'Récupération du reel impossible, réessayez plus tard.');
-  return normalizeApifyItems(await res.json(), shortcode);
+  if (!res.ok) throw new Failure(502, 'upstream', 'Récupération de la publication impossible, réessayez plus tard.');
+  return await res.json();
+}
+
+/** Publication récupérée : identifiant (lu dans la réponse pour un lien court) et contenu ; null si introuvable. */
+async function fetchSource(link: ReelLink, ref: ReelRef | null): Promise<{ code: string; source: ReelSource } | null> {
+  const data = await runApify(link, ref);
+  if (link.platform === 'instagram') {
+    const source = normalizeInstagramItems(data, link.code);
+    return source ? { code: link.code, source: { ...source, url: link.url } } : null;
+  }
+  // Lien court : l'identifiant renvoyé fait foi, même s'il diffère d'une correspondance ancienne.
+  const found = normalizeTiktokItems(data, link.kind === 'post' ? link.code : null);
+  if (!found) return null;
+  return link.kind === 'post' && !found.source.url ? { ...found, source: { ...found.source, url: link.url } } : found;
 }
 
 async function actionSource(body: Record<string, unknown>, userId: string, cors: Record<string, string>): Promise<Response> {
   const link = typeof body.url === 'string' ? parseReelLink(body.url) : null;
-  if (!link) throw new Failure(400, 'url', 'Lien Instagram non reconnu : collez le lien d’un reel ou d’une publication.');
-  const { shortcode, url } = link;
-  const cached = await readCache(shortcode);
-  if (cached && age(cached) < MEDIA_TTL_MS) {
-    log(shortcode, 'source', 'cache', 200);
-    return json(info(shortcode, cached.source, true), 200, cors);
+  if (!link) throw new Failure(400, 'url', 'Lien non reconnu : collez le lien d’un reel Instagram ou d’une vidéo TikTok.');
+  let ref: ReelRef | null = link.kind === 'post' ? { platform: link.platform, code: link.code } : await readAlias(link.alias);
+  const cached = ref ? await readCache(ref) : null;
+  if (ref && cached && age(cached) < MEDIA_TTL_MS) {
+    log(ref, 'source', link.kind === 'short' ? 'alias_cache' : 'cache', 200);
+    return json(info(ref, link, cached.source, true), 200, cors);
   }
   await spend(userId, 'source');
-  let source: ReelSource | null;
+  let found: { code: string; source: ReelSource } | null;
   try {
-    source = await fetchApify(url, shortcode);
+    found = await fetchSource(link, ref);
   } catch (e) {
     // Service indisponible : la légende en cache vaut mieux qu'une erreur (médias expirés, non proposés).
-    if (cached && e instanceof Failure && e.status !== 500) {
-      log(shortcode, 'source', 'stale', 200);
-      return json(info(shortcode, cached.source, false), 200, cors);
+    if (ref && cached && e instanceof Failure && e.status !== 500) {
+      log(ref, 'source', 'stale', 200);
+      return json(info(ref, link, cached.source, false), 200, cors);
     }
     throw e;
   }
-  if (!source) throw new Failure(404, 'not_found', 'Publication introuvable : elle est peut-être privée ou supprimée.');
-  await writeCache(shortcode, source);
-  log(shortcode, 'source', 'apify', 200);
-  return json(info(shortcode, source, true), 200, cors);
+  if (!found) throw new Failure(404, 'not_found', 'Publication introuvable : elle est peut-être privée ou supprimée.');
+  ref = { platform: link.platform, code: found.code };
+  await writeCache(ref, found.source);
+  if (link.kind === 'short') await writeAlias(link.alias, ref);
+  log(ref, 'source', 'apify', 200);
+  return json(info(ref, link, found.source, true), 200, cors);
 }
 
 // ---------- Médias ----------
 
-async function fetchMedia(url: string): Promise<Response> {
-  if (!isAllowedMediaUrl(url)) throw new Failure(502, 'upstream', 'Média du reel indisponible.');
-  let res: Response;
+async function get(url: string, headers: Record<string, string> = {}): Promise<Response> {
   try {
-    // Pas de redirection suivie : une redirection pourrait sortir des CDN autorisés.
-    res = await fetch(url, {
-      redirect: 'manual',
-      signal: AbortSignal.timeout(MEDIA_TIMEOUT_MS),
-    });
+    // Pas de redirection suivie automatiquement : une redirection pourrait sortir des hôtes autorisés.
+    return await fetch(url, { headers, redirect: 'manual', signal: AbortSignal.timeout(MEDIA_TIMEOUT_MS) });
   } catch {
-    throw new Failure(502, 'upstream', 'Média du reel indisponible.');
+    throw new Failure(502, 'upstream', 'Média de la publication indisponible.');
+  }
+}
+
+async function fetchMedia(url: string, platform: ReelPlatform): Promise<Response> {
+  if (!isAllowedMediaUrl(url, platform)) throw new Failure(502, 'upstream', 'Média de la publication indisponible.');
+  const apify = isApifyStorageUrl(url);
+  // Stockage Apify : jeton joint (accès éventuellement restreint au compte), hôte exact api.apify.com.
+  let res = await get(url, apify ? { Authorization: `Bearer ${apifyToken}` } : {});
+  if (apify && res.status >= 300 && res.status < 400) {
+    // Fichier servi par une adresse signée (à vérifier) : une redirection suivie, vers le stockage d'Apify, sans jeton.
+    const location = res.headers.get('Location');
+    await res.body?.cancel();
+    const target = location ? new URL(location, url).href : null;
+    if (!target || !isApifyRedirectTarget(target)) throw new Failure(502, 'upstream', 'Média de la publication indisponible.');
+    res = await get(target);
   }
   if (res.status === 403 || res.status === 404 || res.status === 410) {
     throw new Failure(410, 'expired', 'Lien du média expiré : relancez l’import.');
   }
-  if (!res.ok || !res.body) throw new Failure(502, 'upstream', 'Média du reel indisponible.');
+  if (!res.ok || !res.body) throw new Failure(502, 'upstream', 'Média de la publication indisponible.');
   return res;
 }
 
@@ -299,15 +378,18 @@ function tooLarge(res: Response, max: number): boolean {
 }
 
 async function actionVideo(body: Record<string, unknown>, userId: string, cors: Record<string, string>): Promise<Response> {
-  const shortcode = body.shortcode;
-  if (!isShortcode(shortcode)) throw new Failure(400, 'shortcode', 'Publication inconnue.');
-  const cached = await readCache(shortcode);
+  const ref = refOf(body);
+  if (!ref) throw new Failure(400, 'code', 'Publication inconnue.');
+  const cached = await readCache(ref);
   if (!cached || age(cached) >= MEDIA_TTL_MS) throw new Failure(410, 'expired', 'Lien du média expiré : relancez l’import.');
   if (!cached.source.video_url) throw new Failure(404, 'no_video', 'Cette publication n’a pas de vidéo.');
   await spend(userId, 'video');
-  const res = await fetchMedia(cached.source.video_url);
-  if (tooLarge(res, VIDEO_MAX_BYTES)) throw new Failure(413, 'too_large', 'Vidéo trop lourde pour être analysée.');
-  log(shortcode, 'video', 'relay', 200);
+  const res = await fetchMedia(cached.source.video_url, ref.platform);
+  if (tooLarge(res, VIDEO_MAX_BYTES)) {
+    await res.body?.cancel();
+    throw new Failure(413, 'too_large', 'Vidéo trop lourde pour être analysée.');
+  }
+  log(ref, 'video', 'relay', 200);
   // application/octet-stream : supabase-js renvoie alors un Blob au client.
   return new Response(capped(res.body!, VIDEO_MAX_BYTES), {
     status: 200,
@@ -329,10 +411,10 @@ function base64(bytes: Uint8Array): string {
 }
 
 /** Couverture de la publication, facultative : toute erreur la fait simplement ignorer. */
-async function cover(source: ReelSource, fresh: boolean): Promise<{ type: ImageType; data: string } | null> {
+async function cover(platform: ReelPlatform, source: ReelSource, fresh: boolean): Promise<{ type: ImageType; data: string } | null> {
   if (!fresh || !source.image_url) return null;
   try {
-    const res = await fetchMedia(source.image_url);
+    const res = await fetchMedia(source.image_url, platform);
     const type = res.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() as ImageType | undefined;
     if (!type || !IMAGE_TYPES.includes(type) || tooLarge(res, IMAGE_MAX_BYTES)) {
       await res.body?.cancel();
@@ -348,13 +430,13 @@ async function cover(source: ReelSource, fresh: boolean): Promise<{ type: ImageT
 // ---------- Analyse ----------
 
 async function actionAnalyze(body: Record<string, unknown>, userId: string, cors: Record<string, string>): Promise<Response> {
-  const shortcode = body.shortcode;
-  if (!isShortcode(shortcode)) throw new Failure(400, 'shortcode', 'Publication inconnue.');
+  const ref = refOf(body);
+  if (!ref) throw new Failure(400, 'code', 'Publication inconnue.');
   const frames = Array.isArray(body.frames) ? body.frames : [];
   if (frames.length > MAX_FRAMES || !frames.every(isFrame)) throw new Failure(400, 'frames', 'Images de la vidéo invalides.');
-  const cached = await readCache(shortcode);
+  const cached = await readCache(ref);
   if (!cached) throw new Failure(410, 'expired', 'Publication à récupérer de nouveau : relancez l’import.');
-  const image = await cover(cached.source, age(cached) < MEDIA_TTL_MS);
+  const image = await cover(ref.platform, cached.source, age(cached) < MEDIA_TTL_MS);
   if (!cached.source.caption && frames.length === 0 && !image) {
     throw new Failure(422, 'empty', 'Ni légende ni image à analyser dans cette publication.');
   }
@@ -363,7 +445,7 @@ async function actionAnalyze(body: Record<string, unknown>, userId: string, cors
   const content: Anthropic.Beta.BetaContentBlockParam[] = [
     {
       type: 'text',
-      text: captionMessage(cached.source.caption, cached.source.owner),
+      text: captionMessage(ref.platform, cached.source.caption, cached.source.owner),
     },
   ];
   if (frames.length > 0) {
@@ -410,12 +492,12 @@ async function actionAnalyze(body: Record<string, unknown>, userId: string, cors
       throw new Failure(503, 'busy', 'Service d’analyse saturé, réessayez dans quelques minutes.');
     }
     if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
-      console.error(JSON.stringify({ shortcode, outcome: 'model_auth' }));
+      console.error(JSON.stringify({ ...ref, outcome: 'model_auth' }));
       throw new Failure(500, 'config', 'Service mal configuré.');
     }
     console.error(
       JSON.stringify({
-        shortcode,
+        ...ref,
         outcome: 'model_error',
         status: e instanceof Anthropic.APIError ? e.status : null,
       }),
@@ -434,15 +516,15 @@ async function actionAnalyze(body: Record<string, unknown>, userId: string, cors
   if (!recipe) {
     console.error(
       JSON.stringify({
-        shortcode,
+        ...ref,
         outcome: 'model_output',
         stop_reason: message.stop_reason,
       }),
     );
     throw new Failure(502, 'model', 'Réponse d’analyse illisible, réessayez.');
   }
-  log(shortcode, 'analyze', recipe.is_recipe ? 'recipe' : 'no_recipe', 200);
-  return json({ shortcode, recipe }, 200, cors);
+  log(ref, 'analyze', recipe.is_recipe ? 'recipe' : 'no_recipe', 200);
+  return json({ ...ref, recipe }, 200, cors);
 }
 
 // ---------- Point d'entrée ----------
@@ -479,7 +561,7 @@ Deno.serve(async (req) => {
     // corps absent ou non JSON : action inconnue
   }
   const action = (['source', 'video', 'analyze'] as const).find((a) => a === body.action) ?? null;
-  const shortcode = isShortcode(body.shortcode) ? body.shortcode : null;
+  const ref = refOf(body);
   try {
     await assertAllowed(userId);
     if (action === 'source') return await actionSource(body, userId, cors);
@@ -488,10 +570,10 @@ Deno.serve(async (req) => {
     throw new Failure(400, 'action', 'Action inconnue.');
   } catch (e) {
     if (e instanceof Failure) {
-      log(shortcode, action, e.code, e.status);
+      log(ref, action, e.code, e.status);
       return fail(e);
     }
-    log(shortcode, action, 'server', 500);
+    log(ref, action, 'server', 500);
     return fail(new Failure(500, 'server', 'Erreur du service, réessayez plus tard.'));
   }
 });

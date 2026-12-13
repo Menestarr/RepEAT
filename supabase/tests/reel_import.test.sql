@@ -1,4 +1,6 @@
--- v1.17 (migration 10) : cache des publications et limite de l'import de reel, réservés à service_role.
+-- migrations avant : 20261215000000
+-- v1.17 (migration 10) : cache des publications et limite de l'import de reel, réservés à service_role. Schéma de la
+-- migration 10 (la 11 renomme `shortcode` : reel_tiktok.test.sql).
 begin;
 
 -- Clients de l'API : aucun accès.

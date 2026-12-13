@@ -1,4 +1,4 @@
--- RepEAT v1.17.2 : import d'un reel réservé à une liste de comptes (SPEC-v1.17.md §11).
+-- RepEAT v1.19.1 : import d'une vidéo réservé à une liste de comptes (SPEC-v1.17.md §11).
 --
 -- Les appels au service de récupération et au modèle sont payés par l'exploitant : seuls les comptes de la liste
 -- peuvent importer. Gestion à la main dans le SQL Editor (supabase/README.md § 4 bis). L'Edge Function `reel-recipe`

@@ -1,4 +1,4 @@
--- v1.17.2 (migration 11) : liste des comptes autorisés à importer un reel.
+-- v1.19.1 (migration 12) : liste des comptes autorisés à importer une vidéo.
 begin;
 
 -- Clients de l'API : la table est fermée ; la fonction ne répond que pour soi.

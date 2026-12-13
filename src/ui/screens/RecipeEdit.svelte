@@ -1,14 +1,16 @@
 <script lang="ts">
   /**
-   * Écran Recette : création, modification (nouvelle version immuable), historique.
+   * Écran Recette : création, modification, suppression (v1.19).
+   * Les versions immuables restent en base (journées figées) mais ne sont plus montrées.
    *
    * Brouillons (SPEC v1.1 §6) : toute modification est enregistrée en continu dans
    * IndexedDB (Autosave) et restaurée au retour, quelle que soit la cause de la sortie.
    * Il n'y a donc plus de confirmation « modifications non enregistrées » ici.
-   * - recette existante : brouillon d'id = recipe_id, écrit seulement si le formulaire
-   *   diffère de la version courante ;
+   * Un brouillon n'est écrit que si le formulaire a un contenu (`dirty`), sinon il est retiré :
+   * - recette existante : brouillon d'id = recipe_id, si le formulaire diffère de la recette ;
    * - nouvelle recette : brouillon d'id aléatoire placé dans l'URL (?brouillon=),
-   *   pour que le retour depuis l'écran Aliment et le bouton Précédent le retrouvent.
+   *   pour que le retour depuis l'écran Aliment et le bouton Précédent le retrouvent ;
+   *   formulaire vide : aucun brouillon (v1.19, plus de « Sans nom » laissé à chaque ouverture).
    *
    * v1.14 (§4, §7) : lignes groupées par rôle, lignes interchangeables, cuisson et assaisonnement par portion,
    * conversion proposée des recettes existantes.
@@ -18,7 +20,7 @@
   import { versionTotals } from '../../domain/calc';
   import { extraMacros, perBlock } from '../../domain/entry';
   import { autoRole, ROLE_LABELS, ROLE_SHORT } from '../../domain/macroTarget';
-  import { formatAgoFr, formatDateTimeFr, nowIso } from '../../domain/dates';
+  import { formatAgoFr, nowIso } from '../../domain/dates';
   import {
     DRAFT_SAVE_DELAY_MS,
     restoreDraftExtras,
@@ -129,7 +131,7 @@
   const qtyText = (n: number) => String(n).replace('.', ',');
 
   /** Texte du lien : nom du site (« Voir sur instagram.com »). */
-  const sourceLabel = (url: string) => `Voir sur ${new URL(url).hostname.replace(/^(www|m)\./, '')}`;
+  const sourceLabel = (url: string) => `Voir sur ${new URL(url).hostname.replace(/^(www|m|vm|vt)\./, '')}`;
 
   /** Relit les aliments des lignes (brouillon ou version) depuis la base. */
   async function restoreLines(src: DraftLine[]) {
@@ -229,8 +231,7 @@
       conflict = !isNew && d.base_version_id !== current?.id;
     }
     await addFromReturn();
-    // Déclenche le premier passage de l'effet d'enregistrement : une nouvelle recette
-    // a ainsi un brouillon dès l'ouverture, même vide (SPEC v1.1 §6.3).
+    // Premier passage de l'effet d'enregistrement : un brouillon vide déjà en base est retiré.
     loaded = true;
   }
 
@@ -261,10 +262,9 @@
 
   async function writeDraft() {
     const r = repos();
-    // Recette existante revenue à l'identique : plus rien à garder.
-    if (!isNew && !dirty) {
-      if (hasDraft) await attempt(() => r.drafts.remove(draftId));
-      hasDraft = false;
+    // Recette existante revenue à l'identique, ou nouvelle recette vide : plus rien à garder.
+    if (!dirty) {
+      if (hasDraft && (await done(() => r.drafts.remove(draftId)))) hasDraft = false;
       return;
     }
     const d: RecipeDraft = {
@@ -280,7 +280,15 @@
     };
     if (!isNew) d.recipe_id = id;
     if (draftBase !== undefined) d.base_version_id = draftBase;
-    if (await attempt(() => r.drafts.put(d))) hasDraft = true;
+    if (await done(() => r.drafts.put(d))) hasDraft = true;
+  }
+
+  /** `attempt` pour une écriture sans résultat : vrai si elle a réussi. */
+  async function done(fn: () => Promise<void>): Promise<boolean> {
+    return !!(await attempt(async () => {
+      await fn();
+      return true;
+    }));
   }
 
   const autosave = new Autosave(writeDraft, DRAFT_SAVE_DELAY_MS);
@@ -302,15 +310,33 @@
     go(withReturn(path, currentPath()));
   }
 
+  /**
+   * Nouvelle recette : le brouillon est supprimé et l'écran quitté (sinon l'effet d'enregistrement
+   * le réécrirait). Recette existante : le formulaire revient à la recette enregistrée.
+   */
   async function discardDraft() {
-    const ok = await confirmAction({
-      title: 'Abandonner le brouillon ?',
-      message: 'Les modifications non enregistrées de cette recette seront perdues.',
-      confirmLabel: 'Abandonner',
-    });
+    const ok = await confirmAction(
+      isNew
+        ? { title: 'Supprimer le brouillon ?', message: 'Cette nouvelle recette ne sera pas créée.', confirmLabel: 'Supprimer' }
+        : {
+            title: 'Abandonner le brouillon ?',
+            message: 'Les modifications non enregistrées de cette recette seront perdues.',
+            confirmLabel: 'Abandonner',
+          },
+    );
     if (!ok) return;
+    if (isNew) {
+      await autosave.close();
+      if (!(await done(() => repos().drafts.remove(draftId)))) {
+        autosave.reopen();
+        return;
+      }
+      hasDraft = false;
+      replace(back ?? '/catalogue');
+      return;
+    }
     await autosave.cancel();
-    await attempt(() => repos().drafts.remove(draftId));
+    if (!(await done(() => repos().drafts.remove(draftId)))) return;
     hasDraft = false;
     restoredAt = null;
     conflict = false;
@@ -471,7 +497,7 @@
 
   /** Candidats sur la version courante, tant que la recette n'est ni convertie ni écartée (formulaire intact). */
   const conversion = $derived(
-    !isNew && current && !dismissed.includes(id) && !converted && !dirty && !recipe?.archived
+    !isNew && current && !dismissed.includes(id) && !converted && !dirty
       ? conversionCandidates(current, modes, portionKcal)
       : null,
   );
@@ -512,7 +538,7 @@
     lines = next;
     extras = [...extras, ...added];
     converted = true;
-    notify('Recette convertie : vérifie, puis enregistre la nouvelle version.');
+    notify('Recette convertie : vérifie, puis enregistre.');
   }
 
   async function dismissConversion() {
@@ -536,7 +562,7 @@
     if (!l) return;
     const ok = await confirmAction({
       title: 'Retirer cet ingrédient ?',
-      message: `« ${l.food.name} » sera retiré de la recette. La recette n'est modifiée qu'à l'enregistrement ; les versions précédentes restent restaurables.`,
+      message: `« ${l.food.name} » sera retiré de la recette. La recette n'est modifiée qu'à l'enregistrement.`,
       confirmLabel: 'Retirer',
     });
     if (ok) lines = lines.filter((x) => x.key !== key);
@@ -576,7 +602,7 @@
         replace(`/recette/${res.recipe.id}`);
         return;
       }
-      notify(res.newVersion ? 'Nouvelle version enregistrée.' : 'Recette enregistrée.');
+      notify('Recette enregistrée.');
       recipe = res.recipe;
       versions = await repos().recipes.versions(id);
       restoredAt = null;
@@ -592,17 +618,24 @@
     }
   }
 
-  async function restore(v: RecipeVersion) {
-    if (!(await attempt(() => repos().recipes.restoreVersion(v.id), 'Version restaurée (nouvelle version créée).'))) return;
-    versions = await repos().recipes.versions(id);
-    draftBase = current?.id;
-    await fillFromVersion();
-  }
-
-  async function toggleArchive() {
+  /** Suppression (v1.19) : la recette quitte le catalogue ; les journées qui l'utilisent la gardent. */
+  async function removeRecipe() {
     if (!recipe) return;
-    const r = await attempt(() => repos().recipes.updateMeta(id, { archived: !recipe!.archived }), recipe.archived ? 'Recette désarchivée.' : 'Recette archivée.');
-    if (r) recipe = r;
+    const used = usedBy.length > 0 ? ` Elle sera ignorée dans ${usedBy.length > 1 ? 'les modèles' : 'le modèle'} ${usedBy.map((t) => `« ${t.name} »`).join(', ')}.` : '';
+    const ok = await confirmAction({
+      title: 'Supprimer la recette ?',
+      message: `« ${recipe.name} » disparaît des recettes. Les journées où elle figure la gardent.${used}`,
+      confirmLabel: 'Supprimer',
+    });
+    if (!ok) return;
+    await autosave.close();
+    if (!(await done(() => repos().recipes.remove(id)))) {
+      autosave.reopen();
+      return;
+    }
+    hasDraft = false;
+    notify('Recette supprimée.');
+    replace(back ?? '/catalogue');
   }
 
   void load();
@@ -617,9 +650,10 @@
   <p class="muted">Chargement…</p>
 {:else if !isNew && !recipe}
   <p>Recette introuvable.</p>
+{:else if recipe?.deleted_at}
+  <p>Cette recette a été supprimée.</p>
 {:else}
   <h1 style="margin-top: 0.5rem">{isNew ? 'Nouvelle recette' : name || 'Recette'}</h1>
-  {#if recipe?.archived}<p><span class="badge">Archivée</span></p>{/if}
 
   {#if conflict}
     <div class="banner" role="status">
@@ -632,19 +666,19 @@
   {:else if restoredAt}
     <div class="banner info" role="status">
       <span>Brouillon restauré (modifié {formatAgoFr(restoredAt)})</span>
-      <button class="ghost" onclick={discardDraft}>Abandonner</button>
+      <button class="ghost" onclick={discardDraft}>{isNew ? 'Supprimer' : 'Abandonner'}</button>
     </div>
   {/if}
 
   {#if conversion?.oilOnly}
     <div class="banner info convert" role="status">
-      <p>Les modes de cuisson remplacent cette recette. L'archiver ? L'historique reste intact.</p>
+      <p>Les modes de cuisson remplacent cette recette. La supprimer ? Les journées où elle figure la gardent.</p>
       {#if usedBy.length > 0}
         <p class="small">Modèles qui l'utilisent : {usedBy.map((t) => t.name).join(', ')}.</p>
       {/if}
       <span class="row">
         <button class="ghost" onclick={dismissConversion}>Ne plus proposer</button>
-        <button class="primary" onclick={toggleArchive}>Archiver</button>
+        <button class="primary" onclick={removeRecipe}>Supprimer</button>
       </span>
     </div>
   {:else if conversion && conversion.candidates.length > 0}
@@ -805,46 +839,15 @@
 
     <div class="row wrap">
       <button class="primary" type="submit" disabled={saving || (!isNew && !dirty)}>
-        {isNew ? 'Créer la recette' : linesChanged ? 'Enregistrer une nouvelle version' : 'Enregistrer'}
+        {isNew ? 'Créer la recette' : 'Enregistrer'}
       </button>
       {#if recipe}
-        <button type="button" onclick={toggleArchive}>{recipe.archived ? 'Désarchiver' : 'Archiver'}</button>
+        <button type="button" class="danger" onclick={removeRecipe}>Supprimer</button>
+      {:else if dirty}
+        <button type="button" class="ghost" onclick={discardDraft}>Supprimer le brouillon</button>
       {/if}
     </div>
   </form>
-
-  {#if versions.length > 0}
-    <section class="card" style="margin-top: 1rem">
-      <h2>Historique des versions</h2>
-      <ul class="list">
-        {#each [...versions].reverse() as v, i (v.id)}
-          {@const no = versions.length - i}
-          <li>
-            <details class="grow">
-              <summary>
-                Version {no}&nbsp;{#if v.id === current?.id}<span class="badge ok">courante</span>{/if}
-                <span class="small muted"> · {formatDateTimeFr(v.created_at)} · {fmtInt(versionTotals(v).kcal)} kcal</span>
-              </summary>
-              <ul class="small">
-                {#each v.lines as l, j (j)}
-                  <li>
-                    {l.food_snapshot.name} : {fmt1(l.quantity)} {unitOptionLabel(l.unit, l.food_snapshot)}
-                    {#if l.role}<span class="muted"> · {ROLE_SHORT[l.role]}</span>{/if}
-                    {#if l.group_id}<span class="muted"> · interchangeable</span>{/if}
-                  </li>
-                {/each}
-                {#if v.cooking}<li>🍳 {v.cooking.name}</li>{/if}
-                {#each v.extras ?? [] as x, j (j)}<li>🧂 {extraText(x)}</li>{/each}
-              </ul>
-            </details>
-            {#if v.id !== current?.id}
-              <button class="small" onclick={() => restore(v)}>Restaurer</button>
-            {/if}
-          </li>
-        {/each}
-      </ul>
-    </section>
-  {/if}
 {/if}
 
 <!-- Ligne principale : quantité, unité, rôle, ligne interchangeable (v1.14 §4). -->
@@ -982,12 +985,5 @@
   .warn-text {
     color: var(--warn);
     margin: 0.2rem 0;
-  }
-  summary {
-    min-height: var(--tap);
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    cursor: pointer;
   }
 </style>

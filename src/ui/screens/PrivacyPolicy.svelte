@@ -104,7 +104,7 @@
     </li>
     {#if reelImportBuilt}
       <li>
-        Si vous importez un reel Instagram : Apify (service de récupération) reçoit le lien de la publication, Anthropic
+        Si vous importez un reel Instagram ou une vidéo TikTok : Apify (service de récupération) reçoit le lien de la publication, Anthropic
         (analyse par l'IA Claude) sa légende et des images de sa vidéo. Ce sont des contenus publics, transmis par
         l'intermédiaire du serveur, jamais avec un identifiant ou une information sur vous.
       </li>
@@ -132,9 +132,9 @@
     <li>Essais de code et limites de débit : 1 heure.</li>
     {#if reelImportBuilt}
       <li>
-        Import d'un reel : compteurs d'usage 24 heures ; contenu des publications importées (public, sans lien avec votre
-        compte) 30 jours ; inscription sur la liste des comptes autorisés, jusqu'au retrait de la liste ou à la
-        suppression du compte.
+        Import d'une vidéo : compteurs d'usage 24 heures ; contenu des publications importées et correspondance des liens
+        courts TikTok (publics, sans lien avec votre compte) 30 jours ; inscription sur la liste des comptes autorisés,
+        jusqu'au retrait de la liste ou à la suppression du compte.
       </li>
     {/if}
   </ul>
