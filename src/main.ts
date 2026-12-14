@@ -14,4 +14,11 @@ applyAppearance(readAppearance());
 const target = document.getElementById('app');
 if (!target) throw new Error('#app introuvable');
 
-export default mount(App, { target });
+// Échec du démarrage : écran d'erreur de public/boot-guard.js plutôt qu'une page blanche (SPEC v1.22.1).
+try {
+  mount(App, { target });
+  if (window.repeatBoot) window.repeatBoot.booted = true;
+} catch (e) {
+  console.error(e);
+  window.repeatBoot?.show(e);
+}

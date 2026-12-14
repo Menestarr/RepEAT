@@ -32,6 +32,16 @@ function csp(policy: string): Plugin {
   };
 }
 
+/** Version lue par public/boot-guard.js, qui n'est pas traité par Vite (SPEC v1.22.1). */
+function versionMeta(version: string): Plugin {
+  return {
+    name: "repeat-version",
+    transformIndexHtml: () => [
+      { tag: "meta", attrs: { name: "repeat-version", content: version }, injectTo: "head" },
+    ],
+  };
+}
+
 /** `_headers` (Cloudflare Pages) : en-têtes HTTP de sécurité, générés depuis configParse.ts/headers.ts. Ignoré par GitHub Pages. */
 function headersFile(cloud: CloudConfig | null): Plugin {
   let outDir = "dist";
@@ -66,6 +76,7 @@ export default defineConfig(({ command, mode }) => {
     },
     plugins: [
       csp(contentSecurityPolicy(cloud)),
+      versionMeta(pkg.version),
       headersFile(cloud),
       svelte(),
       VitePWA({

@@ -9,6 +9,7 @@
   import { mustInstallFirst, requestPersistentStorage } from '../platform';
   import { href, replace, route } from './router.svelte';
   import ConfirmDialog from './components/ConfirmDialog.svelte';
+  import CrashPanel from './components/CrashPanel.svelte';
   import { progressState } from './progress.svelte';
   import { editing } from './store.svelte';
   import { dismiss, toasts } from './toast.svelte';
@@ -95,7 +96,19 @@
     if (id === 'progres') return section === 'progres' || section === 'phases';
     return section === id;
   }
+
+  /** Erreur d'affichage attrapée (SPEC v1.22.1) : gardée dans la console, montrée par CrashPanel. */
+  function logCrash(error: unknown) {
+    console.error(error);
+  }
 </script>
+
+{#snippet crash(error: unknown, reset: () => void)}
+  <main><CrashPanel {error} {reset} /></main>
+{/snippet}
+
+<!-- Erreur hors d'un écran (connexion, consentement, navigation) : panneau à la place de toute l'app. -->
+<svelte:boundary onerror={logCrash} failed={crash}>
 
 {#if blocked}
   <InstallGate />
@@ -130,6 +143,10 @@
       </div>
     {/if}
 
+    <!-- Erreur dans un écran : panneau à sa place, navigation et bandeau de mise à jour gardés. Changer d'écran repart de zéro. -->
+    {#key section}
+    <svelte:boundary onerror={logCrash}>
+    {#snippet failed(error, reset)}<CrashPanel {error} {reset} />{/snippet}
     {#if section === 'jour'}
       <Day />
     {:else if section === 'feuille'}
@@ -167,6 +184,8 @@
     {:else}
       <p>Page introuvable. <a href={href('/jour')}>Retour au jour</a></p>
     {/if}
+    </svelte:boundary>
+    {/key}
   </main>
 
   <nav aria-label="Navigation principale">
@@ -183,6 +202,7 @@
     {/each}
   </nav>
 {/if}
+</svelte:boundary>
 
 <ConfirmDialog />
 
