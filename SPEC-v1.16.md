@@ -1,5 +1,8 @@
 # SPEC v1.16 : quantités saisies d'une recette du jour
 
+> Modifiée par [SPEC-v1.22.md](SPEC-v1.22.md) : lignes libres. Changer les kcal garde les quantités saisies et ajuste
+> les autres lignes (§1, §4) ; une quantité saisie s'affiche sans arrondi au pas.
+
 Suite de [SPEC-v1.15.md](SPEC-v1.15.md). Serveur : migration 9 (`20261213000000_entry_quantities.sql`, §6).
 Champ optionnel ajouté à `RecipeEntry` (§2). Dexie inchangé. Les apps v1.15 ne peuvent plus envoyer de données (§6).
 

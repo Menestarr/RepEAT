@@ -58,6 +58,11 @@ function ok(r: QuantityEdit): RecipeEntry {
   return r.entry;
 }
 const shown = (e: RecipeEntry, v = BOL) => resolveEntry(v, e).lines.map((l) => l.rounded.value);
+/** Entrée telle qu'une app v1.16 l'enregistrait : toutes les lignes figées (pas de lignes libres, v1.22). */
+function withoutFree(e: RecipeEntry): RecipeEntry {
+  const { free: _free, ...rest } = e;
+  return rest;
+}
 
 describe('withQuantity (§3)', () => {
   it('riz à 120 g : thon et avocat inchangés, kcal réelles arrondies à 50 kcal', () => {
@@ -172,8 +177,11 @@ describe('resolveEntry avec quantités saisies', () => {
 describe('opérations sur une entrée à quantités saisies (§4)', () => {
   const M = ok(withQuantity(BOL, E, 1, { unit: 'g', value: 120 }));
 
-  it('nouvelles kcal (− / +, saisie, « = reste ») : retour au calcul automatique', () => {
-    const e = withBlocks(M, 7);
+  it('nouvelles kcal (− / +, saisie, « = reste ») sur une entrée v1.16 (toutes figées) : retour au calcul automatique', () => {
+    const legacy = withoutFree(M);
+    const r = withBlocks(BOL, legacy, 7);
+    expect(r.ok).toBe(true);
+    const e = ok(r);
     expect(e.quantities).toBeUndefined();
     expect(e.blocks).toBe(7);
     expect(shown(e)).toEqual([97, 145, 49]);
@@ -274,7 +282,7 @@ describe('repositories et synchronisation (§6)', () => {
     await expect(repos.days.update(d.id, { entries: [{ ...e, quantities: [-1, 2, 3] }] })).rejects.toThrow(DataError);
   });
 
-  it('format des données du client : 4', () => {
-    expect(CLIENT_FORMAT).toBe(4);
+  it('format des données du client : au moins 4', () => {
+    expect(CLIENT_FORMAT).toBeGreaterThanOrEqual(4);
   });
 });

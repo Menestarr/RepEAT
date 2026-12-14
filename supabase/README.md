@@ -265,6 +265,13 @@ la fonction.
 `migrations/20261218000000_reel_admin.sql` ([SPEC-v1.21.md](../SPEC-v1.21.md) §3) : `reel_admin_list()`,
 `reel_admin_grant(email, note)`, `reel_admin_revoke(email)`, réservées à `service_role` (Edge Function `reel-admin`).
 
+### Migration 15 : lignes libres d'une entrée à quantités saisies (v1.22)
+
+`migrations/20261219000000_entry_free_lines.sql` ([SPEC-v1.22.md](../SPEC-v1.22.md) §6) : `min_client_format()` renvoie
+`5`. Une app v1.16 à v1.21 copie les entrées champ par champ et retirerait `free` d'une journée qu'elle réenregistre
+(toutes les lignes deviendraient figées) : elle ne peut plus envoyer (`RPE18`). La lecture n'est pas bloquée. Une app
+v1.22 (format 5) est acceptée par la migration 9 : ordre indifférent, mais tant que la migration 15 n'est pas
+appliquée, une app v1.21 peut encore retirer des lignes libres.
 
 ## 3. Authentification par code à usage unique
 

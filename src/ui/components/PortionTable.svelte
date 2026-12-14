@@ -5,6 +5,7 @@
    * `compact` (feuille de détail du Jour, SPEC v1.4 §1) : quantité et équivalence seules.
    * `fixed` (v1.14 §5) : cuisson et assaisonnement, quantités indicatives par portion, non pesées.
    * `onedit` (v1.16) : la quantité d'une ligne principale devient un bouton qui ouvre sa saisie.
+   * `locked` (v1.22) : quantité saisie, figée quand les kcal changent (étiquette « saisi »).
    */
   import { formatAmount, hintFor } from '../../domain/amountFormat';
   import type { PortionLine } from '../../domain/calc';
@@ -18,7 +19,7 @@
     disabled = false,
     onedit,
   }: {
-    lines: (PortionLine & { swapped?: boolean })[];
+    lines: (PortionLine & { swapped?: boolean; locked?: boolean })[];
     fixed?: PortionLine[];
     big?: boolean;
     compact?: boolean;
@@ -36,6 +37,7 @@
         <td>
           {l.name}
           {#if l.swapped}<span class="badge accent">remplacé</span>{/if}
+          {#if l.locked}<span class="badge">saisi</span>{/if}
           {#if l.strong && !compact}<span class="badge warn">arrondi fort</span>{/if}
         </td>
         <td class="r num">

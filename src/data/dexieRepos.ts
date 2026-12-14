@@ -41,6 +41,7 @@ import {
   validateExtraLines,
   validateLines,
   validateProtTarget,
+  validateFreeLines,
   validateQuantities,
   validateTolerance,
 } from '../domain/validation';
@@ -160,8 +161,8 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
   }
 
   /**
-   * Blocs, cible de macros, moment, remplacements, cuisson et quantités saisies (v1.16) de chaque entrée de recette ;
-   * aliment, unité et quantité d'un aliment seul (SPEC v1.15 §1).
+   * Blocs, cible de macros, moment, remplacements, cuisson, quantités saisies (v1.16) et lignes libres (v1.22) de
+   * chaque entrée de recette ; aliment, unité et quantité d'un aliment seul (SPEC v1.15 §1).
    */
   function checkEntries(entries: readonly (DayEntry | TemplateEntry)[]): void {
     for (const e of entries) {
@@ -177,6 +178,7 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
       if (new Set(slots).size !== slots.length) throw new DataError('Deux remplacements pour la même ligne.');
       if ('cooking' in e && e.cooking) fail(validateExtraLines(e.cooking.lines));
       if ('quantities' in e && e.quantities !== undefined) fail(validateQuantities(e.quantities));
+      if ('free' in e && e.free !== undefined) fail(validateFreeLines(e.free, e.quantities));
     }
   }
 
