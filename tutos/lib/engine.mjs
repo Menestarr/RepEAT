@@ -181,6 +181,9 @@ export class Film {
       permissions: sc.permissions ?? [],
     });
     await this.context.clock.install({ time: this.start });
+    // Horloge à l'arrêt : seul runFor la fait avancer. Sinon le temps réel s'y ajoute et le rendu, plus lent que
+    // l'aperçu, verrait les minuteries de l'app (toasts, détection, délais) partir trop tôt.
+    await this.context.clock.pauseAt(this.start.getTime() + 1);
     const user = { id: '7d4a1c52-3e8b-4f6a-9c21-5b0e8d3f4a17', email: 'camille@exemple.fr', ...(sc.user ?? {}) };
     const privacyVersion = /PRIVACY_VERSION = '([^']+)'/.exec(readFileSync(join(ROOT, 'src/cloud/privacy.ts'), 'utf8'))[1];
     this.mock = new MockSupabase({
