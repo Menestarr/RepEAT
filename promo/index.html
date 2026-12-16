@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<title>RepEAT, film</title>
+<style>
+  @font-face { font-family: 'Nunito'; src: url('/node_modules/@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2') format('woff2'); font-weight: 200 1000; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  @font-face { font-family: 'Nunito'; src: url('/node_modules/@fontsource-variable/nunito/files/nunito-latin-ext-wght-normal.woff2') format('woff2'); font-weight: 200 1000; }
+  :root { --cacao: #2a150b; --brown: #6b3a1f; --caramel: #a0511a; --gold: #e2a66b; --cream: #fbf6f0; --ink: #2b1a10; --muted: #7a5a45;
+    --ok: #3f7a22; --prot: #c2452d; --carb: #e0a526; --fat: #4e8a3e; --surface: #fffdf9; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+  body { font-family: 'Nunito', 'Noto Color Emoji', sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+  #stage { position: relative; width: 1080px; height: 1920px; overflow: hidden; background: var(--cacao); }
+  .scene { position: absolute; inset: 0; overflow: hidden; display: none; }
+  .abs { position: absolute; }
+  .layer { position: absolute; inset: 0; }
+  .center { left: 0; right: 0; text-align: center; }
+  em { font-style: normal; }
+  .w { display: inline-block; white-space: pre; will-change: transform; }
+  .emo { font-family: 'Noto Color Emoji'; font-weight: 400; line-height: 1; }
+  .num { font-variant-numeric: tabular-nums; }
+  .blob { position: absolute; border-radius: 50%; filter: blur(90px); }
+  #grain { position: absolute; inset: 0; z-index: 100; pointer-events: none; opacity: .07; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.2 0'/></filter><rect width='300' height='300' filter='url(%23n)'/></svg>"); }
+  #vignette { position: absolute; inset: 0; z-index: 99; pointer-events: none; background: radial-gradient(120% 90% at 50% 45%, transparent 55%, rgba(20,8,2,.35) 100%); }
+  #fade { position: absolute; inset: 0; z-index: 101; background: #000; opacity: 0; pointer-events: none; }
+  #flash { position: absolute; inset: 0; z-index: 98; background: #fff; opacity: 0; pointer-events: none; }
+
+  /* S1 problème */
+  #s1 { background: radial-gradient(90% 60% at 50% 42%, #4a2614 0%, #24110a 60%, #140904 100%); }
+  .math { position: absolute; color: #e2a66b; font-weight: 800; white-space: nowrap; }
+  .word { position: absolute; left: 0; right: 0; top: 0; text-align: center; font-size: 150px; font-weight: 1000; color: var(--cream); letter-spacing: -.02em; line-height: 1; }
+  #s1 .stmt { top: 760px; font-size: 96px; font-weight: 900; line-height: 1.12; color: var(--cream); letter-spacing: -.015em; }
+  #s1 .stmt em { color: var(--gold); }
+
+  /* S2 question + balance */
+  #s2 { background: radial-gradient(100% 70% at 50% 30%, #fffaf3 0%, #f6e7d6 60%, #eed7bf 100%); }
+  #s2 .q { font-weight: 900; color: var(--ink); letter-spacing: -.02em; line-height: 1; }
+  #scale { left: 190px; top: 1120px; width: 700px; height: 330px; border-radius: 70px; background: linear-gradient(160deg, #ffffff, #efe4d8);
+    box-shadow: 0 50px 90px -30px rgba(107,58,31,.45), inset 0 -10px 0 rgba(107,58,31,.08); }
+  #scale .lcd { position: absolute; left: 70px; right: 70px; top: 60px; height: 170px; border-radius: 34px; background: #1c140f;
+    box-shadow: inset 0 6px 18px rgba(0,0,0,.6); display: flex; align-items: center; justify-content: flex-end; padding-right: 50px;
+    color: #c8f59a; font-size: 128px; font-weight: 800; text-shadow: 0 0 24px rgba(200,245,154,.55); }
+  #scale .lcd small { font-size: 70px; margin-left: 18px; opacity: .85; }
+  #scale .feet { position: absolute; bottom: 34px; left: 0; right: 0; display: flex; justify-content: center; gap: 40px; }
+  #scale .feet i { width: 70px; height: 16px; border-radius: 8px; background: rgba(107,58,31,.15); }
+
+  /* Icône */
+  .icon { position: absolute; }
+  .brand { font-size: 200px; font-weight: 1000; letter-spacing: -.03em; color: var(--cream); line-height: 1; }
+  .brand .g { color: var(--gold); }
+  .tagline { font-size: 56px; font-weight: 800; color: #f3dcc4; }
+  .tagline em { color: var(--gold); }
+  .ray { position: absolute; width: 10px; border-radius: 5px; background: linear-gradient(to top, rgba(226,166,107,0), #f2c28f); transform-origin: 50% 100%; }
+  #s3, #s9 { background: radial-gradient(90% 60% at 50% 42%, #8a4b2b 0%, #5c3019 45%, #2a150b 100%); }
+
+  /* Cartes façon app */
+  .card { position: absolute; background: var(--surface); border-radius: 56px; box-shadow: 0 60px 120px -40px rgba(107,58,31,.45), 0 4px 0 rgba(107,58,31,.04); }
+  .tile { display: grid; place-items: center; border-radius: 30px; }
+  .headline { position: absolute; left: 70px; right: 70px; font-size: 104px; font-weight: 1000; line-height: 1.04; letter-spacing: -.025em; color: var(--ink); }
+  .headline em { color: var(--caramel); }
+  .light .headline { color: var(--cream); }
+  .light .headline em { color: var(--gold); }
+
+  /* S4 kcal -> grammes */
+  #s4, #s5, #s7 { background: radial-gradient(110% 70% at 20% 0%, #fffaf3 0%, #f8ecdf 45%, #f0dcc6 100%); }
+  .stepbtn { position: absolute; width: 150px; height: 150px; border-radius: 50%; display: grid; place-items: center; font-size: 96px; font-weight: 700; line-height: 1; }
+  .ripple { position: absolute; width: 150px; height: 150px; border-radius: 50%; border: 6px solid var(--caramel); opacity: 0; }
+  .kval { position: absolute; left: 0; right: 0; top: 0; text-align: center; font-size: 190px; font-weight: 1000; letter-spacing: -.03em; line-height: 1; }
+  .row { position: absolute; left: 50px; right: 50px; height: 130px; display: flex; align-items: center; gap: 30px; }
+  .row .tile { width: 110px; height: 110px; font-size: 64px; border-radius: 34px; }
+  .row .nm { flex: 1; font-size: 50px; font-weight: 800; }
+  .row .g { font-size: 82px; font-weight: 1000; letter-spacing: -.02em; }
+  .row .g small { font-size: 48px; font-weight: 800; color: var(--muted); margin-left: 8px; }
+  .row + .row { }
+  .sep { position: absolute; left: 50px; right: 50px; height: 3px; background: #f0e2d3; }
+
+  /* S5 journée */
+  .meal-label { position: absolute; left: 80px; right: 80px; display: flex; justify-content: space-between; font-size: 32px; font-weight: 900; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+  .entry { position: absolute; left: 60px; right: 60px; height: 150px; border-radius: 44px; background: var(--surface); box-shadow: 0 30px 60px -30px rgba(107,58,31,.35);
+    display: flex; align-items: center; gap: 28px; padding: 0 40px 0 25px; }
+  .entry .tile { width: 104px; height: 104px; font-size: 60px; }
+  .entry .tx { flex: 1; }
+  .entry .nm { font-size: 42px; font-weight: 900; line-height: 1.1; }
+  .entry .mc { font-size: 30px; font-weight: 700; color: var(--muted); margin-top: 6px; }
+  .entry .kc { text-align: right; font-size: 64px; font-weight: 1000; line-height: 1; }
+  .entry .kc small { display: block; font-size: 28px; font-weight: 700; color: var(--muted); }
+  .mring { position: absolute; width: 140px; text-align: center; }
+  .mring .lab { font-size: 32px; font-weight: 800; margin-top: 10px; }
+  .mring .lab b { font-weight: 1000; }
+  .mring .lab span { color: var(--muted); font-size: 26px; }
+
+  /* S6 recettes */
+  #s6 { background: radial-gradient(90% 60% at 50% 55%, #5a2f19 0%, #3a1d0e 50%, #1e0f07 100%); }
+  .rcard { position: absolute; width: 640px; height: 230px; border-radius: 48px; background: var(--surface); display: flex; align-items: center; gap: 30px; padding: 0 36px;
+    box-shadow: 0 40px 70px -30px rgba(0,0,0,.55); }
+  .rcard .tile { width: 140px; height: 140px; font-size: 80px; border-radius: 40px; flex: none; }
+  .rcard .nm { font-size: 42px; font-weight: 900; line-height: 1.1; }
+  .rcard .mc { font-size: 30px; font-weight: 700; color: var(--muted); margin-top: 8px; }
+  .chip { position: absolute; border-radius: 999px; font-weight: 900; }
+
+  /* S7 série */
+  .cell { position: absolute; width: 104px; height: 104px; border-radius: 50%; display: grid; place-items: center; font-size: 38px; font-weight: 900; }
+  .badge { position: absolute; width: 214px; height: 240px; border-radius: 44px; background: var(--surface); box-shadow: 0 30px 60px -28px rgba(107,58,31,.45);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+  .badge .emo { font-size: 96px; }
+  .badge b { font-size: 30px; font-weight: 900; text-align: center; line-height: 1.1; }
+  .conf { position: absolute; width: 22px; height: 12px; border-radius: 3px; }
+
+  /* S8 rafale */
+  .hit { position: absolute; inset: 0; }
+  .hit .emo { position: absolute; left: 0; right: 0; top: 560px; text-align: center; font-size: 260px; }
+  .hit .t { position: absolute; left: 60px; right: 60px; top: 900px; text-align: center; font-size: 132px; font-weight: 1000; line-height: 1.02; letter-spacing: -.03em; color: var(--cream); }
+  #s8 .kicker { position: absolute; left: 0; right: 0; top: 300px; text-align: center; font-size: 52px; font-weight: 900; letter-spacing: .2em; color: rgba(251,246,240,.75); text-transform: uppercase; z-index: 5; }
+
+  /* S9 fin */
+  .cta { position: absolute; left: 140px; right: 140px; border-radius: 46px; padding: 34px 30px; text-align: center; background: rgba(255,255,255,.09); border: 3px solid rgba(255,255,255,.18);
+    color: #fbeee0; font-size: 44px; font-weight: 800; line-height: 1.4; }
+  .cta b { color: var(--gold); }
+  .dust { position: absolute; border-radius: 50%; background: #f5c993; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <!-- S1 -->
+  <section class="scene" id="s1"><div class="layer" id="s1math"></div><div class="layer" id="s1words"></div>
+    <div class="abs center stmt" id="s1stmt"></div></section>
+  <!-- S2 -->
+  <section class="scene" id="s2">
+    <div class="blob" style="width:520px;height:520px;background:#f3c69a;left:-180px;top:300px;opacity:.6"></div>
+    <div class="blob" style="width:480px;height:480px;background:#eab2a0;right:-160px;top:1300px;opacity:.5"></div>
+    <div class="layer" id="s2in">
+      <div class="abs center q" id="q1" style="top:420px;font-size:86px"></div>
+      <div class="abs center q" id="q2" style="top:620px;font-size:250px;color:var(--caramel);letter-spacing:-.04em"></div>
+      <div class="abs" id="scale"><div class="lcd num" id="lcd">0<small>g</small></div><div class="feet"><i></i><i></i></div></div>
+    </div>
+  </section>
+  <!-- S3 -->
+  <section class="scene light" id="s3"><div class="layer" id="s3in">
+    <div class="layer" id="s3rays"></div>
+    <div class="icon" id="s3icon"></div>
+    <div class="abs center brand" id="s3brand"></div>
+    <div class="abs center tagline" id="s3tag"></div>
+  </div></section>
+  <!-- S4 -->
+  <section class="scene" id="s4">
+    <div class="blob" style="width:600px;height:600px;background:#f6c793;right:-220px;top:120px;opacity:.55"></div>
+    <div class="blob" style="width:520px;height:520px;background:#cfe0b8;left:-220px;top:1350px;opacity:.5"></div>
+    <div class="layer" id="s4in">
+      <div class="headline" id="s4hA" style="top:190px"></div>
+      <div class="headline" id="s4hB" style="top:190px"></div>
+      <div class="card" id="s4card" style="left:90px;width:900px;top:600px;height:560px">
+        <div class="abs" style="left:50px;top:50px;display:flex;align-items:center;gap:28px">
+          <div class="tile emo" style="width:110px;height:110px;font-size:64px;background:#f6ddd5">🍗</div>
+          <div style="font-size:50px;font-weight:900;line-height:1.1">Bowl poulet,<br>riz &amp; brocoli</div>
+        </div>
+        <div class="abs" style="left:0;right:0;top:220px;height:280px" id="s4stepper">
+          <div class="stepbtn" id="s4minus" style="left:60px;top:40px;background:#f6e3d0;color:var(--caramel)">−</div>
+          <div class="abs" style="left:230px;right:230px;top:30px;height:200px;overflow:hidden" id="s4kwin">
+            <div class="kval num" id="s4k0"></div><div class="kval num" id="s4k1"></div>
+          </div>
+          <div class="abs center" style="top:220px;font-size:44px;font-weight:800;color:var(--muted)">kcal</div>
+          <div class="ripple" id="s4rip" style="right:60px;top:40px"></div>
+          <div class="stepbtn" id="s4plus" style="right:60px;top:40px;background:var(--caramel);color:#fff">+</div>
+        </div>
+        <div class="abs" id="s4rows" style="left:0;right:0;top:520px;height:0;overflow:hidden"></div>
+      </div>
+      <div class="abs center" id="s4foot" style="top:1700px;font-size:50px;font-weight:800;color:var(--muted)">Les grammes suivent. <span style="color:var(--caramel)">Tout seuls.</span></div>
+    </div>
+  </section>
+  <!-- S5 -->
+  <section class="scene" id="s5">
+    <div class="blob" style="width:620px;height:620px;background:#f6c793;left:-260px;top:520px;opacity:.5"></div>
+    <div class="blob" style="width:520px;height:520px;background:#cfe0b8;right:-200px;top:200px;opacity:.55"></div>
+    <div class="layer" id="s5in">
+      <div class="headline" id="s5h" style="top:150px"></div>
+      <div class="card" id="s5hero" style="left:60px;width:960px;top:470px;height:430px"></div>
+      <div class="layer" id="s5list"></div>
+      <div class="layer" id="s5burst"></div>
+    </div>
+  </section>
+  <!-- S6 -->
+  <section class="scene light" id="s6"><div class="layer" id="s6in">
+    <div class="layer" id="s6rows" style="perspective:1600px"></div>
+    <div class="abs" style="left:0;right:0;top:0;height:640px;background:linear-gradient(#2a150b 70%,rgba(42,21,11,0))"></div>
+    <div class="abs" style="left:0;right:0;bottom:0;height:420px;background:linear-gradient(rgba(30,15,7,0),#1e0f07 70%)"></div>
+    <div class="headline" id="s6h" style="top:180px"></div><div class="headline" id="s6h2" style="top:300px;font-size:84px;color:var(--gold)"></div>
+    <div class="chip" id="s6chip" style="left:150px;right:150px;top:1620px;padding:30px 20px;text-align:center;font-size:44px;color:var(--cream);background:rgba(255,255,255,.1);border:3px solid rgba(255,255,255,.16)">
+      🔎 Plus de 3 000 aliments Ciqual intégrés</div>
+  </div></section>
+  <!-- S7 -->
+  <section class="scene" id="s7">
+    <div class="blob" id="s7glow" style="width:700px;height:700px;background:#ffb36b;left:190px;top:40px;opacity:.55"></div>
+    <div class="layer" id="s7in">
+      <div class="abs center emo" id="s7flame" style="top:150px;font-size:250px">🔥</div>
+      <div class="abs" id="s7numwin" style="left:240px;right:240px;top:400px;height:330px;overflow:hidden">
+        <div class="abs center num" id="s7n0" style="font-size:320px;font-weight:1000;color:var(--caramel);line-height:1;letter-spacing:-.04em">21</div>
+        <div class="abs center num" id="s7n1" style="font-size:320px;font-weight:1000;color:var(--caramel);line-height:1;letter-spacing:-.04em">22</div>
+      </div>
+      <div class="abs center" id="s7lab" style="top:735px;font-size:56px;font-weight:900;color:var(--muted)">jours de suite</div>
+      <div class="layer" id="s7grid"></div>
+      <div class="layer" id="s7badges"></div>
+      <div class="abs center" id="s7txt" style="top:1800px;font-size:66px;font-weight:1000;letter-spacing:-.02em">Et ça devient <span style="color:var(--caramel)">une habitude.</span></div>
+      <div class="layer" id="s7conf"></div>
+    </div>
+  </section>
+  <!-- S8 -->
+  <section class="scene" id="s8"><div class="kicker" id="s8k">Et aussi</div><div class="layer" id="s8hits"></div></section>
+  <!-- S9 -->
+  <section class="scene light" id="s9"><div class="layer" id="s9dust"></div><div class="layer" id="s9in">
+    <div class="layer" id="s9rays"></div>
+    <div class="icon" id="s9icon"></div>
+    <div class="abs center brand" id="s9brand"></div>
+    <div class="abs center tagline" id="s9tag" style="font-size:66px;color:var(--cream)"></div>
+    <div class="cta" id="s9cta">Ouvre-la dans Safari,<br><b>Partager</b> › <b>Sur l’écran d’accueil</b></div>
+  </div></section>
+  <div id="flash"></div><div id="vignette"></div><div id="grain"></div><div id="fade"></div>
+</div>
+<script>
+// ---------- Moteur : chaque image est une fonction pure du temps t (secondes) ----------
+const $ = (s) => document.querySelector(s);
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const E = {
+  lin: (p) => p,
+  out: (p) => 1 - Math.pow(1 - p, 3),
+  out5: (p) => 1 - Math.pow(1 - p, 5),
+  in: (p) => p * p * p,
+  io: (p) => (p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2),
+  expo: (p) => (p >= 1 ? 1 : 1 - Math.pow(2, -10 * p)),
+  back: (p) => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); },
+  spring: (p) => (p >= 1 ? 1 : 1 - Math.exp(-6.5 * p) * Math.cos(10.5 * p)),
+};
+const P = (t, t0, d, e = 'out') => E[e](clamp((t - t0) / d));
+const L = (a, b, p) => a + (b - a) * p;
+const bump = (t, t0, d) => (t < t0 || t > t0 + d ? 0 : Math.sin(Math.PI * (t - t0) / d));
+function S(el, o) {
+  const { x = 0, y = 0, s = 1, sx, sy, r = 0, rx = 0, ry = 0, skx = 0 } = o;
+  el.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) rotate(${r.toFixed(2)}deg) skewX(${skx.toFixed(2)}deg) scale(${(sx ?? s).toFixed(4)},${(sy ?? s).toFixed(4)})`;
+  if (o.o !== undefined) el.style.opacity = clamp(o.o).toFixed(3);
+  if (o.blur !== undefined) el.style.filter = o.blur > 0.15 ? `blur(${o.blur.toFixed(2)}px)` : 'none';
+}
+function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const fmt = (n) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00A0');
+function el(tag, cls, html, parent, style) { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; if (style) e.style.cssText = style; parent.appendChild(e); return e; }
+// Texte mot par mot : renvoie les spans.
+function words(container, html) {
+  container.innerHTML = html.replace(/(<em>|<\/em>|<br>)|([^\s<]+)/g, (m, tag, w) => (tag ? tag : `<span class="w">${w}</span>`));
+  return [...container.querySelectorAll('.w')];
+}
+function popWords(ws, t, t0, step = .06, d = .5, dy = 70) {
+  ws.forEach((w, i) => { const p = P(t, t0 + i * step, d, 'back'); const q = P(t, t0 + i * step, d * .6, 'out'); S(w, { y: (1 - p) * dy, o: q, blur: (1 - q) * 10 }); });
+}
+function iconSVG(id) {
+  return `<svg id="${id}" width="380" height="380" viewBox="0 0 100 100" style="overflow:visible;filter:drop-shadow(0 30px 40px rgba(0,0,0,.45))">
+    <rect class="sq" width="100" height="100" rx="22" fill="#6b3a1f"/>
+    <circle cx="50" cy="50" r="34" fill="none" stroke="#4e2a16" stroke-width="9"/>
+    <circle class="arc" cx="50" cy="50" r="34" fill="none" stroke="#e2a66b" stroke-width="9" stroke-linecap="round" stroke-dasharray="213.63 213.63" transform="rotate(-90 50 50)"/>
+    <g class="R" style="transform-origin:50px 50px"><path fill="#f8f1e8" d="M64.03 45.85Q64.03 47.9 63.09 49.59Q62.14 51.28 60.39 52.43Q58.63 53.59 56.18 54.03Q55.09 54.23 54.19 54.46Q53.29 54.7 52.38 54.88Q51.47 55.06 50.31 55.06Q48.95 55.06 47.77 54.87Q46.6 54.68 45.66 54.33Q44.72 53.98 43.95 53.5L44 50.96Q44.6 51.38 45.29 51.67Q45.98 51.95 46.81 52.1Q47.64 52.25 48.65 52.25Q51.4 52.25 52.93 50.73Q54.47 49.22 54.47 46.05Q54.47 43.63 53.55 41.75Q52.62 39.86 50.98 38.78Q49.35 37.7 47.23 37.7H46.1V61.38Q46.1 61.92 46.32 62.24Q46.54 62.57 47.02 62.77L47.88 63.07Q48.51 63.37 48.73 63.7Q48.95 64.03 48.95 64.56Q48.95 65.9 47.23 65.9H35.33Q34.45 65.9 34.03 65.53Q33.61 65.17 33.61 64.56Q33.61 63.48 34.68 63.07L35.64 62.77Q36.21 62.56 36.49 62.24Q36.76 61.92 36.76 61.38V39.62Q36.76 39.08 36.49 38.75Q36.21 38.41 35.64 38.23L34.68 37.93Q33.61 37.52 33.61 36.44Q33.61 35.81 34.03 35.46Q34.45 35.1 35.33 35.1H47.58Q52.9 35.1 56.57 36.46Q60.24 37.82 62.14 40.24Q64.03 42.66 64.03 45.85ZM49.51 53.95 58.57 52.93 63.67 61.53Q64.07 62.18 64.41 62.53Q64.76 62.87 65.32 63.1Q65.89 63.35 66.14 63.69Q66.39 64.03 66.39 64.56Q66.39 65.17 65.97 65.53Q65.55 65.9 64.66 65.9H54.1Q52.46 65.9 52.46 64.56Q52.46 64.23 52.6 63.97Q52.75 63.71 53.08 63.51L53.46 63.32Q53.87 63.04 53.93 62.75Q53.98 62.45 53.69 61.88Z"/></g></svg>`;
+}
+const scenes = [];
+function scene(id, t0, t1, setup, update) { const root = $('#' + id); setup && setup(root); scenes.push({ root, t0, t1, update }); }
+
+// ---------- S1 : le problème (0 - 4,25) ----------
+scene('s1', 0, 4.25, () => {
+  const r = rng(7), box = $('#s1math');
+  const bits = ['× 1,37', '÷ 100', '137 g ?', '+ 12 kcal', '= ?', 'kcal / 100 g', '38 % ?', '× 4', '÷ 9', '243 − 87', 'g ou ml ?', '≈ 412', '+ 15 g', '1 portion = ?', 'x ÷ 3,5', '(150 × 1,1)', '9 kcal/g', '? g', '1 900 − 1 347', '× 0,85'];
+  window.s1m = bits.map((b, i) => { const e = el('div', 'math', b, box); e.dataset.x = 40 + r() * 820; e.dataset.y = 120 + r() * 1700; e.dataset.f = 44 + r() * 46; e.dataset.o = .1 + r() * .22; e.dataset.ph = r() * 10; e.dataset.v = 30 + r() * 60; e.style.fontSize = e.dataset.f + 'px'; return e; });
+  const wbox = $('#s1words');
+  window.s1w = ['Peser.', 'Calculer.', 'Diviser.', 'Noter.', 'Recalculer.'].map((w, i) => el('div', 'word', w, wbox, i === 4 ? 'color:#ef8a55' : ''));
+  window.s1s = words($('#s1stmt'), 'Compter ses calories,<br>c’est un <em>deuxième</em> <em>job.</em>');
+}, (t) => {
+  const chaos = P(t, .3, 2.3, 'in');
+  s1m.forEach((e, i) => {
+    const ph = +e.dataset.ph, j = 2 + chaos * 16;
+    const fadeOut = P(t, 2.4, .5);
+    S(e, { x: +e.dataset.x + Math.sin(t * 23 + ph) * j * .6, y: +e.dataset.y - t * +e.dataset.v + Math.cos(t * 19 + ph) * j * .5, r: Math.sin(t * 3 + ph) * (4 + chaos * 10), o: (+e.dataset.o) * (.3 + chaos * .7) * (1 - fadeOut * .8) });
+  });
+  const times = [0, .5, 1, 1.5, 2];
+  s1w.forEach((w, i) => {
+    const p = P(t, times[i], .3, 'expo');
+    let n = 0; for (let j = i + 1; j < times.length; j++) n += P(t, times[j], .3, 'out');
+    const k = P(t, 2.45, .35, 'in');
+    const shake = i === 4 ? Math.sin(t * 60) * 7 * bump(t, 2.0, .45) : 0;
+    S(w, { x: shake, y: 850 - n * 165 + (1 - p) * 30 - k * 120, s: L(1.6, 1, p) * (1 - .14 * n), o: p * Math.max(0, 1 - .32 * n) * (1 - k), blur: (1 - p) * 16 + n * 1.6 + k * 18 });
+  });
+  popWords(s1s, t, 2.65, .07, .5, 80);
+  const out = P(t, 3.9, .35, 'in');
+  S($('#s1stmt'), { s: 1 + out * .25, o: 1 - out, blur: out * 14 });
+});
+
+// ---------- S2 : et si... (3,85 - 6,2) ----------
+scene('s2', 3.85, 6.2, () => {
+  window.q1 = words($('#q1'), 'Et si tu n’avais plus<br>qu’à…');
+  window.q2 = words($('#q2'), 'peser ?');
+}, (t) => {
+  const R = L(0, 1500, P(t, 3.85, .45, 'expo'));
+  $('#s2').style.clipPath = `circle(${R}px at 540px 960px)`;
+  popWords(q1, t, 4.0, .07, .45, 60);
+  q2.forEach((w, i) => { const p = P(t, 4.5 + i * .1, .55, 'back'); S(w, { y: (1 - p) * 120, s: L(.6, 1, p), o: P(t, 4.5 + i * .1, .25), blur: (1 - P(t, 4.5 + i * .1, .3)) * 14 }); });
+  const sp = P(t, 4.65, .55, 'back');
+  const v = 185 * P(t, 4.85, .75, 'out5');
+  $('#lcd').innerHTML = fmt(v) + '<small>g</small>';
+  $('#lcd').style.filter = `brightness(${1 + bump(t, 5.6, .25) * .8})`;
+  S($('#scale'), { y: (1 - sp) * 260 + bump(t, 4.85, .3) * 8, o: P(t, 4.65, .2), s: L(.85, 1, sp) });
+  const out = P(t, 5.85, .35, 'in');
+  S($('#s2in'), { s: 1 + out * .1, o: 1 - out * .6, blur: out * 8 });
+});
+
+// ---------- Logo (S3 et S9) ----------
+function setupLogo(prefix, tag) {
+  $(`#${prefix}icon`).innerHTML = iconSVG(prefix + 'svg');
+  const b = $(`#${prefix}brand`);
+  b.innerHTML = [...'RepEAT'].map((c, i) => `<span class="w${i > 2 ? ' g' : ''}">${c}</span>`).join('');
+  const rays = $(`#${prefix}rays`);
+  for (let i = 0; i < 18; i++) el('div', 'ray', '', rays, `left:535px;height:120px;`);
+  return { letters: [...b.querySelectorAll('.w')], tag: words($(`#${prefix}tag`), tag) };
+}
+function updateLogo(prefix, L0, t, t0, cy) {
+  const icon = $(`#${prefix}icon`), svg = $(`#${prefix}svg`);
+  const ps = P(t, t0, .55, 'back');
+  const up = P(t, t0 + .7, .55, 'io');
+  const size = L(1, .62, up);
+  icon.style.left = '350px'; icon.style.top = (cy - 190) + 'px';
+  S(icon, { s: ps * size, r: (1 - ps) * -25, y: -up * 330, o: P(t, t0, .15) });
+  svg.querySelector('.arc').setAttribute('stroke-dashoffset', L(213.63, 47, P(t, t0 + .1, .75, 'io')).toFixed(2));
+  const pr = P(t, t0 + .35, .45, 'back');
+  svg.querySelector('.R').style.transform = `scale(${pr})`;
+  // rayons
+  [...$(`#${prefix}rays`).children].forEach((r, i) => {
+    const a = i / 18 * 360, p = P(t, t0 + .35, .7, 'out');
+    r.style.top = (cy - 120) + 'px';
+    r.style.transform = `translateY(${-up * 330}px) rotate(${a}deg) translateY(${-150 - p * 260}px) scaleY(${(1 - p) * 1.2 + .1})`;
+    r.style.opacity = (bump(t, t0 + .35, .7)).toFixed(3);
+  });
+  const by = cy + 40;
+  $(`#${prefix}brand`).style.top = by + 'px';
+  L0.letters.forEach((w, i) => { const p = P(t, t0 + .8 + i * .055, .55, 'back'); S(w, { y: (1 - p) * 140, o: P(t, t0 + .8 + i * .055, .2), s: L(.5, 1, p), r: (1 - p) * (i % 2 ? 12 : -12) }); });
+  $(`#${prefix}tag`).style.top = (by + 260) + 'px';
+  popWords(L0.tag, t, t0 + 1.3, .08, .5, 50);
+}
+let logo3;
+scene('s3', 5.85, 8.25, () => { logo3 = setupLogo('s3', 'Tes repas. <em>Tes</em> <em>grammes.</em> Ta cible.'); }, (t) => {
+  const R = L(0, 1700, P(t, 5.85, .5, 'expo'));
+  $('#s3').style.clipPath = `circle(${R}px at 540px 1285px)`;
+  updateLogo('s3', logo3, t, 6.0, 900);
+  const out = P(t, 7.95, .3, 'in');
+  S($('#s3in'), { s: 1 + out * .5, o: 1 - out, blur: out * 20 });
+});
+
+// ---------- S4 : kcal -> grammes (7,95 - 14,25) ----------
+const taps = [8.75, 9.25, 9.75, 10.25, 12.0, 12.5];
+const kv = [400, 450, 500, 550, 600, 650, 700];
+const rows = [['🍗', 'Poulet, filet', 185, '#f6ddd5'], ['🍚', 'Riz blanc', 97, '#f8ead0'], ['🥦', 'Brocoli', 185, '#dfeccf']];
+scene('s4', 7.95, 14.25, () => {
+  window.hA = words($('#s4hA'), 'Tu choisis<br>les <em>kcal.</em>');
+  window.hB = words($('#s4hB'), 'RepEAT te donne<br>les <em>grammes.</em>');
+  const box = $('#s4rows');
+  window.s4r = rows.map((r, i) => {
+    if (i) el('div', 'sep', '', box, `top:${i * 140 + 10}px`);
+    return el('div', 'row', `<div class="tile emo" style="background:${r[3]}">${r[0]}</div><div class="nm">${r[1]}</div><div class="g num"><span>0</span><small>g</small></div>`, box, `top:${i * 140 + 15}px`);
+  });
+}, (t) => {
+  S($('#s4'), { o: P(t, 7.95, .3) });
+  S($('#s4in'), { s: L(1.08, 1, P(t, 7.95, .6, 'out')) + (t - 8) * .004 });
+  popWords(hA, t, 8.05, .07, .5, 70);
+  const outA = P(t, 10.25, .3, 'in');
+  hA.forEach((w) => { w.style.opacity = (parseFloat(w.style.opacity) * (1 - outA)).toFixed(3); });
+  S($('#s4hA'), { y: -outA * 60, blur: outA * 10 });
+  popWords(hB, t, 10.45, .07, .5, 70);
+  // carte
+  const ce = P(t, 8.15, .8, 'spring');
+  const grow = P(t, 10.45, .55, 'io');
+  const card = $('#s4card');
+  card.style.height = L(560, 1010, grow) + 'px';
+  S(card, { y: (1 - ce) * 500 - grow * 80, rx: (1 - ce) * 35 + Math.cos(t * .7) * 2.5, ry: Math.sin(t * .9) * 3.5, o: P(t, 8.15, .25) });
+  card.parentElement.style.perspective = '1800px';
+  $('#s4rows').style.height = L(0, 440, grow) + 'px';
+  // compteur
+  let k = -1; taps.forEach((tp, i) => { if (t >= tp) k = i; });
+  const k0 = $('#s4k0'), k1 = $('#s4k1');
+  if (k < 0) { k0.textContent = kv[0]; S(k0, { y: 0, o: 1 }); S(k1, { o: 0 }); }
+  else {
+    const p = P(t, taps[k], .28, 'out');
+    k0.textContent = kv[k]; k1.textContent = kv[k + 1];
+    S(k0, { y: -p * 210, o: 1 - P(t, taps[k], .14, 'out'), blur: p * 6 }); S(k1, { y: (1 - p) * 210, o: p, blur: (1 - p) * 6 });
+  }
+  let press = 0, rip = 0, ripP = 0;
+  taps.forEach((tp) => { press = Math.max(press, bump(t, tp - .06, .24)); const q = clamp((t - tp) / .55); if (t >= tp && q < 1) { rip = 1; ripP = E.out(q); } });
+  S($('#s4plus'), { s: 1 - press * .14 });
+  S($('#s4rip'), { s: L(1, 2.1, ripP), o: rip ? (1 - ripP) * .7 : 0 });
+  // grammes
+  const kEff = k < 0 ? kv[0] : L(kv[k], kv[k + 1], P(t, taps[k], .35, 'out'));
+  s4r.forEach((r, i) => {
+    const c = P(t, 10.75 + i * .17, .7, 'out');
+    const ins = P(t, 10.65 + i * .17, .55, 'back');
+    S(r, { x: (1 - ins) * 160, o: P(t, 10.65 + i * .17, .25) });
+    r.querySelector('span').textContent = fmt(rows[i][2] * kEff / 600 * c);
+    const hl = Math.max(bump(t, 12.0, .5), bump(t, 12.5, .5));
+    const g = r.querySelector('.g');
+    g.style.color = hl > .2 ? 'var(--caramel)' : 'var(--ink)';
+    S(g, { s: 1 + hl * .1 });
+  });
+  const fp = P(t, 12.15, .5, 'back');
+  S($('#s4foot'), { y: (1 - fp) * 40, o: P(t, 12.15, .3) });
+  // sortie : panoramique rapide
+  const out = P(t, 13.95, .3, 'in');
+  S($('#s4in'), { x: -out * 1100, blur: out * 24, s: L(1, 1, 0) + (t - 8) * .004 });
+});
+
+// ---------- S5 : la journée (13,95 - 20,25) ----------
+const meals = [
+  ['☕ Petit-déjeuner', '🥣', 'Porridge banane & whey', 500, [37, 63, 9], '#f8e7c4'],
+  ['🍽️ Déjeuner', '🍗', 'Bowl poulet, riz & brocoli', 600, [55, 79, 4], '#f6ddd5'],
+  ['🍪 Goûter', '🫐', 'Skyr fruits rouges', 250, [21, 17, 9], '#f3d6df'],
+  ['🌙 Dîner', '🐟', 'Saumon & patate douce', 550, [48, 53, 13], '#f6ddd5'],
+];
+const dropT = [14.6, 15.1, 15.6, 16.1];
+const RING_C = 2 * Math.PI * 150;
+scene('s5', 13.95, 20.25, () => {
+  window.h5 = words($('#s5h'), 'Ta journée,<br><em>pile</em> dans ta cible.');
+  $('#s5hero').innerHTML = `
+    <svg class="abs" style="left:40px;top:35px" width="360" height="360" viewBox="0 0 360 360">
+      <circle cx="180" cy="180" r="150" fill="none" stroke="#f3e6d8" stroke-width="36"/>
+      <circle id="s5arc" cx="180" cy="180" r="150" fill="none" stroke="#a0511a" stroke-width="36" stroke-linecap="round" stroke-dasharray="${RING_C} ${RING_C}" stroke-dashoffset="${RING_C}" transform="rotate(-90 180 180)"/>
+    </svg>
+    <div class="abs" id="s5c1" style="left:40px;top:35px;width:360px;height:360px;display:flex;flex-direction:column;align-items:center;justify-content:center">
+      <div class="num" id="s5rem" style="font-size:96px;font-weight:1000;letter-spacing:-.03em;line-height:1">1 900</div>
+      <div style="font-size:32px;font-weight:700;color:var(--muted);margin-top:6px">kcal restantes</div></div>
+    <div class="abs" id="s5c2" style="left:40px;top:35px;width:360px;height:360px;display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:0">
+      <div class="emo" style="font-size:84px">🎯</div>
+      <div style="font-size:92px;font-weight:1000;color:var(--ok);line-height:1;letter-spacing:-.03em">Pile</div>
+      <div style="font-size:28px;font-weight:800;color:var(--muted);margin-top:6px">objectif atteint</div></div>
+    <div class="abs num" style="left:450px;top:60px;white-space:nowrap"><span id="s5eat" style="font-size:76px;font-weight:1000;letter-spacing:-.02em">0</span>
+      <span style="font-size:42px;font-weight:700;color:var(--muted);margin-left:14px">/ 1 900 kcal</span></div>
+    <div id="s5macros"></div>`;
+  const mbox = $('#s5macros');
+  window.s5m = [['🥩', 'var(--prot)', 140, '#f6dcd5'], ['🍚', 'var(--carb)', 200, '#f8ead0'], ['🥑', 'var(--fat)', 60, '#e1ecd8']].map((m, i) => {
+    const C = 2 * Math.PI * 48;
+    return el('div', 'mring', `<svg width="140" height="140" viewBox="0 0 140 140"><circle cx="70" cy="70" r="48" fill="${m[3]}" stroke="${m[3]}" stroke-width="18"/><circle class="a" cx="70" cy="70" r="48" fill="none" stroke="${m[1]}" stroke-width="18" stroke-linecap="round" stroke-dasharray="${C} ${C}" stroke-dashoffset="${C}" transform="rotate(-90 70 70)"/>
+      <text x="70" y="72" text-anchor="middle" dominant-baseline="central" font-size="52" font-family="Noto Color Emoji">${m[0]}</text></svg><div class="lab num"><b>0</b><span>/${m[2]} g</span></div>`, mbox, `left:${450 + i * 170}px;top:180px`);
+  });
+  const list = $('#s5list');
+  window.s5e = meals.map((m, i) => {
+    const top = 960 + i * 228;
+    const lab = el('div', 'meal-label', `<span>${m[0]}</span><span>${m[3]} kcal</span>`, list, `top:${top}px`);
+    const e = el('div', 'entry', `<div class="tile emo" style="background:${m[5]}">${m[1]}</div><div class="tx"><div class="nm">${m[2]}</div>
+      <div class="mc">🥩 ${m[4][0]}  🍚 ${m[4][1]}  🥑 ${m[4][2]} g</div></div><div class="kc">${m[3]}<small>kcal</small></div>`, list, `top:${top + 50}px`);
+    return [lab, e];
+  });
+  const bb = $('#s5burst');
+  window.s5b = Array.from({ length: 16 }, (_, i) => el('div', '', '', bb, `position:absolute;left:0;top:0;width:${i % 2 ? 18 : 26}px;height:${i % 2 ? 18 : 26}px;border-radius:50%;background:${['#3f7a22', '#e0a526', '#c2452d', '#a0511a'][i % 4]}`));
+  window.s5sw = el('div', '', '', bb, 'position:absolute;left:0;top:0;width:340px;height:340px;border-radius:50%;border:10px solid #3f7a22');
+}, (t) => {
+  const inn = P(t, 13.95, .3, 'out');
+  S($('#s5in'), { x: (1 - inn) * 1100, blur: (1 - P(t, 13.95, .25)) * 20, s: 1 + (t - 14) * .005 });
+  popWords(h5, t, 14.15, .07, .5, 70);
+  const he = P(t, 14.25, .7, 'spring');
+  const done = P(t, 16.6, .35, 'out');
+  S($('#s5hero'), { y: (1 - he) * 200, o: P(t, 14.25, .25), s: 1 + bump(t, 16.6, .4) * .045 });
+  let eat = 0; const mac = [0, 0, 0];
+  meals.forEach((m, i) => {
+    const p = P(t, dropT[i], .55, 'back'), q = P(t, dropT[i] + .05, .55, 'out');
+    S(s5e[i][0], { y: (1 - p) * 90, o: P(t, dropT[i], .2) });
+    S(s5e[i][1], { y: (1 - p) * 120, s: L(.9, 1, p), o: P(t, dropT[i], .2) });
+    eat += m[3] * q; m[4].forEach((v, j) => (mac[j] += v * q));
+  });
+  $('#s5eat').textContent = fmt(eat);
+  $('#s5rem').textContent = fmt(1900 - eat);
+  const arc = $('#s5arc');
+  arc.setAttribute('stroke-dashoffset', (RING_C * (1 - eat / 1900)).toFixed(2));
+  const col = (a, b, p) => `rgb(${a.map((v, i) => Math.round(L(v, b[i], p))).join(',')})`;
+  arc.setAttribute('stroke', col([160, 81, 26], [63, 122, 34], done));
+  [140, 200, 60].forEach((tg, j) => {
+    const C = 2 * Math.PI * 48;
+    s5m[j].querySelector('.a').setAttribute('stroke-dashoffset', (C * (1 - Math.min(1, mac[j] / tg))).toFixed(2));
+    s5m[j].querySelector('b').textContent = fmt(mac[j]);
+  });
+  $('#s5c1').style.opacity = 1 - done; $('#s5c2').style.opacity = done;
+  S($('#s5c2'), { s: L(.5, 1, P(t, 16.6, .5, 'back')) });
+  // éclat
+  const cx = 60 + 40 + 180, cy = 470 + 35 + 180;
+  const bp = P(t, 16.6, .9, 'out5');
+  s5b.forEach((d, i) => { const a = i / 16 * Math.PI * 2; const rr = 200 + bp * 260; S(d, { x: cx + Math.cos(a) * rr - 12, y: cy + Math.sin(a) * rr - 12, s: 1 - bp * .6, o: bump(t, 16.6, .9) * 1.3 }); });
+  S(s5sw, { x: cx - 170, y: cy - 170, s: L(1, 1.9, bp), o: (1 - bp) * (t >= 16.6 ? .8 : 0) });
+  const ePile = h5[2];
+  if (ePile) { ePile.style.transformOrigin = '50% 70%'; S(ePile, { s: 1 + bump(t, 16.6, .45) * .12, o: 1 }); }
+  const out = P(t, 19.95, .3, 'in');
+  S($('#s5'), { y: -out * 500, o: 1 - out * .7 });
+});
+
+// ---------- S6 : les recettes (19,95 - 24,25) ----------
+const recipes = [
+  ['🥣', 'Porridge banane & whey', '524 kcal · 🥩 37 g', '#f8e7c4'], ['🍗', 'Bowl poulet, riz & brocoli', '493 kcal · 🥩 45 g', '#f6ddd5'],
+  ['🐟', 'Saumon, patate douce', '387 kcal · 🥩 35 g', '#d9e4f3'], ['🫐', 'Skyr fruits rouges', '250 kcal · 🥩 21 g', '#f3d6df'],
+  ['🍝', 'Pâtes, lentilles & courgettes', '461 kcal · 🥩 24 g', '#f8ead0'], ['🥑', 'Tartine avocat', '283 kcal · 🥑 15 g', '#e1ecd8'],
+  ['🍳', 'Omelette aux épinards', '310 kcal · 🥩 24 g', '#f8e7c4'], ['🌯', 'Wrap thon crudités', '420 kcal · 🥩 32 g', '#f6ddd5'],
+  ['🍛', 'Curry de pois chiches', '455 kcal · 🥩 19 g', '#f8ead0'], ['🥞', 'Pancakes protéinés', '380 kcal · 🥩 30 g', '#f8e7c4'],
+  ['🌶️', 'Chili sin carne', '410 kcal · 🥩 22 g', '#f6ddd5'], ['🥗', 'Salade quinoa feta', '395 kcal · 🥑 16 g', '#e1ecd8'],
+];
+scene('s6', 19.95, 24.25, () => {
+  window.h6 = words($('#s6h'), 'Tes recettes.'); window.h6b = words($('#s6h2'), 'Pas celles d’un autre.');
+  const box = $('#s6rows');
+  window.s6rows = [0, 1, 2].map((ri) => {
+    const row = el('div', '', '', box, `position:absolute;left:0;top:${620 + ri * 290}px;height:240px;width:4000px`);
+    for (let k = 0; k < 6; k++) {
+      const r = recipes[(ri * 4 + k) % recipes.length];
+      el('div', 'rcard', `<div class="tile emo" style="background:${r[3]}">${r[0]}</div><div><div class="nm">${r[1]}</div><div class="mc">${r[2]}</div></div>`, row, `left:${k * 680}px;top:0`);
+    }
+    return row;
+  });
+}, (t) => {
+  const inn = P(t, 19.95, .4, 'io');
+  S($('#s6'), { y: (1 - inn) * 1920 });
+  popWords(h6, t, 20.2, .07, .5, 70); popWords(h6b, t, 20.45, .07, .5, 70);
+  s6rows.forEach((row, ri) => {
+    const dir = ri % 2 ? 1 : -1, v = 230 + ri * 40, base = ri % 2 ? -2300 : -300;
+    const p = P(t, 20.15 + ri * .1, .7, 'out');
+    S(row, { x: base + dir * v * (t - 20) + (1 - p) * dir * -600, y: 0, rx: 0, o: P(t, 20.15 + ri * .1, .3) });
+  });
+  $('#s6rows').style.transform = 'rotate(-9deg) translateY(30px)';
+  const cp = P(t, 21.3, .5, 'back');
+  S($('#s6chip'), { y: (1 - cp) * 60, s: L(.8, 1, cp), o: P(t, 21.3, .25) });
+  const out = P(t, 23.95, .3, 'in');
+  S($('#s6in'), { s: 1 - out * .15, o: 1 - out, blur: out * 10 });
+});
+
+// ---------- S7 : la série (23,95 - 30,2) ----------
+scene('s7', 23.95, 30.2, () => {
+  const g = $('#s7grid');
+  const days = []; for (let d = 16; d <= 30; d++) days.push(d); for (let d = 1; d <= 20; d++) days.push(d);
+  window.s7c = days.map((d, i) => {
+    const col = i % 7, row = Math.floor(i / 7);
+    let bg = '#3f7a22', color = '#fff', border = 'none', txt = d;
+    if (i < 8) { bg = '#efe2d4'; color = '#b39a87'; }
+    if (i === 19) { bg = '#fff'; border = '6px solid #3f7a22'; txt = '<span class="emo" style="font-size:52px">🃏</span>'; }
+    if (i === 29) { bg = '#fff'; color = 'var(--caramel)'; border = '6px solid var(--caramel)'; }
+    if (i > 29) { bg = 'transparent'; color = '#c9b3a2'; }
+    const e = el('div', 'cell num', String(txt), g, `left:${98 + col * 130}px;top:${840 + row * 128}px;background:${bg};color:${color};border:${border}`);
+    e.dataset.r = row; e.dataset.c = col; return e;
+  });
+  const b = $('#s7badges');
+  window.s7b = [['🌱', 'Premier pas'], ['🔥', 'Lancé'], ['📅', 'Une semaine'], ['💪', 'Deux semaines']].map((x, i) =>
+    el('div', 'badge', `<span class="emo">${x[0]}</span><b>${x[1]}</b>`, b, `left:${68 + i * 242}px;top:1500px`));
+  const r = rng(42), cb = $('#s7conf');
+  const cols = ['#a0511a', '#e2a66b', '#3f7a22', '#c2452d', '#e0a526', '#3f55a8', '#b0284f'];
+  window.s7cf = Array.from({ length: 110 }, () => {
+    const e = el('div', 'conf', '', cb, `background:${cols[Math.floor(r() * cols.length)]}`);
+    const a = -Math.PI / 2 + (r() - .5) * 2.4, sp = 900 + r() * 1500;
+    e.dataset.vx = Math.cos(a) * sp; e.dataset.vy = Math.sin(a) * sp; e.dataset.rot = (r() - .5) * 1500; e.dataset.sc = .7 + r() * .9; e.dataset.d = r() * .08;
+    return e;
+  });
+}, (t) => {
+  const R = L(0, 1900, P(t, 23.95, .5, 'expo'));
+  $('#s7').style.clipPath = `circle(${R}px at 540px 360px)`;
+  const fp = P(t, 24.05, .6, 'back');
+  const fl = 1 + .045 * Math.sin(t * 13) + .03 * Math.sin(t * 7.3) + bump(t, 25.0, .4) * .25;
+  S($('#s7flame'), { s: fp * fl, r: Math.sin(t * 5) * 3, o: P(t, 24.05, .15), y: (1 - fp) * 80 });
+  S($('#s7glow'), { s: .9 + .1 * Math.sin(t * 4) + bump(t, 25.0, .6) * .3, o: .55 });
+  const np = P(t, 24.2, .5, 'back'), flip = P(t, 25.0, .3, 'out');
+  S($('#s7numwin'), { s: L(.6, 1, np) * (1 + bump(t, 25.0, .35) * .12), o: P(t, 24.2, .2) });
+  S($('#s7n0'), { y: -flip * 330, o: 1 - flip }); S($('#s7n1'), { y: (1 - flip) * 330, o: flip });
+  S($('#s7lab'), { y: (1 - P(t, 24.35, .5, 'back')) * 40, o: P(t, 24.35, .3) });
+  s7c.forEach((c, i) => {
+    const d = 24.25 + (+c.dataset.r + +c.dataset.c) * .045;
+    const p = P(t, d, .45, 'back');
+    let s = p;
+    if (i === 29) {
+      const f = P(t, 25.0, .25, 'out');
+      if (t >= 25.0) { c.style.background = '#3f7a22'; c.style.color = '#fff'; c.style.border = 'none'; }
+      else { c.style.background = '#fff'; c.style.color = 'var(--caramel)'; c.style.border = '6px solid var(--caramel)'; }
+      s = p * (1 + bump(t, 25.0, .4) * .4) + (1 - f) * 0;
+    }
+    S(c, { s, o: P(t, d, .15) });
+  });
+  s7b.forEach((b, i) => { const d = 25.85 + i * .4; const p = P(t, d, .5, 'back'); S(b, { y: (1 - p) * 140, s: L(.5, 1, p), r: (1 - p) * (i % 2 ? 10 : -10), o: P(t, d, .15) }); });
+  const tp = P(t, 27.6, .5, 'back');
+  S($('#s7txt'), { y: (1 - tp) * 50, o: P(t, 27.6, .25) });
+  const dt = t - 25.0;
+  s7cf.forEach((c) => {
+    const tt = dt - +c.dataset.d;
+    if (tt < 0) { c.style.opacity = 0; return; }
+    const drag = (1 - Math.exp(-2.2 * tt)) / 2.2;
+    const x = 540 + +c.dataset.vx * drag, y = 560 + +c.dataset.vy * drag + 900 * tt * tt;
+    S(c, { x, y, r: +c.dataset.rot * tt, s: +c.dataset.sc, sy: +c.dataset.sc * Math.abs(Math.cos(tt * 9 + +c.dataset.rot)), o: 1 - P(t, 27.6, .8) });
+  });
+  const out = P(t, 29.95, .2, 'in');
+  S($('#s7in'), { s: 1 + out * .1, o: 1 - out });
+});
+
+// ---------- S8 : rafale (30 - 34,2) ----------
+const hits = [['📴', 'Hors ligne.', '#a0511a'], ['🛒', 'Liste de courses.', '#6b3a1f'], ['📷', 'Scanne tes produits.', '#b0284f'], ['🏠', 'En foyer.', '#456c25'],
+  ['🌙', 'Mode sombre.', '#1d120c'], ['🌸', 'Suivi du cycle.', '#3f55a8'], ['🔁', 'Comme hier.', '#a0511a'], ['📋', 'Tes modèles.', '#6b3a1f']];
+scene('s8', 29.98, 34.2, () => {
+  const box = $('#s8hits');
+  window.s8h = hits.map((h, i) => el('div', 'hit', `<div class="emo">${h[0]}</div><div class="t">${h[1]}</div>`, box, `background:${h[2]};z-index:${i}`));
+}, (t) => {
+  s8h.forEach((h, i) => {
+    const t0 = 30 + i * .5;
+    const dir = i % 2 ? 1 : -1;
+    h.style.display = t >= t0 - .06 ? 'block' : 'none';
+    const w = P(t, t0 - .06, .24, 'expo');
+    S(h, { x: (1 - w) * 1100 * dir });
+    const pe = P(t, t0, .4, 'back'), pt = P(t, t0 + .02, .26, 'out');
+    S(h.querySelector('.emo'), { s: L(.2, 1, pe), r: (1 - pe) * -30 * dir });
+    S(h.querySelector('.t'), { y: (1 - pt) * 70, o: pt, blur: (1 - pt) * 8 });
+  });
+  S($('#s8k'), { o: P(t, 30.05, .3) * .9 });
+});
+
+// ---------- S9 : fin (33,95 - 40) ----------
+let logo9;
+scene('s9', 33.95, 40.01, () => {
+  logo9 = setupLogo('s9', 'Tu choisis. <em>Tu</em> <em>pèses.</em> C’est tout.');
+  const r = rng(3), box = $('#s9dust');
+  window.s9d = Array.from({ length: 40 }, () => { const s = 4 + r() * 9; const e = el('div', 'dust', '', box, `width:${s}px;height:${s}px`); e.dataset.x = r() * 1080; e.dataset.y = r() * 1920; e.dataset.v = 20 + r() * 50; e.dataset.ph = r() * 6; e.dataset.o = .15 + r() * .45; return e; });
+}, (t) => {
+  S($('#s9'), { o: P(t, 33.95, .12) });
+  updateLogo('s9', logo9, t, 34.05, 820);
+  s9d.forEach((d) => { S(d, { x: +d.dataset.x + Math.sin(t * .8 + +d.dataset.ph) * 30, y: +d.dataset.y - (t - 34) * +d.dataset.v, o: +d.dataset.o * P(t, 34.3, 1) }); });
+  const cp = P(t, 35.75, .6, 'back');
+  $('#s9cta').style.top = '1400px';
+  S($('#s9cta'), { y: (1 - cp) * 80, s: L(.85, 1, cp), o: P(t, 35.75, .3) });
+  S($('#s9in'), { s: 1 + (t - 34) * .008 });
+});
+
+// ---------- Rendu ----------
+window.renderAt = (t) => {
+  for (const sc of scenes) {
+    const on = t >= sc.t0 && t < sc.t1;
+    sc.root.style.display = on ? 'block' : 'none';
+    if (on) sc.update(t);
+  }
+  $('#flash').style.opacity = (Math.max(bump(t, 29.98, .16) * .5, bump(t, 33.95, .2) * .7, bump(t, 5.98, .14) * .35)).toFixed(3);
+  $('#fade').style.opacity = (Math.max(1 - P(t, 0, .25, 'lin'), P(t, 39.3, .7, 'lin'))).toFixed(3);
+};
+window.DURATION = 40;
+renderAt(0);
+</script>
+</body>
+</html>
