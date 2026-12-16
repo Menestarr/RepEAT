@@ -233,6 +233,8 @@ const E = {
 };
 const P = (t, t0, d, e = 'out') => E[e](clamp((t - t0) / d));
 const L = (a, b, p) => a + (b - a) * p;
+// Valeurs affichées : figées par image finale (60 i/s) pour que le flou de mouvement ne mélange pas les chiffres.
+const TQ = (t) => Math.ceil(t * 60 - 1e-6) / 60;
 const bump = (t, t0, d) => (t < t0 || t > t0 + d ? 0 : Math.sin(Math.PI * (t - t0) / d));
 function S(el, o) {
   const { x = 0, y = 0, s = 1, sx, sy, r = 0, rx = 0, ry = 0, skx = 0 } = o;
@@ -299,7 +301,7 @@ scene('s2', 3.85, 6.2, () => {
   popWords(q1, t, 4.0, .07, .45, 60);
   q2.forEach((w, i) => { const p = P(t, 4.5 + i * .1, .55, 'back'); S(w, { y: (1 - p) * 120, s: L(.6, 1, p), o: P(t, 4.5 + i * .1, .25), blur: (1 - P(t, 4.5 + i * .1, .3)) * 14 }); });
   const sp = P(t, 4.65, .55, 'back');
-  const v = 185 * P(t, 4.85, .75, 'out5');
+  const v = 185 * P(TQ(t), 4.85, .75, 'out5');
   $('#lcd').innerHTML = fmt(v) + '<small>g</small>';
   $('#lcd').style.filter = `brightness(${1 + bump(t, 5.6, .25) * .8})`;
   S($('#scale'), { y: (1 - sp) * 260 + bump(t, 4.85, .3) * 8, o: P(t, 4.65, .2), s: L(.85, 1, sp) });
@@ -390,9 +392,9 @@ scene('s4', 7.95, 14.25, () => {
   S($('#s4plus'), { s: 1 - press * .14 });
   S($('#s4rip'), { s: L(1, 2.1, ripP), o: rip ? (1 - ripP) * .7 : 0 });
   // grammes
-  const kEff = k < 0 ? kv[0] : L(kv[k], kv[k + 1], P(t, taps[k], .35, 'out'));
+  const kEff = k < 0 ? kv[0] : L(kv[k], kv[k + 1], P(TQ(t), taps[k], .35, 'out'));
   s4r.forEach((r, i) => {
-    const c = P(t, 10.75 + i * .17, .7, 'out');
+    const c = P(TQ(t), 10.75 + i * .17, .7, 'out');
     const ins = P(t, 10.65 + i * .17, .55, 'back');
     S(r, { x: (1 - ins) * 160, o: P(t, 10.65 + i * .17, .25) });
     r.querySelector('span').textContent = fmt(rows[i][2] * kEff / 600 * c);
@@ -431,7 +433,7 @@ scene('s5', 13.95, 20.25, () => {
       <div class="emo" style="font-size:84px">🎯</div>
       <div style="font-size:92px;font-weight:1000;color:var(--ok);line-height:1;letter-spacing:-.03em">Pile</div>
       <div style="font-size:28px;font-weight:800;color:var(--muted);margin-top:6px">objectif atteint</div></div>
-    <div class="abs num" style="left:450px;top:60px;white-space:nowrap"><span id="s5eat" style="font-size:76px;font-weight:1000;letter-spacing:-.02em">0</span>
+    <div class="abs num" style="left:420px;top:60px;white-space:nowrap"><span id="s5eat" style="display:inline-block;width:225px;text-align:right;font-size:76px;font-weight:1000;letter-spacing:-.02em">0</span>
       <span style="font-size:42px;font-weight:700;color:var(--muted);margin-left:14px">/ 1 900 kcal</span></div>
     <div id="s5macros"></div>`;
   const mbox = $('#s5macros');
@@ -458,15 +460,16 @@ scene('s5', 13.95, 20.25, () => {
   const he = P(t, 14.25, .7, 'spring');
   const done = P(t, 16.6, .35, 'out');
   S($('#s5hero'), { y: (1 - he) * 200, o: P(t, 14.25, .25), s: 1 + bump(t, 16.6, .4) * .045 });
-  let eat = 0; const mac = [0, 0, 0];
+  let eat = 0, eatQ = 0; const mac = [0, 0, 0];
   meals.forEach((m, i) => {
     const p = P(t, dropT[i], .55, 'back'), q = P(t, dropT[i] + .05, .55, 'out');
     S(s5e[i][0], { y: (1 - p) * 90, o: P(t, dropT[i], .2) });
     S(s5e[i][1], { y: (1 - p) * 120, s: L(.9, 1, p), o: P(t, dropT[i], .2) });
-    eat += m[3] * q; m[4].forEach((v, j) => (mac[j] += v * q));
+    const qq = P(TQ(t), dropT[i] + .05, .55, 'out');
+    eat += m[3] * q; eatQ += m[3] * qq; m[4].forEach((v, j) => (mac[j] += v * qq));
   });
-  $('#s5eat').textContent = fmt(eat);
-  $('#s5rem').textContent = fmt(1900 - eat);
+  $('#s5eat').textContent = fmt(eatQ);
+  $('#s5rem').textContent = fmt(1900 - eatQ);
   const arc = $('#s5arc');
   arc.setAttribute('stroke-dashoffset', (RING_C * (1 - eat / 1900)).toFixed(2));
   const col = (a, b, p) => `rgb(${a.map((v, i) => Math.round(L(v, b[i], p))).join(',')})`;
