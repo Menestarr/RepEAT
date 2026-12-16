@@ -429,6 +429,12 @@ export class Film {
     const r = await this.rect(target);
     // Feuilles du bas : le conteneur qui défile est l'ancêtre défilant le plus proche.
     const info = await this.loc(target).evaluate((el) => {
+      // Élément fixe (barre d'onglets) : toujours visible, rien à faire défiler.
+      for (let q = el; q && q !== document.body; q = q.parentElement) {
+        const cs = getComputedStyle(q);
+        if (q !== el && /(auto|scroll)/.test(cs.overflowY) && q.scrollHeight > q.clientHeight + 1) break;
+        if (cs.position === 'fixed') return { fixed: true };
+      }
       let p = el.parentElement;
       while (p && p !== document.body) {
         const cs = getComputedStyle(p);
@@ -440,6 +446,7 @@ export class Film {
       if (sc !== document.scrollingElement) sc.setAttribute('data-tuto-scroll', '1');
       return { doc: sc === document.scrollingElement, top: box.top, bottom: box.bottom, scrollTop: sc.scrollTop, max: sc.scrollHeight - sc.clientHeight };
     });
+    if (info.fixed) return;
     const top = info.top + margin * 0.6, bottom = Math.min(info.bottom, VIEW_H) - margin;
     if (r.y >= top && r.y + r.h <= bottom) return;
     const want = info.top + (Math.min(info.bottom, VIEW_H) - info.top) * at - r.h / 2;
@@ -450,6 +457,8 @@ export class Film {
 
   /** Défilement de `dy` pixels logiques (positif : vers le bas du contenu), geste du doigt compris. */
   async scroll(dy, container = null, { dur } = {}) {
+    // Un cerclage ne suit pas le contenu : il s'efface dès que la page défile.
+    for (const r of this.rings) if (r.t1 > this.now) r.t1 = Math.max(r.t0, this.now);
     const d = dur ?? clamp(0.55 + Math.abs(dy) / 900, 0.6, 1.25);
     const from = await this.app().evaluate((sel) => (sel ? document.querySelector(sel) : document.scrollingElement).scrollTop, container);
     // Geste : le doigt pose, glisse (contenu collé au doigt), puis relâche ; l'élan finit le défilement.
@@ -513,9 +522,21 @@ export class Film {
   /** Touche un élément de l'app : le doigt y va, appuie, l'app reçoit un vrai toucher. */
   async tap(target, { where, pause = 0.28, reveal = true, dispatch = true } = {}) {
     if (reveal) await this.reveal(target);
-    const r = await this.rect(target);
-    const p = this.aim(r, where);
+    let r = await this.rect(target);
+    let p = this.aim(r, where);
     await this.approach(p.x, p.y);
+    // L'app a pu bouger la cible pendant l'approche (liste réordonnée, feuille qui défile) : on la remesure et le
+    // doigt se recale avant d'appuyer.
+    for (let i = 0; i < 3; i++) {
+      if (reveal) await this.reveal(target);
+      const r2 = await this.rect(target);
+      if (Math.abs(r2.x - r.x) < 3 && Math.abs(r2.y - r.y) < 3 && Math.abs(r2.w - r.w) < 3 && Math.abs(r2.h - r.h) < 3) break;
+      r = r2;
+      p = this.aim(r, where);
+      await this.approach(p.x, p.y, 0.22);
+    }
+    // Le toucher change l'écran (feuille, navigation) : un cerclage en cours s'efface.
+    for (const g of this.rings) if (g.t1 > this.now) g.t1 = Math.max(g.t0, this.now);
     await this.press(p.x, p.y, { dispatch });
     await this.wait(pause);
   }

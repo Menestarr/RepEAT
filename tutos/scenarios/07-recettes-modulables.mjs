@@ -35,9 +35,9 @@ export default {
     await f.tap((a) => sheet(a).getByRole('button', { name: 'Fermer' }));
     await f.say('Pareil pour la <em>cuisson</em>.', 0.6);
     await f.tap(chip('Cuisson : Poêle'));
-    await f.say('À la vapeur, l’huile disparaît : <em>tout est recalculé</em>.', 1.0);
-    await f.tap((a) => sheet(a).getByRole('button').filter({ hasText: 'Vapeur' }), { pause: 0.6 });
-    await f.ring(chip('Cuisson : Vapeur'), 2.0, { radius: 14, pad: 2 });
-    await f.wait(1.6);
+    await f.say('Choisis <em>Vapeur</em>…', 0.5);
+    await f.tap((a) => sheet(a).getByRole('button').filter({ hasText: 'Vapeur' }), { pause: 0.5 });
+    await f.ring(chip('Cuisson : Vapeur'), 2.4, { radius: 14, pad: 2 });
+    await f.say('… l’huile disparaît : <em>tout est recalculé</em>.', 2.6);
   },
 };

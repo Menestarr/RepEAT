@@ -59,7 +59,7 @@ export default {
     await f.tap((a) => a.getByRole('radio', { name: 'Foyer' }), { pause: 0.8 });
     await f.say('Tout ce qu’il faut peser <em>pour vous deux</em>, repas par repas.', 0.3);
     await f.ring((a) => a.getByText('À cuisiner pour 2 personnes').first(), 1.8, { pad: 6, radius: 8 });
-    await f.wait(0.4);
+    await f.wait(2.0);
     await f.scroll(380);
     await f.wait(1.4);
   },
