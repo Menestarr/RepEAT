@@ -67,7 +67,6 @@
       .finally(() => (accessChecked = true));
   });
   const allowed = $derived(reelAccess.allowed && reelAccess.userId === account.userId);
-  const canPaste = typeof navigator !== 'undefined' && !!navigator.clipboard?.readText;
   const busy = $derived(stage !== 'idle' && stage !== 'review');
   const servings = $derived.by(() => {
     const n = Number(servingsText.replace(',', '.'));
@@ -88,14 +87,6 @@
   });
 
   const SOURCE_BADGE = $derived({ caption: web ? 'page' : 'légende', screen: 'vidéo', estimate: 'estimé' } as const);
-
-  async function paste() {
-    try {
-      text = await navigator.clipboard.readText();
-    } catch {
-      notify('Collage refusé : appuie longuement dans le champ, puis Coller.', 'error');
-    }
-  }
 
   /** Quantité telle que lue dans la publication (aperçu ; l'écran Recette reçoit la valeur convertie). */
   function stated(l: ReelLine): string {
@@ -245,21 +236,17 @@
     </p>
     <div class="field">
       <label for="reel-link">Lien de la recette</label>
-      <div class="row">
-        <input
-          id="reel-link"
-          class="grow"
-          type="url"
-          inputmode="url"
-          placeholder="Page de recette, Instagram ou TikTok"
-          bind:value={text}
-          disabled={busy}
-          autocomplete="off"
-          autocorrect="off"
-          spellcheck="false"
-        />
-        {#if canPaste}<button type="button" onclick={paste} disabled={busy}>Coller</button>{/if}
-      </div>
+      <input
+        id="reel-link"
+        type="url"
+        inputmode="url"
+        placeholder="Page de recette, Instagram ou TikTok"
+        bind:value={text}
+        disabled={busy}
+        autocomplete="off"
+        autocorrect="off"
+        spellcheck="false"
+      />
       {#if text.trim() && !link}
         <p class="small warn-text">Lien non reconnu : il faut le lien d’une page web (https://…), d’un reel Instagram ou d’une vidéo TikTok.</p>
       {/if}
