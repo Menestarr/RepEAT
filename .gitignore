@@ -8,3 +8,7 @@ data-src/
 .DS_Store
 .rtk/
 .claude/worktrees/
+
+# Tutoriels vidéo : build de démo, rendus intermédiaires et vidéos finales (lourdes)
+tutos/build/
+tutos/videos/
