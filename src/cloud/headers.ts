@@ -34,6 +34,8 @@ export function securityHeaders(config: CloudConfig | null, base: string): Heade
     { path: `${base}push-sw.js`, headers: noCache },
     { path: `${base}index.html`, headers: noCache },
     { path: base, headers: noCache },
+    // Tutoriels vidéo (v1.23) : chemin versionné par le tag de leur release, donc immuable.
+    { path: `${base}tutos/*`, headers: [['Cache-Control', 'public, max-age=31536000, immutable']] },
   ];
 }
 

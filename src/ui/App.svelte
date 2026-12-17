@@ -17,6 +17,7 @@
   import Day from './screens/Day.svelte';
   import DeletedRecipes from './screens/DeletedRecipes.svelte';
   import FoodEdit from './screens/FoodEdit.svelte';
+  import Help from './screens/Help.svelte';
   import Foods from './screens/Foods.svelte';
   import ConsentScreen from './screens/ConsentScreen.svelte';
   import Cycle from './screens/Cycle.svelte';
@@ -91,7 +92,7 @@
     if (id === 'jour') return section === 'jour' || section === 'feuille' || section === 'courses';
     if (id === 'catalogue') return section === 'catalogue' || section === 'recette' || section === 'import-reel' || section === 'recettes-supprimees';
     if (id === 'aliments') return section === 'aliments' || section === 'aliment';
-    if (id === 'reglages') return section === 'reglages' || section === 'cycle' || section === 'confidentialite' || section === 'admin';
+    if (id === 'reglages') return section === 'reglages' || section === 'cycle' || section === 'confidentialite' || section === 'admin' || section === 'aide';
     if (id === 'progres') return section === 'progres' || section === 'phases';
     return section === id;
   }
@@ -162,6 +163,8 @@
       <Cycle />
     {:else if section === 'reglages'}
       <Settings />
+    {:else if section === 'aide'}
+      <Help />
     {:else if section === 'confidentialite'}
       <PrivacyPolicy />
     {:else}

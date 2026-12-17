@@ -80,6 +80,23 @@ Ordres de grandeur sur 4 cœurs :
 
 En cas d'échec d'un scénario, l'état de l'écran est enregistré dans `build/out/<slug>.fail.png`.
 
+## Publication dans l'écran Aide
+
+L'app sert les vidéos sous `tutos/<tag>/` ([SPEC-v1.23.md](../SPEC-v1.23.md)). Elles ne sont pas dans git : la CI les
+copie depuis la release GitHub `<tag>` (`npm run fetch:tutorials`) en vérifiant les empreintes de `tutos/release.json`.
+
+Une release publiée ne change plus. Après un nouveau rendu :
+
+1. `node tutos/publish.mjs tutos-v2` : affiches (`videos/<slug>.jpg`) et `tutos/release.json` ;
+2. `TUTORIALS_TAG = 'tutos-v2'` dans `src/ui/tutorials.ts`, durées mises à jour (vérifiées par `tests/tutorials.test.ts`) ;
+3. publier la release, au choix :
+   - `node tutos/publish.mjs tutos-v2 --upload`, avec un `gh` autorisé à créer une release ;
+   - sinon, une branche jetable `tutos-v2-assets` (`git worktree add --orphan`) avec `files/` (les 40 fichiers),
+     `SHA256SUMS` (tiré de `release.json`) et `.github/workflows/publish-tutos.yml`, copié de `tutos/publish-tutos.yml`
+     (tag et commit source à changer). Le workflow vérifie les empreintes et crée la release avec le jeton de GitHub
+     Actions. Supprimer la branche ensuite ;
+4. commiter `tutos/release.json` et `src/ui/tutorials.ts`.
+
 ## Écrire un scénario
 
 Un scénario (`scenarios/NN-slug.mjs`) exporte :

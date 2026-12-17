@@ -62,6 +62,12 @@
 
 <h1>Réglages</h1>
 
+<section class="card">
+  <h2><span aria-hidden="true">🎬</span> Aide</h2>
+  <p class="small muted">Une vidéo courte pour chaque fonctionnalité.</p>
+  <a class="btn" href={href('/aide')}>Voir les tutoriels</a>
+</section>
+
 {#if cloudEnabled}
   <AccountPanel />
   <ReminderCard />

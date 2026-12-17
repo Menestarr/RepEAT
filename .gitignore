@@ -12,3 +12,5 @@ data-src/
 # Tutoriels vidéo : build de démo, rendus intermédiaires et vidéos finales (lourdes)
 tutos/build/
 tutos/videos/
+# Tutoriels de l'écran Aide : téléchargés depuis la release (npm run fetch:tutorials)
+public/tutos/
