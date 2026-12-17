@@ -1,0 +1,49 @@
+name: Publier les tutoriels
+
+# Branche jetable : crée la release tutos-v1 (vidéos de l'écran Aide, SPEC v1.23) puis peut être supprimée.
+# Les fichiers ne passent donc jamais dans l'historique de main.
+
+on:
+  push:
+    branches: [tutos-v1-assets]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-tutos
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: tutos-v1
+      # Commit des sources qui ont produit ces vidéos (tutos/ sur claude/busy-gauss-o2ui64).
+      SOURCE: 00ef07046ce57bb8f9d46c72c5a833d10b7d9e3b
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Vérifier les empreintes
+        run: sha256sum --check --strict SHA256SUMS
+      - name: Créer la release
+        run: |
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$SOURCE" --latest=false \
+              --title "Tutoriels vidéo ($TAG)" \
+              --notes "Vidéos de l'écran Aide (SPEC v1.23), produites par tutos/. Copiées dans le build par scripts/fetch-tutorials.ts, empreintes dans tutos/release.json."
+          fi
+      - name: Joindre les fichiers
+        run: |
+          # Release immuable : un fichier déjà présent n'est jamais remplacé (pas de --clobber).
+          present=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          for f in files/*; do
+            if grep -qxF "$(basename "$f")" <<<"$present"; then echo "déjà présent : $f"; continue; fi
+            gh release upload "$TAG" "$f" -R "$GITHUB_REPOSITORY"
+          done
+          n=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets | length')
+          echo "$n fichiers dans $TAG"
+          [ "$n" -eq "$(ls files | wc -l)" ]
