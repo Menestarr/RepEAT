@@ -1,4 +1,4 @@
-import { SERVER_OUTDATED_MESSAGE } from './remote';
+import { QUOTA_MESSAGE, SERVER_OUTDATED_MESSAGE } from './remote';
 
 /**
  * Messages des refus du serveur pour le foyer et le profil, par SQLSTATE
@@ -14,7 +14,7 @@ const MESSAGES: Record<string, string> = {
   RPE08: 'Trop d’invitations en cours (5 au plus). Attendez qu’elles soient utilisées ou expirent (24 h).',
   RPE10: 'Ce membre ne peut pas être retiré.',
   RPE11: 'Nom invalide : de 1 à 40 caractères.',
-  RPE14: 'Espace du compte plein : supprimez des données ou contactez l’administrateur.',
+  RPE14: QUOTA_MESSAGE,
   // Migration 6 (SPEC v1.11).
   RPE15: 'Période invalide : 31 jours au plus.',
   RPE16: 'Abonnement aux notifications refusé par le serveur.',

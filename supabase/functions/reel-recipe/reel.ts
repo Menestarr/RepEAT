@@ -312,7 +312,7 @@ export function cleanText(v: unknown, max: number, multiline = false): string {
 export type ReelSource = {
   /** Lien public canonique (v1.18) ; absent des lignes écrites par v1.17. */
   url?: string | null;
-  /** Légende ; page web : contenu retenu pour l'analyse (`pageContent`). */
+  /** Légende ; page web : contenu retenu pour l'analyse (`normalizeWebItems` dans web.ts). */
   caption: string | null;
   /** Compte ; page web : nom du site. */
   owner: string | null;

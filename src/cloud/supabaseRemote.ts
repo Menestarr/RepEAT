@@ -1,8 +1,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { PulledRow } from '../data';
-import { CLIENT_FORMAT, CLOCK_AHEAD_MESSAGE, SERVER_OUTDATED_MESSAGE, SyncError, UPDATE_REQUIRED_MESSAGE, type Household, type RemoteStore } from './remote';
-
-const QUOTA_MESSAGE = 'Espace du compte plein : supprimez des données ou contactez l’administrateur.';
+import {
+  CLIENT_FORMAT,
+  CLOCK_AHEAD_MESSAGE,
+  QUOTA_MESSAGE,
+  SERVER_OUTDATED_MESSAGE,
+  SyncError,
+  UPDATE_REQUIRED_MESSAGE,
+  type Household,
+  type RemoteStore,
+} from './remote';
 
 type PostgrestFailure = { error: { code?: string; message: string } | null; status: number };
 

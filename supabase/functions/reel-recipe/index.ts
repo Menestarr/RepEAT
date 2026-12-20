@@ -443,8 +443,8 @@ function base64(bytes: Uint8Array): string {
 }
 
 /** Couverture de la publication, facultative : toute erreur la fait simplement ignorer. */
-async function cover(platform: ReelPlatform, source: ReelSource, fresh: boolean): Promise<{ type: ImageType; data: string } | null> {
-  if (!fresh || !source.image_url) return null;
+async function cover(platform: ReelPlatform, source: ReelSource, mediaValid: boolean): Promise<{ type: ImageType; data: string } | null> {
+  if (!mediaValid || !source.image_url) return null;
   try {
     const res = await fetchMedia(source.image_url, platform);
     const type = res.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() as ImageType | undefined;
