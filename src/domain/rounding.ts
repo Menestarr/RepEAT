@@ -13,12 +13,12 @@ import type { FoodSnapshot } from './types';
 import { toTeaspoons, unitStepOf, UNIT_DEFS, type Amount } from './units';
 
 /** Seuil (en g ou ml) à partir duquel le pas passe de 1 à 5. */
-export const COARSE_THRESHOLD = 100;
-export const COARSE_STEP = 5;
+const COARSE_THRESHOLD = 100;
+const COARSE_STEP = 5;
 /** Pas des cuillères, en c. à café. */
-export const SPOON_STEP_TSP = 0.5;
+const SPOON_STEP_TSP = 0.5;
 /** Un arrondi qui dépasse la quantité exacte de plus de 50 % est signalé « arrondi fort ». */
-export const STRONG_ROUNDING_RATIO = 1.5;
+const STRONG_ROUNDING_RATIO = 1.5;
 
 /** Tolérance pour neutraliser les erreurs de flottant (2,4999999 → 2,5). */
 const EPS = 1e-9;

@@ -12,10 +12,10 @@ export const CYCLE_LENGTH_MAX = 45;
 export const CYCLE_LENGTH_DEFAULT = 28;
 
 /** Règles : J1 à J6 (document de référence). */
-export const MENSTRUAL_DAYS = 6;
+const MENSTRUAL_DAYS = 6;
 /** Fenêtre « ovulation » du document : 6 jours à partir du premier jour d'ovulation. */
-export const OVULATION_DAYS = 6;
-export const LUTEAL_DAYS = 14;
+const OVULATION_DAYS = 6;
+const LUTEAL_DAYS = 14;
 
 export type CyclePhase = 'menstruelle' | 'folliculaire' | 'ovulatoire' | 'luteale';
 
@@ -65,7 +65,7 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
 
-export function phaseOfDay(day: number, length: number): CyclePhase {
+function phaseOfDay(day: number, length: number): CyclePhase {
   const ranges = phaseRanges(length);
   return (ranges.find((r) => day >= r.from && day <= r.to) ?? ranges[ranges.length - 1]!).phase;
 }

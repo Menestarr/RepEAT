@@ -19,7 +19,7 @@ export function sameCooking(a: CookingSnapshot | null | undefined, b: CookingSna
 }
 
 /** Mode utilisable : non supprimé et non archivé. */
-export function isLiveMode(m: Pick<CookingMode, 'archived' | 'deleted_at'> | undefined): m is CookingMode {
+function isLiveMode(m: Pick<CookingMode, 'archived' | 'deleted_at'> | undefined): m is CookingMode {
   return !!m && !m.archived && !m.deleted_at;
 }
 

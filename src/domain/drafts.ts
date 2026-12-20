@@ -8,8 +8,8 @@ import { hasUnitWeight } from './units';
 /** Délai après la dernière frappe avant l'enregistrement du brouillon. */
 export const DRAFT_SAVE_DELAY_MS = 500;
 /** Un brouillon plus ancien est purgé au démarrage. */
-export const DRAFT_MAX_AGE_DAYS = 30;
-export const UNTITLED = 'Sans nom';
+const DRAFT_MAX_AGE_DAYS = 30;
+const UNTITLED = 'Sans nom';
 
 export function isExpired(d: Pick<RecipeDraft, 'updated_at'>, now: string, maxAgeDays = DRAFT_MAX_AGE_DAYS): boolean {
   return daysSince(d.updated_at, new Date(now)) > maxAgeDays;

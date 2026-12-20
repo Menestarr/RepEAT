@@ -12,12 +12,12 @@ import { normalize } from '../ciqual/format';
 import type { Food, UnitStep } from './types';
 
 /** Sous-groupes Ciqual (alim_ssgrp_code) utilisés par les règles. */
-export const SSGRP_FRUITS = '0204';
-export const SSGRP_EGGS = '0410';
+const SSGRP_FRUITS = '0204';
+const SSGRP_EGGS = '0410';
 /** Pains et panification sèche (tortillas, pain de mie). */
-export const SSGRP_BREADS = '0302';
+const SSGRP_BREADS = '0302';
 /** Laits fermentés et spécialités laitières (yaourts, petits-suisses). */
-export const SSGRP_YOGURTS = '0502';
+const SSGRP_YOGURTS = '0502';
 
 export type UnitDefaults = Required<Pick<Food, 'unit_step'>> & Partial<Pick<Food, 'unit_weight_g' | 'unit_label'>>;
 

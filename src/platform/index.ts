@@ -1,14 +1,9 @@
 /** Fonctions dépendantes du navigateur et de l'appareil. */
 
-export function isIOS(): boolean {
+function isIOS(): boolean {
   const ua = navigator.userAgent;
   // iPadOS se présente comme un Mac avec écran tactile.
   return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-}
-
-export function isStandalone(): boolean {
-  const nav = navigator as Navigator & { standalone?: boolean };
-  return nav.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
 }
 
 /** Sur iOS, Safari et l'app installée ne partagent pas le stockage : on bloque hors mode écran d'accueil. */

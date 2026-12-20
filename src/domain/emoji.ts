@@ -4,7 +4,7 @@
  */
 
 /** Borne large : un emoji avec modificateurs et liaisons (ZWJ) tient en moins de 32 unités UTF-16. */
-export const MAX_EMOJI_LENGTH = 32;
+const MAX_EMOJI_LENGTH = 32;
 
 const PICTOGRAPHIC = /[\p{Extended_Pictographic}\p{Regional_Indicator}]/u;
 const segmenter = new Intl.Segmenter('fr', { granularity: 'grapheme' });

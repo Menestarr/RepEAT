@@ -82,5 +82,3 @@ export function createSharingApi(client: SupabaseClient) {
     },
   };
 }
-
-export type SharingApi = ReturnType<typeof createSharingApi>;

@@ -92,15 +92,6 @@ export function entryIdentity(recipeId: string, e: Pick<RecipeEntry, 'meal' | 's
   return `${recipeId}|${e.meal ?? ''}|${variantSig(e)}`;
 }
 
-export function sameIdentity(
-  a: Pick<RecipeEntry, 'meal' | 'swaps' | 'cooking'>,
-  ra: string,
-  b: Pick<RecipeEntry, 'meal' | 'swaps' | 'cooking'>,
-  rb: string,
-): boolean {
-  return entryIdentity(ra, a) === entryIdentity(rb, b);
-}
-
 /** Petit hachage stable (FNV-1a 32 bits) pour une clé d'URL courte. */
 function hash(s: string): string {
   let h = 0x811c9dc5;
@@ -137,7 +128,7 @@ export type RecipeOf = (versionId: string) => string | undefined;
  * Identité d'une entrée du jour, recette ou aliment seul (v1.15 §1 : aliment et moment) ; undefined si la version de
  * la recette est introuvable (jamais fusionnée).
  */
-export function identityOf(e: DayEntry, recipeOf: RecipeOf): string | undefined {
+function identityOf(e: DayEntry, recipeOf: RecipeOf): string | undefined {
   if (isFoodEntry(e)) return foodIdentity(e);
   const r = recipeOf(e.recipe_version_id);
   return r === undefined ? undefined : entryIdentity(r, e);
@@ -147,7 +138,7 @@ export function identityOf(e: DayEntry, recipeOf: RecipeOf): string | undefined 
  * Fusion d'une entrée dans une entrée de même identité : blocs (recette, mergeInto) ou quantités (aliment,
  * mergeFoodLines).
  */
-export function mergeEntry(target: DayEntry, e: DayEntry): void {
+function mergeEntry(target: DayEntry, e: DayEntry): void {
   if (isFoodEntry(target) && isFoodEntry(e)) target.food = mergeFoodLines(target.food, e.food);
   else if (!isFoodEntry(target) && !isFoodEntry(e)) mergeInto(target, e);
 }

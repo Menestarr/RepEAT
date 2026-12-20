@@ -9,19 +9,19 @@ export const MAX_FRAMES = 12;
 /** Taille d'une image en base64 (JPEG ~ 768 px de côté, qualité 0,7 : ~100 Ko ; marge large). */
 export const MAX_FRAME_B64 = 400_000;
 export const MAX_LINES = 40;
-export const MAX_CAPTION = 5_000;
+const MAX_CAPTION = 5_000;
 
-export const REEL_CATEGORIES = ['petit-dejeuner', 'plat', 'gouter', 'collation', 'autre'] as const;
+const REEL_CATEGORIES = ['petit-dejeuner', 'plat', 'gouter', 'collation', 'autre'] as const;
 export type ReelCategory = (typeof REEL_CATEGORIES)[number];
 
-export const REEL_UNITS = ['g', 'ml', 'cac', 'cas', 'u', 'pincee'] as const;
+const REEL_UNITS = ['g', 'ml', 'cac', 'cas', 'u', 'pincee'] as const;
 export type ReelUnit = (typeof REEL_UNITS)[number];
 
 /** Origine de la quantité : légende, texte affiché dans la vidéo, ou estimation (rien d'écrit). */
-export const REEL_SOURCES = ['caption', 'screen', 'estimate'] as const;
+const REEL_SOURCES = ['caption', 'screen', 'estimate'] as const;
 export type ReelQuantitySource = (typeof REEL_SOURCES)[number];
 
-export const REEL_STATES = ['raw', 'cooked', 'na'] as const;
+const REEL_STATES = ['raw', 'cooked', 'na'] as const;
 export type ReelState = (typeof REEL_STATES)[number];
 
 /** `main` : ligne principale (mise à l'échelle) ; `extra` : cuisson ou assaisonnement, par portion (v1.14). */
@@ -87,7 +87,7 @@ export type ReelSourceInfo = ReelRef & {
 export type ReelCover = { type: 'image/jpeg' | 'image/png' | 'image/webp'; data: string };
 
 /** Taille maximale d'une couverture renvoyée au client, en base64 (couverture de 5 Mo au plus côté serveur). */
-export const MAX_COVER_B64 = Math.ceil((5 * 1024 * 1024) / 3) * 4;
+const MAX_COVER_B64 = Math.ceil((5 * 1024 * 1024) / 3) * 4;
 const COVER_TYPES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp'];
 
 /** Couverture valide : type d'image autorisé, base64 non vide et borné (`max` : longueur base64). */
@@ -144,7 +144,7 @@ const KINDS: Record<string, 'reel' | 'p' | 'tv'> = {
 };
 
 /** Code Instagram valide (forme seule). */
-export function isShortcode(v: unknown): v is string {
+function isShortcode(v: unknown): v is string {
   return typeof v === 'string' && SHORTCODE.test(v);
 }
 

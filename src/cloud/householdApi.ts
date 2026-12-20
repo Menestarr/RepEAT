@@ -82,5 +82,3 @@ export function createHouseholdApi(client: SupabaseClient) {
     },
   };
 }
-
-export type HouseholdApi = ReturnType<typeof createHouseholdApi>;

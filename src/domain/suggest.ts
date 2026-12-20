@@ -37,7 +37,7 @@ export const MISSING_FAT_WEIGHT = 9;
  */
 export const EXCESS_FAT_WEIGHT = 9;
 
-export const MAX_SUGGESTIONS = 3;
+const MAX_SUGGESTIONS = 3;
 
 const EPS = 1e-9;
 

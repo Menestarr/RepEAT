@@ -46,7 +46,7 @@ export function withoutParam(path: string, key: string): string {
  * l'annonce pas comme « restauré ». Le paramètre est retiré dès l'ouverture : un rechargement ou une reprise depuis le
  * catalogue l'annonce normalement.
  */
-export const IMPORT_ORIGIN = 'import';
+const IMPORT_ORIGIN = 'import';
 
 export function importedDraftPath(draftId: string): string {
   return withParam(withParam('/recette/new', 'brouillon', draftId), 'origine', IMPORT_ORIGIN);

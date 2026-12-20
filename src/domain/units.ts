@@ -8,11 +8,11 @@
 import type { Food, FoodSnapshot, Unit, UnitStep } from './types';
 
 /** Volume d'une cuillère à café, en ml. */
-export const TSP_ML = 5;
+const TSP_ML = 5;
 /** Une cuillère à soupe = 3 cuillères à café (15 ml). */
 export const TSP_PER_TBSP = 3;
 /** Poids conventionnel d'une pincée (kcal négligeables). */
-export const PINCH_G = 0.5;
+const PINCH_G = 0.5;
 
 export const DEFAULT_UNIT_LABEL = 'unité';
 export const DEFAULT_UNIT_STEP: UnitStep = 1;

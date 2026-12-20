@@ -6,20 +6,20 @@
 import { MAX_FRAME_B64, MAX_FRAMES } from '../../supabase/functions/reel-recipe/reel';
 
 /** Plus grand côté d'une image envoyée : lisible pour le texte à l'écran, léger à envoyer. */
-export const FRAME_MAX_SIDE = 768;
+const FRAME_MAX_SIDE = 768;
 /** Une image toutes les 2,5 s environ. */
 const SECONDS_PER_FRAME = 2.5;
 /** Vignette de comparaison : 64 × 64 niveaux de gris, découpée en blocs de 8 × 8. */
-export const THUMB_SIDE = 64;
-export const THUMB_BLOCK = 8;
+const THUMB_SIDE = 64;
+const THUMB_BLOCK = 8;
 /**
  * Écart (sur 255) sous lequel deux images sont jugées identiques. Mesuré sur le bloc qui change le plus, pas sur
  * l'image entière : un texte qui change à l'écran (« 200 g de pâtes », puis « 150 g de poulet ») ne touche que
  * quelques blocs, et la moyenne de l'image ne bouge presque pas.
  */
-export const SAME_FRAME_DIFF = 4;
+const SAME_FRAME_DIFF = 4;
 /** Écart type (sur 255) sous lequel une image est jugée unie (fondu au noir, écran blanc) : rien à lire. */
-export const FLAT_FRAME_STDDEV = 1.5;
+const FLAT_FRAME_STDDEV = 1.5;
 const EVENT_TIMEOUT_MS = 15_000;
 
 /** Instants (s) des images : `n` points au milieu de `n` intervalles égaux, n selon la durée. */

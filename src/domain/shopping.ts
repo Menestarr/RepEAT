@@ -11,7 +11,7 @@ import { latestByDate } from './progress';
 import type { Day, DayEntry, MacroTarget, Meal, RecipeVersion } from './types';
 
 /** Période de la liste de courses : 31 jours au plus (même borne que le serveur, RPE15). */
-export const MAX_SHOPPING_DAYS = 31;
+const MAX_SHOPPING_DAYS = 31;
 
 /** Une personne et ses journées. `id` : identifiant de compte (ou « moi » en local). */
 export type PersonDays = { id: string; name: string; days: Day[] };
