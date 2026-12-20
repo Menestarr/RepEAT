@@ -19,7 +19,7 @@ export const MIN_PAGE_TEXT = 80;
 const MAX_INGREDIENTS = 60;
 const MAX_INSTRUCTIONS = 4_000;
 const MAX_LD_SCRIPTS = 20;
-/** Image de la recette téléchargée par l'acteur (v1.24) : au-delà, ignorée. */
+/** Image de la recette téléchargée par l'acteur (v1.25) : au-delà, ignorée. */
 export const MAX_WEB_IMAGE_BYTES = 1_500_000;
 const MAX_WEB_IMAGE_B64 = Math.ceil(MAX_WEB_IMAGE_BYTES / 3) * 4;
 /** Délai du téléchargement de l'image par l'acteur, en millisecondes. */
@@ -246,7 +246,7 @@ export function webActorInput(url: string): Record<string, unknown> {
     maxRequestRetries: 1,
     maxConcurrency: 1,
     pageLoadTimeoutSecs: 25,
-    // Image de la recette téléchargée dans la fonction de page (v1.24) : 8 s au plus, en plus de la lecture.
+    // Image de la recette téléchargée dans la fonction de page (v1.25) : 8 s au plus, en plus de la lecture.
     pageFunctionTimeoutSecs: 25,
   };
 }

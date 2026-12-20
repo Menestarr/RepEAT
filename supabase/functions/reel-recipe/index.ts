@@ -561,7 +561,7 @@ async function actionAnalyze(body: Record<string, unknown>, userId: string, cors
     throw new Failure(502, 'model', 'Réponse d’analyse illisible, réessayez.');
   }
   log(ref, 'analyze', recipe.is_recipe ? 'recipe' : 'no_recipe', 200);
-  // Image du plat proposée au client (v1.24) : couverture de la publication, ou image de la page (jamais envoyée au
+  // Image du plat proposée au client (v1.25) : couverture de la publication, ou image de la page (jamais envoyée au
   // modèle : elle n'apporte rien à l'extraction et coûterait des jetons).
   const proposed = ref.platform === 'web' ? (cached.source.image ?? null) : image;
   return json({ ...ref, recipe, cover: recipe.is_recipe ? proposed : null }, 200, cors);

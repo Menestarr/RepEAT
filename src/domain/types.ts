@@ -96,11 +96,11 @@ export type Recipe = {
   archived: boolean;
   /** Lien de la préparation (v1.17.1), HTTPS : reel importé ou saisi à la main. */
   source_url?: string;
-  /** Emoji choisi (v1.24), un seul graphème. Absent : suggéré d'après le nom, sinon celui de la catégorie. */
+  /** Emoji choisi (v1.25), un seul graphème. Absent : suggéré d'après le nom, sinon celui de la catégorie. */
   emoji?: string;
 } & Timestamps;
 
-/** Format d'une image de recette (v1.24) : WebP, ou JPEG quand le navigateur ne sait pas encoder le WebP. */
+/** Format d'une image de recette (v1.25) : WebP, ou JPEG quand le navigateur ne sait pas encoder le WebP. */
 export const IMAGE_TYPES = ['image/webp', 'image/jpeg'] as const;
 export type ImageType = (typeof IMAGE_TYPES)[number];
 /** Origine d'une image de recette : vidéo importée, page web importée, photo de l'utilisateur. */
@@ -111,7 +111,7 @@ export type ImageSource = (typeof IMAGE_SOURCES)[number];
 export type ImageInput = { type: ImageType; data: string; width: number; height: number; source: ImageSource };
 
 /**
- * Image du plat (v1.24), catalogue partagé par le foyer. `id` = id de la recette : une image par recette.
+ * Image du plat (v1.25), catalogue partagé par le foyer. `id` = id de la recette : une image par recette.
  * Supprimée : tombstone sans données (`data` vide), pour libérer l'espace du compte.
  */
 export type RecipeImage = { id: string } & ImageInput & Timestamps;
@@ -345,9 +345,9 @@ export type RecipeDraft = {
   extras?: DraftExtraLine[];
   /** Lien de la préparation (v1.17.1), texte saisi. Absent : celui de la recette. */
   source_url?: string;
-  /** Emoji (v1.24) : absent = celui de la recette ; null = automatique ; texte = choisi. */
+  /** Emoji (v1.25) : absent = celui de la recette ; null = automatique ; texte = choisi. */
   emoji?: string | null;
-  /** Image du plat (v1.24) : absente = celle de la recette ; null = retirée ; objet = nouvelle image. */
+  /** Image du plat (v1.25) : absente = celle de la recette ; null = retirée ; objet = nouvelle image. */
   image?: ImageInput | null;
   /** Sert à numéroter les brouillons « Sans nom (n) » de façon stable. */
   created_at: string;

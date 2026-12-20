@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Apparence d'une recette (SPEC v1.24 §1, §3) : emoji (automatique ou choisi) et image du plat (photo ajoutée,
+   * Apparence d'une recette (SPEC v1.25 §1, §3) : emoji (automatique ou choisi) et image du plat (photo ajoutée,
    * remplacée ou retirée). Les changements restent dans le formulaire jusqu'à l'enregistrement de la recette.
    */
   import { EMOJI_CHOICES, firstEmoji, suggestEmoji } from '../../domain/emoji';

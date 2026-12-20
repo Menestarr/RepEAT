@@ -1,5 +1,5 @@
 /**
- * Emoji d'une recette (SPEC v1.24 §1) : choisi par l'utilisateur (`Recipe.emoji`), sinon suggéré d'après le nom, sinon
+ * Emoji d'une recette (SPEC v1.25 §1) : choisi par l'utilisateur (`Recipe.emoji`), sinon suggéré d'après le nom, sinon
  * celui de la catégorie (couche UI).
  */
 

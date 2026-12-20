@@ -28,7 +28,7 @@ export type EntityTables = {
   cookingModes: CookingMode[];
   /** v1.14 : personnel, jamais partagé. */
   cookingOverrides: CookingOverride[];
-  /** v1.24 : image du plat, catalogue partagé par le foyer. */
+  /** v1.25 : image du plat, catalogue partagé par le foyer. */
   recipeImages: RecipeImage[];
 };
 export type EntityTableName = keyof EntityTables;
@@ -137,7 +137,7 @@ function checkRecipe(c: Checker, o: Obj) {
   c.timestamps(o);
 }
 
-/** Image du plat (v1.24) : format autorisé, base64 borné ; tombstone sans données. */
+/** Image du plat (v1.25) : format autorisé, base64 borné ; tombstone sans données. */
 function checkRecipeImage(c: Checker, o: Obj) {
   c.oneOf(o, 'type', IMAGE_TYPES);
   c.oneOf(o, 'source', IMAGE_SOURCES);

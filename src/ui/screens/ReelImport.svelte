@@ -53,7 +53,7 @@
   let title = $state('');
   let category = $state<Category>('plat');
   let servingsText = $state('');
-  /** Images du plat proposées (v1.24) : couverture ou image de la page, puis images de la vidéo. */
+  /** Images du plat proposées (v1.25) : couverture ou image de la page, puis images de la vidéo. */
   type Pick = { key: string; type: string; data: string; label: string };
   let picks = $state.raw<Pick[]>([]);
   /** Image retenue ('' : aucune). */

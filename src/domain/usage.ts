@@ -1,5 +1,5 @@
 /**
- * Fréquence des recettes (SPEC v1.23 §2) : nombre d'entrées du jour de chaque recette sur une fenêtre glissante
+ * Fréquence des recettes (SPEC v1.24 §2) : nombre d'entrées du jour de chaque recette sur une fenêtre glissante
  * terminée aujourd'hui. Les journées futures (planifiées) ne comptent pas.
  */
 import { addDays } from './dates';

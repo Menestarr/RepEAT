@@ -18,7 +18,7 @@ import { outboxMiddleware } from './outbox';
 
 export type SettingRow = { key: string; value: unknown };
 
-/** Tables synchronisées avec le compte (SPEC v1.5 §3, cycle : v1.9, cuisine : v1.14, images : v1.24). Brouillons et réglages restent locaux. */
+/** Tables synchronisées avec le compte (SPEC v1.5 §3, cycle : v1.9, cuisine : v1.14, images : v1.25). Brouillons et réglages restent locaux. */
 export const SYNCED_TABLES = [
   'foods',
   'recipes',
@@ -64,7 +64,7 @@ export class RepeatDB extends Dexie {
   foodGroups!: EntityTable<FoodGroup, 'id'>;
   cookingModes!: EntityTable<CookingMode, 'id'>;
   cookingOverrides!: EntityTable<CookingOverride, 'id'>;
-  /** v1.24 : image du plat (id = id de la recette), catalogue. */
+  /** v1.25 : image du plat (id = id de la recette), catalogue. */
   recipeImages!: EntityTable<RecipeImage, 'id'>;
   settings!: EntityTable<SettingRow, 'key'>;
   /** v1.1 : brouillons de l'écran Recette, locaux à l'appareil (jamais exportés). */
@@ -126,7 +126,7 @@ export class RepeatDB extends Dexie {
           .filter((r: SyncStateRow) => r.key === 'cursor' || r.key.startsWith('cursor:'))
           .delete();
       });
-    // v1.24 : images des recettes. Même raison que la version 4 : une app v1.23 a pu recevoir ce type, l'ignorer et
+    // v1.25 : images des recettes. Même raison que la version 4 : une app v1.24 a pu recevoir ce type, l'ignorer et
     // avancer ses curseurs ; ils repartent de 0.
     this.version(6)
       .stores({

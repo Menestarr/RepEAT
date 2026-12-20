@@ -101,7 +101,7 @@ export async function fetchReelVideo(ref: ReelRef, client: SupabaseClient | null
 }
 
 /**
- * Recette extraite de la légende et des images (`frames` : JPEG en base64), et image du plat proposée (v1.24 :
+ * Recette extraite de la légende et des images (`frames` : JPEG en base64), et image du plat proposée (v1.25 :
  * couverture ou image de la page ; null si absente ou invalide, ou serveur antérieur).
  */
 export async function analyzeReel(

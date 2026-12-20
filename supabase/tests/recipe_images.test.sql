@@ -1,4 +1,4 @@
--- v1.24 (migration 16) : images des recettes, catalogue du foyer, move_catalog.
+-- v1.25 (migration 16) : images des recettes, catalogue du foyer, move_catalog.
 begin;
 
 create function pg_temp.h() returns uuid language sql as $$ select current_setting('tests.h')::uuid $$;

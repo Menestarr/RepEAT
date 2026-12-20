@@ -88,9 +88,9 @@ export type RecipeSaveInput = {
   draftId?: string;
   /** Lien de la préparation (v1.17.1) : absent, inchangé ; null, retiré. */
   sourceUrl?: string | null;
-  /** Emoji (v1.24) : absent, inchangé ; null, automatique ; texte, choisi. */
+  /** Emoji (v1.25) : absent, inchangé ; null, automatique ; texte, choisi. */
   emoji?: string | null;
-  /** Image du plat (v1.24) : absente, inchangée ; null, retirée ; objet, remplacée. */
+  /** Image du plat (v1.25) : absente, inchangée ; null, retirée ; objet, remplacée. */
   image?: ImageInput | null;
 };
 
@@ -117,7 +117,7 @@ export interface RecipeRepo {
   addVersion(recipeId: string, lines: LineInput[]): Promise<RecipeVersion>;
   /** Restaurer = nouvelle version aux lignes identiques (instantanés compris). */
   restoreVersion(versionId: string): Promise<RecipeVersion>;
-  /** Images du plat non supprimées, par id de recette (v1.24). */
+  /** Images du plat non supprimées, par id de recette (v1.25). */
   images(): Promise<Map<string, RecipeImage>>;
   image(recipeId: string): Promise<RecipeImage | undefined>;
   versions(recipeId: string): Promise<RecipeVersion[]>;

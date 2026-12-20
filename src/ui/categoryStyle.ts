@@ -10,7 +10,7 @@ export const CATEGORY_EMOJI: Readonly<Record<Category, string>> = {
   autre: '🍴',
 };
 
-/** Emoji affiché d'une recette (v1.24) : choisi, sinon suggéré d'après le nom, sinon celui de la catégorie. */
+/** Emoji affiché d'une recette (v1.25) : choisi, sinon suggéré d'après le nom, sinon celui de la catégorie. */
 export function recipeEmoji(r: Pick<Recipe, 'name' | 'category' | 'emoji'>): string {
   return r.emoji ?? suggestEmoji(r.name) ?? CATEGORY_EMOJI[r.category];
 }

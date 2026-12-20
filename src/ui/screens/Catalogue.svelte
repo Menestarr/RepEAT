@@ -25,7 +25,7 @@
 
   let recipes = $state<Recipe[]>([]);
   let currents = $state(new Map<string, RecipeVersion>());
-  /** Images du plat par recette (v1.24). */
+  /** Images du plat par recette (v1.25). */
   let images = $state(new Map<string, RecipeImage>());
   let drafts = $state<RecipeDraft[]>([]);
   let modes = $state<CookingMode[]>([]);
@@ -33,7 +33,7 @@
   let query = $state('');
   /** Recettes supprimées récemment (lien vers la corbeille). */
   let trashed = $state(0);
-  /** Entrées du jour par recette sur USAGE_WINDOW_DAYS jours (SPEC v1.23 §2). */
+  /** Entrées du jour par recette sur USAGE_WINDOW_DAYS jours (SPEC v1.24 §2). */
   let usage = $state(new Map<string, number>());
   /** Cartes dépliées (« Lire plus »), non conservées d'une visite à l'autre. */
   const expanded = new SvelteSet<string>();
@@ -237,7 +237,7 @@
   ul.card {
     padding: 0 1rem;
   }
-  /* Cartes de recette (SPEC v1.23 §1) : pastille de catégorie, fréquence, nom, kcal, début des ingrédients. */
+  /* Cartes de recette (SPEC v1.24 §1) : pastille de catégorie, fréquence, nom, kcal, début des ingrédients. */
   .cards {
     list-style: none;
     margin: 0 0 1rem;

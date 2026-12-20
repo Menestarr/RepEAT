@@ -83,7 +83,7 @@ export type ReelSourceInfo = ReelRef & {
   shortcode?: string;
 };
 
-/** Image du plat proposée au client (v1.24) : couverture de la publication, ou image de la page web. */
+/** Image du plat proposée au client (v1.25) : couverture de la publication, ou image de la page web. */
 export type ReelCover = { type: 'image/jpeg' | 'image/png' | 'image/webp'; data: string };
 
 /** Taille maximale d'une couverture renvoyée au client, en base64 (couverture de 5 Mo au plus côté serveur). */
@@ -106,7 +106,7 @@ export function isCover(v: unknown, max = MAX_COVER_B64): v is ReelCover {
 }
 
 /**
- * Réponse de l'action `analyze`. `cover` (v1.24) : image du plat proposée, absente des serveurs antérieurs, null si
+ * Réponse de l'action `analyze`. `cover` (v1.25) : image du plat proposée, absente des serveurs antérieurs, null si
  * la publication ou la page n'en a pas.
  */
 export type ReelAnalysis = ReelRef & { recipe: ReelRecipe; cover?: ReelCover | null };
@@ -318,7 +318,7 @@ export type ReelSource = {
   owner: string | null;
   video_url: string | null;
   image_url: string | null;
-  /** Page web (v1.24) : image de la recette lue par l'acteur, en base64 ; absente sinon. */
+  /** Page web (v1.25) : image de la recette lue par l'acteur, en base64 ; absente sinon. */
   image?: ReelCover | null;
 };
 

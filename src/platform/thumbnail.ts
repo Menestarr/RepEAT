@@ -1,5 +1,5 @@
 /**
- * Vignette d'une image (SPEC v1.24 §2), dans le navigateur : décodage (orientation EXIF appliquée), réduction,
+ * Vignette d'une image (SPEC v1.25 §2), dans le navigateur : décodage (orientation EXIF appliquée), réduction,
  * encodage WebP (JPEG si le navigateur ne sait pas encoder le WebP) sous MAX_IMAGE_BYTES.
  */
 import { encodeWithinBudget, fitSize, fromBase64, toBase64, type Encoded } from '../domain/image';

@@ -1,8 +1,8 @@
--- RepEAT v1.24 : image du plat des recettes (SPEC-v1.24.md §2).
+-- RepEAT v1.25 : image du plat des recettes (SPEC-v1.25.md §2).
 --
 -- Un type d'entité : recipeImages (catalogue, partagé par le foyer comme les recettes), id = id de la recette. Vignette
 -- en base64 de 24 Ko au plus, sous la limite existante de 64 Kio par entité ; les quotas par propriétaire (migration 4)
--- s'appliquent. Aucun relèvement du format des données du client : une app v1.23 conserve le champ `emoji` d'une
+-- s'appliquent. Aucun relèvement du format des données du client : une app v1.24 conserve le champ `emoji` d'une
 -- recette qu'elle réenregistre (copie de l'objet entier) et ignore le nouveau type.
 
 alter table public.entities drop constraint entities_kind;

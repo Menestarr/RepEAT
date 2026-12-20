@@ -1,5 +1,5 @@
 /**
- * Image du plat d'une recette (SPEC v1.24 §2) : vignette bornée, stockée en base64 dans une entité synchronisée.
+ * Image du plat d'une recette (SPEC v1.25 §2) : vignette bornée, stockée en base64 dans une entité synchronisée.
  * Bornes choisies pour tenir loin des limites du serveur (64 Kio par entité, 20 Mio par propriétaire).
  */
 import { IMAGE_TYPES, type ImageInput, type ImageType } from './types';

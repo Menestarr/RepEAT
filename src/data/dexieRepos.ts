@@ -61,7 +61,7 @@ type VersionContent = Pick<RecipeVersion, 'lines' | 'cooking' | 'extras'>;
 
 const alive = <T extends { deleted_at?: string }>(x: T) => !x.deleted_at;
 
-/** Vignette à enregistrer (v1.24) : mêmes règles qu'à la réception (entities.ts). */
+/** Vignette à enregistrer (v1.25) : mêmes règles qu'à la réception (entities.ts). */
 function imageErrors(i: ImageInput): string[] {
   if (!isImageType(i.type) || !isImageData(i.data) || !isImageSize(i.width) || !isImageSize(i.height)) {
     return ['Image invalide ou trop lourde.'];
@@ -141,7 +141,7 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
     }
   }
 
-  /** Image du plat (v1.24) : null retire (tombstone sans données), objet remplace ; même transaction que la recette. */
+  /** Image du plat (v1.25) : null retire (tombstone sans données), objet remplace ; même transaction que la recette. */
   async function writeImage(recipeId: string, image: ImageInput | null): Promise<void> {
     const cur = await db.recipeImages.get(recipeId);
     const now = nowIso();

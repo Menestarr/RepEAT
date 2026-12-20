@@ -87,9 +87,9 @@
   let category = $state<Category>('plat');
   /** Lien de la préparation, tel que saisi (v1.17.1). */
   let sourceUrl = $state('');
-  /** Emoji (v1.24) : null = automatique. */
+  /** Emoji (v1.25) : null = automatique. */
   let emoji = $state<string | null>(null);
-  /** Image du plat (v1.24) : undefined = celle enregistrée (`savedImage`), null = retirée, objet = nouvelle. */
+  /** Image du plat (v1.25) : undefined = celle enregistrée (`savedImage`), null = retirée, objet = nouvelle. */
   let image = $state<ImageInput | null | undefined>(undefined);
   let savedImage = $state<RecipeImage | undefined>(undefined);
   let lines = $state<FormLine[]>([]);
