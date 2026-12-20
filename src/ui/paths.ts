@@ -40,3 +40,18 @@ export function withoutParam(path: string, key: string): string {
   q.delete(key);
   return join(p, q);
 }
+
+/**
+ * Brouillon tout juste créé par l'import depuis un lien : ouvert avec `origine=import`, pour que l'écran Recette ne
+ * l'annonce pas comme « restauré ». Le paramètre est retiré dès l'ouverture : un rechargement ou une reprise depuis le
+ * catalogue l'annonce normalement.
+ */
+export const IMPORT_ORIGIN = 'import';
+
+export function importedDraftPath(draftId: string): string {
+  return withParam(withParam('/recette/new', 'brouillon', draftId), 'origine', IMPORT_ORIGIN);
+}
+
+export function isImportedDraft(query: URLSearchParams): boolean {
+  return query.get('origine') === IMPORT_ORIGIN;
+}

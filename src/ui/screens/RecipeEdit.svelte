@@ -65,7 +65,7 @@
   import FoodPicker from '../components/FoodPicker.svelte';
   import Macros from '../components/Macros.svelte';
   import PortionTable from '../components/PortionTable.svelte';
-  import { safeReturnPath, withoutParam, withReturn } from '../paths';
+  import { isImportedDraft, safeReturnPath, withoutParam, withReturn } from '../paths';
   import { confirmAction } from '../confirm.svelte';
   import { currentPath, go, href, replace, route } from '../router.svelte';
   import { attempt, notify } from '../toast.svelte';
@@ -195,6 +195,9 @@
 
   async function load() {
     const r = repos();
+    // Brouillon que l'import vient de créer : pas de bandeau « Brouillon restauré » (ce n'est pas une reprise).
+    const justImported = isNew && isImportedDraft(route.query);
+    if (justImported) replace(withoutParam(currentPath(), 'origine'));
     if (isNew) {
       draftId = route.query.get('brouillon') ?? '';
       if (!draftId) {
@@ -228,7 +231,7 @@
         extras = x.lines;
         missingFoods = [...missingFoods, ...x.removed];
       }
-      restoredAt = d.updated_at;
+      restoredAt = justImported ? null : d.updated_at;
       conflict = !isNew && d.base_version_id !== current?.id;
     }
     await addFromReturn();
