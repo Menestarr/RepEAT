@@ -156,6 +156,7 @@ export function createSyncRepo(db: RepeatDB, notify: () => void): SyncRepo {
         const done: string[] = [];
         for (const c of changes) {
           const cur = await db.table<Entity, string>(c.table).get(c.id);
+          // Entité réécrite localement pendant l'envoi : sa forme canonique a changé, elle reste dans la file.
           if (!cur || canonical(cur) === c.stamp) done.push(outboxKey(c.table, c.id));
         }
         await db.outbox.bulkDelete(done);

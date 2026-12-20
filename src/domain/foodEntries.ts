@@ -4,6 +4,7 @@
  */
 import { BLOCK_KCAL } from './calc';
 import { foodKcal, type DayItem } from './entry';
+import { numberText } from './format';
 import { canonical } from './merge';
 import { roundHalfUp } from './rounding';
 import { snapshotOf, type DayEntry, type FoodEntry, type FoodLine, type FoodSnapshot, type RecipeEntry, type RecipeVersion, type TemplateEntry, type Unit } from './types';
@@ -93,7 +94,7 @@ export function validateFoodLine(l: FoodLine): string[] {
   } else {
     const step = foodQuantityStep(l.unit, l.food_snapshot);
     const q = l.quantity / step;
-    if (Math.abs(q - Math.round(q)) > EPS) errors.push(`${name} : quantité au pas de ${String(step).replace('.', ',')}.`);
+    if (Math.abs(q - Math.round(q)) > EPS) errors.push(`${name} : quantité au pas de ${numberText(step)}.`);
   }
   return errors;
 }

@@ -14,7 +14,7 @@ export function readVapidKey(raw: string | undefined): string | null {
   return /^B[A-Za-z0-9_-]{86}$/.test(k) ? k : null;
 }
 
-export const vapidPublicKey = readVapidKey(import.meta.env.VITE_VAPID_PUBLIC_KEY);
+const vapidPublicKey = readVapidKey(import.meta.env.VITE_VAPID_PUBLIC_KEY);
 
 export const DEFAULT_REMIND_AT = '21:00';
 

@@ -137,7 +137,7 @@ export function phaseItems(phase: CyclePhase): string[] {
 }
 
 /** Premier repère de la phase auquel correspond l'aliment, ou null. */
-export function adviceFor(foodName: string, items: readonly string[]): string | null {
+function adviceFor(foodName: string, items: readonly string[]): string | null {
   return items.find((it) => matchesAdvice(foodName, it)) ?? null;
 }
 

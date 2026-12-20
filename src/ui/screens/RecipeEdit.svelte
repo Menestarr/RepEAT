@@ -28,7 +28,7 @@
     type RestoredExtra,
     type RestoredLine,
   } from '../../domain/drafts';
-  import { fmt1, fmtInt, parseNumber } from '../../domain/format';
+  import { fmt1, fmtInt, numberText, parseNumber } from '../../domain/format';
   import { formatLine } from '../../domain/amountFormat';
   import { cookingContext, cookingSnapshotOf, overrideState } from '../../domain/cooking';
   import { conversionCandidates, typicalPortionKcal, type Candidate } from '../../domain/convert';
@@ -136,8 +136,6 @@
     return restored.map((l) => ({ ...l, key: ++keySeq }));
   }
 
-  const qtyText = (n: number) => String(n).replace('.', ',');
-
   /** Texte du lien : nom du site (« Voir sur instagram.com »). */
   const sourceLabel = (url: string) => `Voir sur ${new URL(url).hostname.replace(/^(www|m|vm|vt)\./, '')}`;
 
@@ -162,7 +160,7 @@
     emoji = recipe?.emoji ?? null;
     image = undefined;
     const src = (current?.lines ?? []).map((l) => {
-      const d: DraftLine = { food_id: l.food_id, quantity: qtyText(l.quantity), unit: l.unit };
+      const d: DraftLine = { food_id: l.food_id, quantity: numberText(l.quantity), unit: l.unit };
       if (l.role !== undefined) d.role = l.role;
       if (l.group_id !== undefined && l.slot_id !== undefined) {
         d.group_id = l.group_id;
@@ -173,7 +171,7 @@
     const r = await restoreLines(src);
     lines = toFormLines(r.lines);
     cookingModeId = current?.cooking?.mode_id ?? null;
-    const x = await restoreExtras((current?.extras ?? []).map((l) => ({ food_id: l.food_id, quantity: qtyText(l.quantity), unit: l.unit })));
+    const x = await restoreExtras((current?.extras ?? []).map((l) => ({ food_id: l.food_id, quantity: numberText(l.quantity), unit: l.unit })));
     extras = x.lines;
     missingFoods = [...r.removed, ...x.removed];
   }
@@ -557,7 +555,7 @@
         }
         cookingModeId = modeId;
       } else if (formLine) {
-        added.push({ key: ++keySeq, food: formLine.food, quantity: qtyText(c.quantity), unit: c.unit, unitReset: false });
+        added.push({ key: ++keySeq, food: formLine.food, quantity: numberText(c.quantity), unit: c.unit, unitReset: false });
       }
     }
     lines = next;

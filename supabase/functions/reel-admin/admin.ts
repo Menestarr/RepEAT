@@ -3,7 +3,7 @@
  * partagé par l'Edge Function `reel-admin`, le client et les tests.
  */
 
-export const MAX_EMAIL = 254;
+const MAX_EMAIL = 254;
 export const MAX_NOTE = 200;
 
 export type AdminAction = 'status' | 'list' | 'grant' | 'revoke';

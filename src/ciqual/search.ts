@@ -24,7 +24,7 @@ type QueryToken = { s: string; raw: string };
 export type SearchIndex<T> = { entries: Indexed<T>[] };
 
 /** Longueur minimale d'un mot de requête pour tolérer une faute de frappe. */
-export const FUZZY_MIN_LENGTH = 5;
+const FUZZY_MIN_LENGTH = 5;
 
 const STOPWORDS = new Set(['de', 'd', 'du', 'des', 'la', 'le', 'les', 'l', 'a', 'au', 'aux', 'en', 'et', 'un', 'une']);
 

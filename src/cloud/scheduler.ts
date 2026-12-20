@@ -12,9 +12,9 @@ export type SchedulerOptions = {
   clearTimer?: (t: unknown) => void;
 };
 
-export const DEBOUNCE_MS = 2000;
-export const RETRY_MIN_MS = 2000;
-export const RETRY_MAX_MS = 5 * 60 * 1000;
+const DEBOUNCE_MS = 2000;
+const RETRY_MIN_MS = 2000;
+const RETRY_MAX_MS = 5 * 60 * 1000;
 
 export function retryDelay(failures: number): number {
   return Math.min(RETRY_MIN_MS * 2 ** Math.max(0, failures - 1), RETRY_MAX_MS);

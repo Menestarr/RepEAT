@@ -9,13 +9,13 @@
 import { cleanText, isCover, parseReelLink, record, type ReelCover, type ReelLink, type ReelSource } from './reel.ts';
 
 /** Même borne que le lien de la préparation d'une recette (`MAX_SOURCE_URL`, src/domain/sourceUrl.ts). */
-export const MAX_WEB_URL = 500;
+const MAX_WEB_URL = 500;
 /** Contenu envoyé au modèle (recette structurée ou texte de la page). */
 export const MAX_PAGE_CONTENT = 20_000;
 /** Texte de la page retenu quand elle ne publie pas de recette structurée. */
-export const MAX_PAGE_TEXT = 15_000;
+const MAX_PAGE_TEXT = 15_000;
 /** En dessous : page vide ou rendue par JavaScript (non lisible sans navigateur). */
-export const MIN_PAGE_TEXT = 80;
+const MIN_PAGE_TEXT = 80;
 const MAX_INGREDIENTS = 60;
 const MAX_INSTRUCTIONS = 4_000;
 const MAX_LD_SCRIPTS = 20;
@@ -425,7 +425,7 @@ export function recipeFromJsonLd(scripts: readonly string[]): JsonLdRecipe | nul
 }
 
 /** Contenu envoyé au modèle pour une recette structurée. */
-export function recipeContent(r: JsonLdRecipe): string {
+function recipeContent(r: JsonLdRecipe): string {
   const parts = ['Recette structurée publiée par la page (schema.org) :'];
   if (r.name) parts.push(`Titre : ${r.name}`);
   if (r.yield) parts.push(`Portions : ${r.yield}`);
@@ -440,7 +440,7 @@ export function recipeContent(r: JsonLdRecipe): string {
 }
 
 /** Contenu envoyé au modèle sans recette structurée : titre et texte de la page ; null si le texte est trop court. */
-export function textContent(title: string, text: unknown): string | null {
+function textContent(title: string, text: unknown): string | null {
   const body = cleanText(text, MAX_PAGE_TEXT, true);
   if (body.length < MIN_PAGE_TEXT) return null;
   return [title ? `Titre de la page : ${title}` : '', 'Texte de la page :', body].filter(Boolean).join('\n');

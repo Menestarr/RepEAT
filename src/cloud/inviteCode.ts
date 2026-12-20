@@ -3,7 +3,7 @@
  * Même normalisation que le serveur (normalize_invite_code) : casse, espaces et tirets ignorés,
  * O lu 0, I et L lus 1.
  */
-export const INVITE_CODE_LENGTH = 10;
+const INVITE_CODE_LENGTH = 10;
 
 export function normalizeInviteCode(input: string): string {
   return input

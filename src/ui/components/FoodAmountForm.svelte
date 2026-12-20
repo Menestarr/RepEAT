@@ -7,7 +7,7 @@
   import { foodKcal, foodPortion } from '../../domain/entry';
   import { foodQuantityForKcal, roundFoodQuantity } from '../../domain/foodEntries';
   import { formatAmount } from '../../domain/amountFormat';
-  import { fmtInt, parseNumber } from '../../domain/format';
+  import { fmtInt, numberText, parseNumber } from '../../domain/format';
   import { normalizeSpoons } from '../../domain/rounding';
   import type { FoodSnapshot, Meal, Unit } from '../../domain/types';
   import { availableUnits, toGrams, unitOptionLabel } from '../../domain/units';
@@ -44,7 +44,7 @@
 
   // Valeurs initiales seulement : le parent recrée le formulaire ({#key}) pour une autre entrée.
   // svelte-ignore state_referenced_locally
-  let text = $state(quantity !== undefined ? String(quantity).replace('.', ',') : '');
+  let text = $state(quantity !== undefined ? numberText(quantity) : '');
   // svelte-ignore state_referenced_locally
   let unit = $state<Unit>(initialUnit);
   // svelte-ignore state_referenced_locally
@@ -63,7 +63,7 @@
   const gramsHint = $derived(valid && unit !== 'g' ? Math.round(toGrams({ unit, value: parsed! }, snapshot)) : null);
 
   function fillRemaining() {
-    if (fill !== null) text = String(fill).replace('.', ',');
+    if (fill !== null) text = numberText(fill);
   }
 
   function submit(e: SubmitEvent) {

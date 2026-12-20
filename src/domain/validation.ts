@@ -88,7 +88,7 @@ export function validateLineUnit(l: Pick<RecipeLine, 'unit' | 'food_snapshot'>):
   return null;
 }
 
-export function validateLineRole(l: Pick<RecipeLine, 'role' | 'food_snapshot'>): string | null {
+function validateLineRole(l: Pick<RecipeLine, 'role' | 'food_snapshot'>): string | null {
   if (l.role !== undefined && !MACRO_ROLES.includes(l.role)) return `${l.food_snapshot.name} : rôle inconnu.`;
   return null;
 }

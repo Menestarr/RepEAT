@@ -4,7 +4,7 @@
   import { CIQUAL_ATTRIBUTION } from '../../ciqual/format';
   import { ciqualByCode } from '../../ciqual/load';
   import { unitWeightHint } from '../../domain/amountFormat';
-  import { fmtInt, parseNumber } from '../../domain/format';
+  import { fmtInt, numberText, parseNumber } from '../../domain/format';
   import { canonicalBarcode } from '../../domain/barcode';
   import type { Food, MacroKey, Recipe } from '../../domain/types';
   import { OFF_ATTRIBUTION } from '../../off/attribution';
@@ -60,7 +60,7 @@
   let outdated = $state<Recipe[]>([]);
   let selected = $state<string[]>([]);
 
-  const str = (n: number | null | undefined) => (n === null || n === undefined ? '' : String(n).replace('.', ','));
+  const str = (n: number | null | undefined) => (n === null || n === undefined ? '' : numberText(n));
   const unitKey = $derived(`${f.unitWeight}|${f.unitLabel}|${f.unitHalf}`);
   const indicative = $derived(indicativeKey !== null && indicativeKey === unitKey);
 

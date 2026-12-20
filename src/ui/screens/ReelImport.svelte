@@ -11,7 +11,7 @@
   import { checkReelAccess, reelAccess } from '../../reel/access.svelte';
   import { reelImportBuilt } from '../../reel/enabled';
   import { nowIso } from '../../domain/dates';
-  import { fmtInt } from '../../domain/format';
+  import { fmtInt, numberText } from '../../domain/format';
   import { CATEGORIES, type Category, type Food } from '../../domain/types';
   import { UNIT_DEFS } from '../../domain/units';
   import {
@@ -96,7 +96,7 @@
 
   /** Quantité telle que lue dans la publication (aperçu ; l'écran Recette reçoit la valeur convertie). */
   function stated(l: ReelLine): string {
-    if (l.quantity !== null && l.unit !== null) return `${String(l.quantity).replace('.', ',')} ${UNIT_DEFS[l.unit].label}`;
+    if (l.quantity !== null && l.unit !== null) return `${numberText(l.quantity)} ${UNIT_DEFS[l.unit].label}`;
     if (l.grams !== null) return `≈ ${fmtInt(l.grams)} g`;
     return 'quantité à saisir';
   }

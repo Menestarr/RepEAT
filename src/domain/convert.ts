@@ -12,7 +12,7 @@ import { isOilName, TSP_PER_TBSP } from './units';
 /** Portion type sans historique : 500 kcal. */
 export const DEFAULT_PORTION_KCAL = 500;
 /** Journées validées lues pour la portion type. */
-export const PORTION_DAYS = 30;
+const PORTION_DAYS = 30;
 
 /**
  * Portion type d'une recette : médiane des kcal de ses entrées sur les 30 dernières journées validées, sinon 500 kcal.

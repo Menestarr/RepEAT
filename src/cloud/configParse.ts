@@ -10,7 +10,7 @@ export type CloudConfig = {
 };
 
 /** Origine du script et de l'iframe Turnstile (documentation Cloudflare). */
-export const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
+const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
 
 export function readCloudConfig(env: Record<string, string | undefined>): CloudConfig | null {
   const url = env.VITE_SUPABASE_URL?.trim();

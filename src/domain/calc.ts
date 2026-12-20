@@ -7,8 +7,6 @@ import { isStrongRounding, normalizeSpoons, roundAmount } from './rounding';
 import type { FoodLine, FoodSnapshot, MacroRole, MacroTarget, RecipeLine, RecipeVersion } from './types';
 import { toGrams, type Amount } from './units';
 
-export { densityOf } from './units';
-
 export const BLOCK_KCAL = 100;
 
 export type Macros = { kcal: number; prot: number; carb: number; fat: number };
@@ -24,7 +22,7 @@ export function lineGrams(line: FoodLine): number {
   return toGrams({ unit: line.unit, value: line.quantity }, line.food_snapshot);
 }
 
-export function macrosForGrams(s: FoodSnapshot, grams: number): Macros {
+function macrosForGrams(s: FoodSnapshot, grams: number): Macros {
   return {
     kcal: (grams * (s.kcal_100g ?? 0)) / 100,
     prot: (grams * (s.prot_100g ?? 0)) / 100,
@@ -62,7 +60,7 @@ export function scaleFactor(v: Lines, blocks: number): number {
 }
 
 /** Macros de chaque rôle dans la recette telle que saisie (mode macros, SPEC v1.2 §7). */
-export function roleGroups(v: Lines): Record<MacroRole, Macros> {
+function roleGroups(v: Lines): Record<MacroRole, Macros> {
   const out: Record<MacroRole, Macros> = { prot: { ...ZERO_MACROS }, carb: { ...ZERO_MACROS }, fat: { ...ZERO_MACROS } };
   for (const l of v.lines) {
     const r = roleOf(l);

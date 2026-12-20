@@ -67,3 +67,10 @@ export const SERVER_OUTDATED_MESSAGE =
   "Le serveur n'est pas encore à jour pour cette version de l'app. Vos données restent sur l'appareil, l'envoi reprendra après sa mise à jour.";
 
 export const CLOCK_AHEAD_MESSAGE = "L'horloge de l'appareil est en avance, corrigez l'heure puis réessayez.";
+
+/**
+ * RPE14 : quota du propriétaire dépassé (20 000 entités ou 20 Mio, table owner_usage tenue par un déclencheur
+ * après écriture, migration 20261208000000_hardening.sql). Le lot entier est refusé ; seule une suppression
+ * de données ou l'administrateur débloque l'envoi.
+ */
+export const QUOTA_MESSAGE = 'Espace du compte plein : supprimez des données ou contactez l’administrateur.';

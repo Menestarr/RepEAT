@@ -3,8 +3,8 @@ import { createDexieRepos } from './dexieRepos';
 import type { Repos } from './repos';
 
 export type * from './repos';
-export { AccountMismatchError, DataError } from './repos';
-export { CATALOG_TABLES, SYNCED_TABLES, isCatalogTable, type SyncedTable } from './db';
+export { AccountMismatchError } from './repos';
+export { isCatalogTable, type SyncedTable } from './db';
 
 let instance: Repos | null = null;
 

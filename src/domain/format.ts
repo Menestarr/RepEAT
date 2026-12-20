@@ -18,6 +18,11 @@ export function fmtSigned(n: number): string {
   return (r > 0 ? '+' : '−') + nf0.format(Math.abs(r));
 }
 
+/** Nombre pré-rempli dans un champ de saisie : virgule décimale, sans arrondi ni séparateur (relu par parseNumber). */
+export function numberText(n: number): string {
+  return String(n).replace('.', ',');
+}
+
 /** Lecture d'un champ numérique saisi en français (virgule acceptée). Vide → null. */
 export function parseNumber(s: string | number | null | undefined): number | null {
   if (s === null || s === undefined) return null;

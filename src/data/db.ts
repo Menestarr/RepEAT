@@ -48,7 +48,7 @@ export type OutboxRow = { key: string; table: SyncedTable; id: string };
 /** État de la synchronisation, local à l'appareil (jamais exporté). */
 export type SyncStateRow = { key: string; value: unknown };
 
-export const DB_NAME = 'repeat';
+const DB_NAME = 'repeat';
 
 export class RepeatDB extends Dexie {
   foods!: EntityTable<Food, 'id'>;

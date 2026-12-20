@@ -65,7 +65,7 @@ export type FoodItem = { food: FoodLine };
 
 export type DayItem = RecipeItem | FoodItem;
 
-export function isFoodItem(i: DayItem): i is FoodItem {
+function isFoodItem(i: DayItem): i is FoodItem {
   return 'food' in i;
 }
 
@@ -120,7 +120,7 @@ const ROLE_KEY: Readonly<Record<MacroRole, 'prot_100g' | 'carb_100g' | 'fat_100g
 // ---------- Partie fixe (§3.1) ----------
 
 /** Cuisson effective : celle de l'entrée si elle est définie (null : aucune), sinon celle de la version. */
-export function effectiveCooking(v: Pick<EntryVersion, 'cooking'>, e: Pick<EntryInput, 'cooking'>): CookingSnapshot | null {
+function effectiveCooking(v: Pick<EntryVersion, 'cooking'>, e: Pick<EntryInput, 'cooking'>): CookingSnapshot | null {
   return e.cooking !== undefined ? e.cooking : (v.cooking ?? null);
 }
 
@@ -147,7 +147,7 @@ function fixedLine(l: ExtraLine, source: FixedLine['source']): FixedLine {
 }
 
 /** Lignes de la partie fixe d'une entrée : cuisson effective, puis assaisonnement de la version. */
-export function fixedLines(v: EntryVersion, e: Pick<EntryInput, 'cooking'>): FixedLine[] {
+function fixedLines(v: EntryVersion, e: Pick<EntryInput, 'cooking'>): FixedLine[] {
   const cooking = effectiveCooking(v, e);
   return [...(cooking?.lines ?? []).map((l) => fixedLine(l, 'cooking')), ...(v.extras ?? []).map((l) => fixedLine(l, 'extra'))];
 }
@@ -445,7 +445,7 @@ export type AggregatedLine = {
 const AGGREGATE_ORDER: readonly Unit[] = ['u', 'cac', 'g', 'ml', 'pincee'];
 
 /** Lignes d'une entrée résolue à compter : principales puis partie fixe. */
-export function portionAllLines(p: Pick<Portion, 'lines' | 'fixed'>): PortionLine[] {
+function portionAllLines(p: Pick<Portion, 'lines' | 'fixed'>): PortionLine[] {
   return [...p.lines, ...p.fixed];
 }
 
