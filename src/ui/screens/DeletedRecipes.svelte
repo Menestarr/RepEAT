@@ -6,7 +6,7 @@
   import { fmtInt } from '../../domain/format';
   import { recentlyDeleted, TRASH_DAYS } from '../../domain/trash';
   import type { Recipe, RecipeVersion } from '../../domain/types';
-  import { CATEGORY_EMOJI } from '../categoryStyle';
+  import { recipeEmoji } from '../categoryStyle';
   import { withReturn } from '../paths';
   import { href } from '../router.svelte';
   import { data } from '../store.svelte';
@@ -46,7 +46,7 @@
       {@const v = currents.get(r.id)}
       <li>
         <a class="item" href={href(withReturn(`/recette/${r.id}`, '/recettes-supprimees'))}>
-          <span><span aria-hidden="true">{CATEGORY_EMOJI[r.category]}</span> {r.name}</span>
+          <span><span aria-hidden="true">{recipeEmoji(r)}</span> {r.name}</span>
           <span class="small muted">
             {`Supprimée ${formatAgoFr(r.deleted_at)}${v ? ` · ${fmtInt(versionTotals(v).kcal)} kcal` : ''}`}
           </span>

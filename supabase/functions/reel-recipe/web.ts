@@ -6,7 +6,7 @@
  * blocs JSON-LD et le texte de la page (`PAGE_FUNCTION`). La recette structurée schema.org/Recipe est préférée ; à
  * défaut, le texte de la page est confié au modèle.
  */
-import { cleanText, parseReelLink, record, type ReelLink, type ReelSource } from './reel.ts';
+import { cleanText, isCover, parseReelLink, record, type ReelCover, type ReelLink, type ReelSource } from './reel.ts';
 
 /** Même borne que le lien de la préparation d'une recette (`MAX_SOURCE_URL`, src/domain/sourceUrl.ts). */
 export const MAX_WEB_URL = 500;
@@ -19,6 +19,11 @@ export const MIN_PAGE_TEXT = 80;
 const MAX_INGREDIENTS = 60;
 const MAX_INSTRUCTIONS = 4_000;
 const MAX_LD_SCRIPTS = 20;
+/** Image de la recette téléchargée par l'acteur (v1.24) : au-delà, ignorée. */
+export const MAX_WEB_IMAGE_BYTES = 1_500_000;
+const MAX_WEB_IMAGE_B64 = Math.ceil(MAX_WEB_IMAGE_BYTES / 3) * 4;
+/** Délai du téléchargement de l'image par l'acteur, en millisecondes. */
+const WEB_IMAGE_TIMEOUT_MS = 8_000;
 
 /** Lien d'une page web : canonique (HTTPS, sans fragment ni paramètres de suivi). */
 export type WebLink = { kind: 'page'; platform: 'web'; url: string };
@@ -158,7 +163,73 @@ export const PAGE_FUNCTION = `async function pageFunction(context) {
     .replace(/\\n{2,}/g, '\\n')
     .trim()
     .slice(0, 40000);
-  return { format: '${PAGE_FORMAT}', html: true, status, loadedUrl, title, ogTitle, siteName, ldjson, text };
+  const pickUrl = (v) => {
+    if (!v) return null;
+    if (typeof v === 'string') return v;
+    if (Array.isArray(v)) {
+      for (const x of v) {
+        const u = pickUrl(x);
+        if (u) return u;
+      }
+      return null;
+    }
+    return typeof v === 'object' ? pickUrl(v.url || v.contentUrl || null) : null;
+  };
+  const recipeImage = (node, depth) => {
+    if (!node || depth > 6) return null;
+    if (Array.isArray(node)) {
+      for (const n of node) {
+        const u = recipeImage(n, depth + 1);
+        if (u) return u;
+      }
+      return null;
+    }
+    if (typeof node !== 'object') return null;
+    const types = Array.isArray(node['@type']) ? node['@type'] : [node['@type']];
+    if (types.includes('Recipe')) {
+      const u = pickUrl(node.image);
+      if (u) return u;
+    }
+    for (const key of Object.keys(node)) {
+      if (key === 'image') continue;
+      const v = node[key];
+      if (v && typeof v === 'object') {
+        const u = recipeImage(v, depth + 1);
+        if (u) return u;
+      }
+    }
+    return null;
+  };
+  let imageUrl = null;
+  for (const raw of ldjson) {
+    try {
+      imageUrl = recipeImage(JSON.parse(raw), 0);
+    } catch (e) {
+      imageUrl = null;
+    }
+    if (imageUrl) break;
+  }
+  const metaUrl = (name) =>
+    ($('meta[property="' + name + '"]').attr('content') || $('meta[name="' + name + '"]').attr('content') || '').trim().slice(0, 2000);
+  imageUrl = imageUrl || metaUrl('og:image') || metaUrl('twitter:image') || null;
+  let image = null;
+  if (imageUrl && typeof context.sendRequest === 'function') {
+    try {
+      const u = new URL(imageUrl, loadedUrl);
+      if (u.protocol === 'https:' && !u.username && !u.password) {
+        const res = await context.sendRequest({ url: u.href, method: 'GET', responseType: 'buffer', timeout: { request: ${WEB_IMAGE_TIMEOUT_MS} } });
+        const headers = (res && res.headers) || {};
+        const type = String(headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+        const body = res && res.body;
+        if (res.statusCode === 200 && ['image/jpeg', 'image/png', 'image/webp'].includes(type) && body && body.length > 0 && body.length <= ${MAX_WEB_IMAGE_BYTES}) {
+          image = { type, data: Buffer.from(body).toString('base64') };
+        }
+      }
+    } catch (e) {
+      image = null;
+    }
+  }
+  return { format: '${PAGE_FORMAT}', html: true, status, loadedUrl, title, ogTitle, siteName, ldjson, text, image };
 }`;
 
 /**
@@ -175,7 +246,8 @@ export function webActorInput(url: string): Record<string, unknown> {
     maxRequestRetries: 1,
     maxConcurrency: 1,
     pageLoadTimeoutSecs: 25,
-    pageFunctionTimeoutSecs: 15,
+    // Image de la recette téléchargée dans la fonction de page (v1.24) : 8 s au plus, en plus de la lecture.
+    pageFunctionTimeoutSecs: 25,
   };
 }
 
@@ -422,7 +494,8 @@ export function normalizeWebItems(data: unknown, url: string): WebPage {
   const ogTitle = cleanText(decodeEntities(typeof page.ogTitle === 'string' ? page.ogTitle : ''), 200);
   const content = recipe ? recipeContent(recipe) : textContent(ogTitle || title, page.text);
   if (!content) return { ok: false, reason: 'empty' };
-  return { ok: true, source: { url, caption: content, owner: siteOf(page.siteName, url), video_url: null, image_url: null } };
+  const image: ReelCover | null = isCover(page.image, MAX_WEB_IMAGE_B64) ? { type: page.image.type, data: page.image.data } : null;
+  return { ok: true, source: { url, caption: content, owner: siteOf(page.siteName, url), video_url: null, image_url: null, image } };
 }
 
 /** Message utilisateur : contenu de la page, encadré (balises du contenu neutralisées). */

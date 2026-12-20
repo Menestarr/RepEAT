@@ -29,8 +29,8 @@ async function setup() {
 }
 
 describe('schéma Dexie', () => {
-  it('ouvre la version 5 avec les tables attendues', () => {
-    expect(db.verno).toBe(5);
+  it('ouvre la version 6 avec les tables attendues', () => {
+    expect(db.verno).toBe(6);
     expect(db.tables.map((t) => t.name).sort()).toEqual(
       [
         'cookingModes',
@@ -43,6 +43,7 @@ describe('schéma Dexie', () => {
         'periods',
         'phases',
         'recipeDrafts',
+        'recipeImages',
         'recipeVersions',
         'recipes',
         'settings',

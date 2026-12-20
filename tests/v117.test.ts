@@ -612,7 +612,7 @@ describe('appels à la fonction (erreurs lisibles)', () => {
       lines: [reelLine()],
       notes: '',
     };
-    await expect(analyzeReel(REF, [], client({ data: { ...REF, recipe }, error: null }), true)).resolves.toEqual(recipe);
+    await expect(analyzeReel(REF, [], client({ data: { ...REF, recipe }, error: null }), true)).resolves.toEqual({ recipe, cover: null });
   });
 
   it('hors ligne, 401, message du serveur, délai, réseau, réponses inattendues', async () => {

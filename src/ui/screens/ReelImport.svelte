@@ -53,6 +53,11 @@
   let title = $state('');
   let category = $state<Category>('plat');
   let servingsText = $state('');
+  /** Images du plat proposées (v1.24) : couverture ou image de la page, puis images de la vidéo. */
+  type Pick = { key: string; type: string; data: string; label: string };
+  let picks = $state.raw<Pick[]>([]);
+  /** Image retenue ('' : aucune). */
+  let picked = $state('');
   /** Ligne dont on choisit un autre aliment (feuille « Autre aliment »). */
   let pickingFor = $state<number | null>(null);
 
@@ -102,6 +107,8 @@
     rows = [];
     videoNote = '';
     source = null;
+    picks = [];
+    picked = '';
     const pasted = link;
     web = pasted.platform === 'web';
     importedUrl = '';
@@ -127,7 +134,7 @@
         }
       }
       stage = 'analyze';
-      const r = await api.analyzeReel(src, frames, client);
+      const { recipe: r, cover } = await api.analyzeReel(src, frames, client);
       if (!r.is_recipe) {
         error = web ? 'Aucune recette trouvée dans cette page.' : 'Aucune recette trouvée dans cette publication.';
         stage = 'idle';
@@ -139,6 +146,12 @@
       const found = await Promise.all(r.lines.map((l) => findCandidates(l, foods, index)));
       rows = r.lines.map((line, i) => ({ key: i, line, include: true, kind: line.kind, candidates: found[i]!, choice: found[i]![0]?.key ?? '' }));
       recipe = r;
+      picks = [
+        ...(cover ? [{ key: 'cover', type: cover.type, data: cover.data, label: web ? 'Image de la page' : 'Couverture' }] : []),
+        ...frames.map((data, i) => ({ key: `f${i}`, type: 'image/jpeg', data, label: `Image ${i + 1} de la vidéo` })),
+      ];
+      // Couverture par défaut ; sans elle, la dernière image de la vidéo (le plat fini, le plus souvent).
+      picked = picks[0]?.key === 'cover' ? 'cover' : (picks.at(-1)?.key ?? '');
       title = r.title;
       category = r.category;
       servingsText = r.servings === null ? '' : String(r.servings);
@@ -196,12 +209,23 @@
         lines,
         sourceUrl: importedUrl || undefined,
       });
+      const chosen = picks.find((p) => p.key === picked);
+      let imageNote = '';
+      if (chosen) {
+        try {
+          const { makeThumbnail } = await import('../../platform/thumbnail');
+          draft.image = await makeThumbnail(chosen, web ? 'web' : 'video');
+        } catch (e) {
+          imageNote = `Image non gardée (${errorText(e).replace(/\.$/, '')}).`;
+        }
+      }
       await repos().drafts.put(draft);
       const toCheck = lines.filter((l) => l.quantity.estimated || l.quantity.quantity === '').length;
       const parts = [
         toCheck > 0 ? `${toCheck} quantité${toCheck > 1 ? 's' : ''} estimée${toCheck > 1 ? 's' : ''} ou à saisir : vérifie-les.` : '',
         merged.length > 0 ? `Additionné : ${merged.join(', ')}.` : '',
         dropped.length > 0 ? `Écarté (même aliment, autre unité) : ${dropped.join(', ')}.` : '',
+        imageNote,
       ].filter(Boolean);
       notify(['Brouillon créé.', ...parts].join(' '));
       go(`/recette/new?brouillon=${draft.id}`);
@@ -298,6 +322,21 @@
       {#if recipe.notes}<p class="small">{recipe.notes}</p>{/if}
     </div>
 
+    {#if picks.length > 0}
+      <h2>Image du plat</h2>
+      <div class="card">
+        <div class="picks" role="group" aria-label="Image du plat">
+          <button type="button" class="pick none" aria-pressed={picked === ''} onclick={() => (picked = '')}>Aucune</button>
+          {#each picks as p (p.key)}
+            <button type="button" class="pick" aria-pressed={picked === p.key} onclick={() => (picked = p.key)}>
+              <img src="data:{p.type};base64,{p.data}" alt={p.label} width="72" height="72" loading="lazy" />
+            </button>
+          {/each}
+        </div>
+        <p class="small muted">Vignette affichée dans tes recettes. Tu pourras la changer ou mettre ta photo.</p>
+      </div>
+    {/if}
+
     <h2>Ingrédients</h2>
     <ul class="list card rows">
       {#each rows as row (row.key)}
@@ -361,6 +400,33 @@
   }
   ul.rows .field {
     margin: 0.4rem 0 0;
+  }
+  .picks {
+    display: flex;
+    gap: 0.5rem;
+    overflow-x: auto;
+    padding: 0.25rem 0.1rem 0.5rem;
+  }
+  .pick {
+    flex: none;
+    width: 72px;
+    height: 72px;
+    padding: 0;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 2px solid transparent;
+  }
+  .pick[aria-pressed='true'] {
+    border-color: var(--accent);
+  }
+  .pick img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .pick.none {
+    font-size: 0.8rem;
   }
   .wide {
     width: 100%;

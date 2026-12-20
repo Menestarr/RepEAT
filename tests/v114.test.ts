@@ -586,7 +586,7 @@ describe('migration Dexie version(5)', () => {
     const db = new RepeatDB(name);
     await db.open();
     opened.push(db);
-    expect(db.verno).toBe(5);
+    expect(db.verno).toBe(6);
     expect(await db.foods.get('f1')).toBeDefined();
     expect(await db.foodGroups.count()).toBe(0);
     expect(await db.cookingModes.count()).toBe(0);

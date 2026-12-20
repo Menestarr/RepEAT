@@ -20,7 +20,7 @@ export function isExpired(d: Pick<RecipeDraft, 'updated_at'>, now: string, maxAg
  * le formulaire (RecipeEdit `dirty`) ; la catégorie seule ne compte pas.
  */
 export function isEmptyDraft(
-  d: Pick<RecipeDraft, 'recipe_id' | 'name' | 'lines' | 'extras' | 'source_url' | 'cooking_mode_id'>,
+  d: Pick<RecipeDraft, 'recipe_id' | 'name' | 'lines' | 'extras' | 'source_url' | 'cooking_mode_id' | 'emoji' | 'image'>,
 ): boolean {
   return (
     !d.recipe_id &&
@@ -28,7 +28,9 @@ export function isEmptyDraft(
     d.lines.length === 0 &&
     (d.extras ?? []).length === 0 &&
     !(d.source_url ?? '').trim() &&
-    (d.cooking_mode_id ?? null) === null
+    (d.cooking_mode_id ?? null) === null &&
+    (d.emoji ?? null) === null &&
+    (d.image ?? null) === null
   );
 }
 

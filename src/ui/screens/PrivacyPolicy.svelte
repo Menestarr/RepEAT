@@ -30,8 +30,8 @@
   <ul>
     <li>Votre adresse e-mail, utilisée pour la connexion par code.</li>
     <li>
-      Les données de l'app : aliments, recettes, phases, journées alimentaires et modèles. Les journées alimentaires et
-      les objectifs sont des données de santé.
+      Les données de l'app : aliments, recettes (et leur image du plat, réduite et sans métadonnées de l'appareil),
+      phases, journées alimentaires et modèles. Les journées alimentaires et les objectifs sont des données de santé.
     </li>
     <li>
       Si vous activez le suivi du cycle : les dates de début de vos règles, la durée moyenne de votre cycle, la date de
@@ -133,7 +133,8 @@
     <li>Essais de code et limites de débit : 1 heure.</li>
     {#if reelImportBuilt}
       <li>
-        Import d'une recette depuis un lien : compteurs d'usage 24 heures ; contenu des pages et publications importées et
+        Import d'une recette depuis un lien : compteurs d'usage 24 heures ; contenu des pages et publications importées
+        (texte, et image de la recette pour une page web) et
         correspondance des liens courts TikTok (publics, sans lien avec votre compte) 30 jours ; inscription sur la liste
         des comptes autorisés, jusqu'au retrait de la liste ou à la suppression du compte.
       </li>

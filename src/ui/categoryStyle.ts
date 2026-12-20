@@ -1,4 +1,5 @@
-import type { Category } from '../domain/types';
+import { suggestEmoji } from '../domain/emoji';
+import type { Category, Recipe } from '../domain/types';
 
 /** Emoji de catégorie : repère visuel des recettes (liste du jour, catalogue). */
 export const CATEGORY_EMOJI: Readonly<Record<Category, string>> = {
@@ -8,6 +9,11 @@ export const CATEGORY_EMOJI: Readonly<Record<Category, string>> = {
   collation: '🍎',
   autre: '🍴',
 };
+
+/** Emoji affiché d'une recette (v1.24) : choisi, sinon suggéré d'après le nom, sinon celui de la catégorie. */
+export function recipeEmoji(r: Pick<Recipe, 'name' | 'category' | 'emoji'>): string {
+  return r.emoji ?? suggestEmoji(r.name) ?? CATEGORY_EMOJI[r.category];
+}
 
 /** Teinte de la pastille d'emoji d'une recette (v1.13), mêlée au fond de carte dans le CSS. */
 export const CATEGORY_TINT: Readonly<Record<Category, string>> = {

@@ -3,6 +3,7 @@
   import { repos } from '../../data';
   import { filterByQuery } from '../../ciqual/search';
   import { formatLine } from '../../domain/amountFormat';
+  import { imageSrc } from '../../domain/image';
   import { versionTotals } from '../../domain/calc';
   import { formatAgoFr, todayLocal } from '../../domain/dates';
   import { draftLabel, untitledLabels } from '../../domain/drafts';
@@ -10,8 +11,8 @@
   import { conversionCandidates, DEFAULT_PORTION_KCAL } from '../../domain/convert';
   import { recentlyDeleted } from '../../domain/trash';
   import { recipeUsage, usageVersionIds, USAGE_WINDOW_DAYS } from '../../domain/usage';
-  import { CATEGORIES, type CookingMode, type Recipe, type RecipeDraft, type RecipeVersion } from '../../domain/types';
-  import { CATEGORY_EMOJI, CATEGORY_TINT } from '../categoryStyle';
+  import { CATEGORIES, type CookingMode, type Recipe, type RecipeDraft, type RecipeImage, type RecipeVersion } from '../../domain/types';
+  import { CATEGORY_EMOJI, CATEGORY_TINT, recipeEmoji } from '../categoryStyle';
   import Macros from '../components/Macros.svelte';
   import { cloudEnabled } from '../../cloud/config';
   import { account, isSignedIn } from '../../cloud/session.svelte';
@@ -24,6 +25,8 @@
 
   let recipes = $state<Recipe[]>([]);
   let currents = $state(new Map<string, RecipeVersion>());
+  /** Images du plat par recette (v1.24). */
+  let images = $state(new Map<string, RecipeImage>());
   let drafts = $state<RecipeDraft[]>([]);
   let modes = $state<CookingMode[]>([]);
   let dismissed = $state<string[]>([]);
@@ -45,8 +48,9 @@
 
   function load() {
     const r = repos();
-    void Promise.all([r.recipes.list({ includeDeleted: true }), r.recipes.currents(), r.drafts.list(), r.cooking.allModes(), r.settings.get()]).then(
-      ([rs, c, d, m, st]) => {
+    void Promise.all([r.recipes.list({ includeDeleted: true }), r.recipes.currents(), r.drafts.list(), r.cooking.allModes(), r.settings.get(), r.recipes.images()]).then(
+      ([rs, c, d, m, st, im]) => {
+        images = im;
         recipes = rs.filter((x) => !x.deleted_at);
         trashed = recentlyDeleted(rs, new Date()).length;
         currents = c;
@@ -165,10 +169,18 @@
       {@const t = v ? versionTotals(v) : null}
       {@const n = usage.get(r.id) ?? 0}
       {@const open = expanded.has(r.id)}
+      {@const src = imageSrc(images.get(r.id))}
       <li class="rcard" style="--tint: {CATEGORY_TINT[r.category]}">
         <a class="body" href={href(`/recette/${r.id}`)}>
           <span class="top">
-            <span class="pastille" aria-hidden="true">{CATEGORY_EMOJI[r.category]}</span>
+            {#if src}
+              <span class="thumb">
+                <img {src} alt="" width="56" height="56" loading="lazy" decoding="async" />
+                <span class="badge-emoji" aria-hidden="true">{recipeEmoji(r)}</span>
+              </span>
+            {:else}
+              <span class="pastille" aria-hidden="true">{recipeEmoji(r)}</span>
+            {/if}
             <span class="freq num" class:zero={n === 0}>
               <span aria-hidden="true">🔁 {n}× <span class="window">· {USAGE_WINDOW_DAYS} j</span></span>
               <span class="sr-only">{usageLabel(n)}</span>
@@ -261,6 +273,32 @@
     display: grid;
     place-items: center;
     font-size: 1.3rem;
+  }
+  .thumb {
+    position: relative;
+    width: 56px;
+    height: 56px;
+  }
+  .thumb img {
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+    object-fit: cover;
+    display: block;
+    background: var(--surface-2);
+  }
+  .badge-emoji {
+    position: absolute;
+    right: -6px;
+    bottom: -6px;
+    width: 26px;
+    height: 26px;
+    border-radius: 9px;
+    display: grid;
+    place-items: center;
+    font-size: 0.9rem;
+    background: color-mix(in srgb, var(--tint) 30%, var(--surface));
+    box-shadow: 0 0 0 2px var(--surface);
   }
   .freq {
     font-size: 0.8rem;

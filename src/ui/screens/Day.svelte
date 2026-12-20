@@ -61,7 +61,7 @@
   import { withoutParam, withParam, withReturn } from '../paths';
   import { announceValidation, progressState } from '../progress.svelte';
   import { data } from '../store.svelte';
-  import { CATEGORY_EMOJI, CATEGORY_TINT, FOOD_EMOJI, FOOD_TINT } from '../categoryStyle';
+  import { CATEGORY_EMOJI, CATEGORY_TINT, FOOD_EMOJI, FOOD_TINT, recipeEmoji } from '../categoryStyle';
   import BottomSheet from '../components/BottomSheet.svelte';
   import CycleCard from '../components/CycleCard.svelte';
   import DayHero from '../components/DayHero.svelte';
@@ -276,7 +276,7 @@
           portion: resolveEntry(v, e),
           kcal: e.blocks * 100,
           name: recipe?.name ?? 'Recette supprimée',
-          emoji: recipe ? CATEGORY_EMOJI[recipe.category] : '🍴',
+          emoji: recipe ? recipeEmoji(recipe) : '🍴',
           tint: recipe ? CATEGORY_TINT[recipe.category] : CATEGORY_TINT.autre,
           version: v,
           recipe,
@@ -981,7 +981,7 @@
         {@const r = recipeById.get(s.recipe_id)}
         <li>
           <button class="pick" disabled={busy} onclick={() => addSuggestion(s)} aria-label="Ajouter {fmtInt(s.blocks * 100)} kcal de {s.name}, {fmtInt(s.prot)} g de protéines, {fmtInt(s.fat)} g de lipides">
-            <span class="emoji" aria-hidden="true" style="--tint: {r ? CATEGORY_TINT[r.category] : CATEGORY_TINT.autre}">{r ? CATEGORY_EMOJI[r.category] : '🍴'}</span>
+            <span class="emoji" aria-hidden="true" style="--tint: {r ? CATEGORY_TINT[r.category] : CATEGORY_TINT.autre}">{r ? recipeEmoji(r) : '🍴'}</span>
             <span class="grow tpl-text">
               <span class="name">{s.name}</span>
               <span class="small muted num">
@@ -1100,7 +1100,7 @@
   {@const inMenu = blocksByRecipe[r.id] ?? 0}
   <button class="pick" class:in={inMenu > 0} disabled={busy} onclick={() => pickRecipe(r)}>
     {#if why}
-      <span class="emoji" aria-hidden="true">{CATEGORY_EMOJI[r.category]}</span>
+      <span class="emoji" aria-hidden="true">{recipeEmoji(r)}</span>
       <span class="grow tpl-text">
         <span class="name">{r.name}</span>
         <span class="small muted why">{why}</span>

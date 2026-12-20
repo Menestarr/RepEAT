@@ -5,9 +5,11 @@
  */
 import { FunctionsFetchError, FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js';
 import {
+  isCover,
   isCode,
   isPlatform,
   validateRecipe,
+  type ReelCover,
   type ReelErrorBody,
   type ReelRecipe,
   type ReelRef,
@@ -98,15 +100,19 @@ export async function fetchReelVideo(ref: ReelRef, client: SupabaseClient | null
   return data;
 }
 
-/** Recette extraite de la légende et des images (`frames` : JPEG en base64). */
+/**
+ * Recette extraite de la légende et des images (`frames` : JPEG en base64), et image du plat proposée (v1.24 :
+ * couverture ou image de la page ; null si absente ou invalide, ou serveur antérieur).
+ */
 export async function analyzeReel(
   ref: ReelRef,
   frames: string[],
   client: SupabaseClient | null,
   online = navigator.onLine,
-): Promise<ReelRecipe> {
+): Promise<{ recipe: ReelRecipe; cover: ReelCover | null }> {
   const data = await invoke(client, 'analyze', { platform: ref.platform, code: ref.code, frames }, online);
-  const recipe = typeof data === 'object' && data !== null ? validateRecipe((data as { recipe?: unknown }).recipe) : null;
+  const o = typeof data === 'object' && data !== null ? (data as { recipe?: unknown; cover?: unknown }) : null;
+  const recipe = o ? validateRecipe(o.recipe) : null;
   if (!recipe) throw new ReelImportError(MESSAGES.server, 'server');
-  return recipe;
+  return { recipe, cover: isCover(o?.cover) ? o.cover : null };
 }
