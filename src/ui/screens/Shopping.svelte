@@ -137,8 +137,8 @@
   {#if periodError}<p class="small error-text">{periodError}</p>{/if}
   {#if cloudEnabled}
     <div class="scope" role="radiogroup" aria-label="Pour qui">
-      <button type="button" role="radio" aria-checked={scope === 'moi'} class:on={scope === 'moi'} onclick={() => setQuery({ pour: 'moi' })}>Moi</button>
-      <button type="button" role="radio" aria-checked={scope === 'foyer'} class:on={scope === 'foyer'} onclick={() => setQuery({ pour: 'foyer' })}>Foyer</button>
+      <button type="button" role="radio" aria-checked={scope === 'moi'} class={{ on: scope === 'moi' }} onclick={() => setQuery({ pour: 'moi' })}>Moi</button>
+      <button type="button" role="radio" aria-checked={scope === 'foyer'} class={{ on: scope === 'foyer' }} onclick={() => setQuery({ pour: 'foyer' })}>Foyer</button>
     </div>
   {/if}
   <div class="small muted">
@@ -191,10 +191,10 @@
       </div>
       <ul class="items">
         {#each list.lines as l (l.food_id)}
-          {@const hint = hintFor(l.parts, l.snapshot)}
-          {@const done = checked.has(l.food_id)}
+          {const hint = $derived(hintFor(l.parts, l.snapshot))}
+          {const done = $derived(checked.has(l.food_id))}
           <li>
-            <label class:done>
+            <label class={{ done }}>
               <input type="checkbox" checked={done} onchange={() => toggle(l.food_id)} />
               <span class="grow">
                 <span class="name">{l.name}</span>

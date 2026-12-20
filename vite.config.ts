@@ -32,6 +32,26 @@ function csp(policy: string): Plugin {
   };
 }
 
+/**
+ * Compte obligatoire (SPEC v1.7 §1) : une app construite sans serveur serait inutilisable en production.
+ * Vérifié au début d'un vrai build seulement : svelte-check (4.8+) lit aussi ce fichier en mode « build » pour
+ * connaître les options de Svelte, sans rien construire. Le serveur de dev et les tests restent possibles sans
+ * configuration (app locale).
+ */
+function requireCloud(cloud: CloudConfig | null): Plugin {
+  return {
+    name: "repeat-require-cloud",
+    apply: "build",
+    buildStart() {
+      if (!cloud) {
+        this.error(
+          "VITE_SUPABASE_URL et VITE_SUPABASE_PUBLISHABLE_KEY sont requis pour construire l'app.",
+        );
+      }
+    },
+  };
+}
+
 /** `_headers` (Cloudflare Pages) : en-têtes HTTP de sécurité, générés depuis configParse.ts/headers.ts. Ignoré par GitHub Pages. */
 function headersFile(cloud: CloudConfig | null): Plugin {
   let outDir = "dist";
@@ -41,7 +61,8 @@ function headersFile(cloud: CloudConfig | null): Plugin {
     configResolved: (c) => {
       outDir = join(c.root, c.build.outDir);
     },
-    closeBundle: () => {
+    // writeBundle : seulement après un build réussi (closeBundle masquerait l'erreur d'origine).
+    writeBundle: () => {
       writeFileSync(
         join(outDir, "_headers"),
         formatHeadersFile(securityHeaders(cloud, base)),
@@ -50,21 +71,15 @@ function headersFile(cloud: CloudConfig | null): Plugin {
   };
 }
 
-export default defineConfig(({ command, mode }) => {
+export default defineConfig(({ mode }) => {
   const cloud = readCloudConfig(loadEnv(mode, process.cwd(), "VITE_"));
-  // Compte obligatoire (SPEC v1.7 §1) : une app construite sans serveur serait inutilisable en production.
-  // Le serveur de dev et les tests restent possibles sans configuration (app locale).
-  if (command === "build" && !cloud) {
-    throw new Error(
-      "VITE_SUPABASE_URL et VITE_SUPABASE_PUBLISHABLE_KEY sont requis pour construire l'app.",
-    );
-  }
   return {
     base,
     define: {
       __APP_VERSION__: JSON.stringify(pkg.version),
     },
     plugins: [
+      requireCloud(cloud),
       csp(contentSecurityPolicy(cloud)),
       headersFile(cloud),
       svelte(),

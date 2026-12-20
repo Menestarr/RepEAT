@@ -664,7 +664,7 @@
     <button class="primary" onclick={restoreRecipe}>Restaurer</button>
   </div>
   {#if current}
-    {@const t = versionTotals(current)}
+    {const t = $derived(versionTotals(current))}
     <div class="card">
       <h2>Ingrédients</h2>
       <ul class="small">
@@ -948,7 +948,7 @@
       <p class="small muted">Groupe « {changingGroup.name} »</p>
       <ul class="list card">
         {#each changingGroup.food_ids.filter((fid) => fid !== changing.food.id) as fid (fid)}
-          {@const f = groupFoods.get(fid)}
+          {const f = $derived(groupFoods.get(fid))}
           {#if f && !f.archived && f.kcal_100g !== null}
             <li><button type="button" class="ghost item" onclick={() => setDefaultFood(changing, f)}>{f.name}</button></li>
           {/if}

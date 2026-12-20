@@ -47,7 +47,7 @@
       {#each advice.hormones as h (h)}<li class="chip quiet">{h}</li>{/each}
     </ul>
     {#each advice.groups as g (g.title)}
-      {@const all = !!expanded[g.title] || g.items.length <= CHIPS + 1}
+      {const all = $derived(!!expanded[g.title] || g.items.length <= CHIPS + 1)}
       <section class="group">
         <h3 class="sub-title">
           {g.title}

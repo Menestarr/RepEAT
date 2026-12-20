@@ -15,7 +15,7 @@
   <h2 id="h-apparence"><span aria-hidden="true">🎨</span> Apparence</h2>
   <div class="seg" role="group" aria-label="Thème">
     {#each THEMES as t (t.id)}
-      <button aria-pressed={current.theme === t.id} class:on={current.theme === t.id} onclick={() => set({ theme: t.id })}>
+      <button aria-pressed={current.theme === t.id} class={{ on: current.theme === t.id }} onclick={() => set({ theme: t.id })}>
         <span aria-hidden="true">{t.emoji}</span>
         {t.label}
       </button>
@@ -27,8 +27,7 @@
         aria-pressed={current.accent === a.id}
         aria-label={a.label}
         title={a.label}
-        class="swatch"
-        class:on={current.accent === a.id}
+        class={['swatch', { on: current.accent === a.id }]}
         style="--sw: {a.swatch}"
         onclick={() => set({ accent: a.id })}
       ></button>

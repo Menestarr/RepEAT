@@ -119,7 +119,7 @@
           <p class="best"><span aria-hidden="true">🏆</span> Record : <strong class="num">{progress.best}</strong></p>
           <p class="jokers" aria-label="Jokers en réserve : {progress.jokers} sur {MAX_JOKERS}">
             {#each Array.from({ length: MAX_JOKERS }, (_, i) => i) as i (i)}
-              <span class="token" class:off={i >= progress.jokers} aria-hidden="true">🃏</span>
+              <span class={['token', { off: i >= progress.jokers }]} aria-hidden="true">🃏</span>
             {/each}
           </p>
           <p class="small muted">
@@ -141,11 +141,10 @@
         <li class="week">
           <ul>
             {#each week as date (date)}
-              {@const k = kindOf(date)}
+              {const k = $derived(kindOf(date))}
               <li>
                 <a
-                  class="cell {k}"
-                  class:today={date === today}
+                  class={['cell', k, { today: date === today }]}
                   href={href(`/jour?date=${date}`)}
                   aria-label={cellLabel(date)}
                   aria-current={date === today ? 'date' : undefined}
@@ -205,9 +204,9 @@
     <h3 class="group">{g.label}</h3>
     <ul class="grid">
       {#each g.items as a (a.id)}
-        {@const earned = a.earned_on !== undefined}
+        {const earned = $derived(a.earned_on !== undefined)}
         <li>
-          <button class="tile" class:locked={!earned} onclick={() => (openId = a.id)} aria-label="{a.title}{earned ? ', obtenu' : ', à débloquer'}">
+          <button class={['tile', { locked: !earned }]} onclick={() => (openId = a.id)} aria-label="{a.title}{earned ? ', obtenu' : ', à débloquer'}">
             {#if fresh.includes(a.id)}<span class="new" aria-hidden="true"></span>{/if}
             <span class="emoji" aria-hidden="true">{a.emoji}</span>
             <span class="title">{a.title}</span>
@@ -223,7 +222,7 @@
 
 <BottomSheet open={!!opened} title={opened?.title ?? 'Succès'} onclose={() => (openId = null)}>
   {#if opened}
-    <div class="detail" class:locked={!opened.earned_on}>
+    <div class={['detail', { locked: !opened.earned_on }]}>
       <span class="emoji" aria-hidden="true">{opened.emoji}</span>
       <p>{opened.description}</p>
       {#if opened.earned_on}

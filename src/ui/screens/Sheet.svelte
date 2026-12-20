@@ -137,8 +137,8 @@
 
 {#if sharing?.kind === 'on' && sharing.others > 0}
   <div class="scope" role="radiogroup" aria-label="Pour qui">
-    <button type="button" role="radio" aria-checked={!household} class:on={!household} onclick={() => setScope(false)}>Moi</button>
-    <button type="button" role="radio" aria-checked={household} class:on={household} onclick={() => setScope(true)}>Foyer</button>
+    <button type="button" role="radio" aria-checked={!household} class={{ on: !household }} onclick={() => setScope(false)}>Moi</button>
+    <button type="button" role="radio" aria-checked={household} class={{ on: household }} onclick={() => setScope(true)}>Foyer</button>
   </div>
 {/if}
 
@@ -167,7 +167,7 @@
           <table class="data big">
             <tbody>
               {#each r.total as a (a.food_id)}
-                {@const hint = hintFor(a.parts, a.snapshot)}
+                {const hint = $derived(hintFor(a.parts, a.snapshot))}
                 <tr>
                   <td>{a.name}</td>
                   <td class="r num">
@@ -195,7 +195,7 @@
       <table class="data big">
         <tbody>
           {#each shared.total as a (a.food_id)}
-            {@const hint = hintFor(a.parts, a.snapshot)}
+            {const hint = $derived(hintFor(a.parts, a.snapshot))}
             <tr>
               <td>{a.name}</td>
               <td class="r num">
@@ -218,7 +218,7 @@
       <h2 class="meal-head"><span aria-hidden="true">{g.emoji}</span> {g.label}</h2>
     {/if}
     {#each g.items as i (i.key)}
-      {@const p = i.portion}
+      {const p = $derived(i.portion)}
       <section class="card">
         <div class="spread">
           <h2>{i.name}</h2>
@@ -245,7 +245,7 @@
     <table class="data big">
       <tbody>
         {#each agg as a (a.food_id)}
-          {@const hint = hintFor(a.parts, a.snapshot)}
+          {const hint = $derived(hintFor(a.parts, a.snapshot))}
           <tr>
             <td>{a.name}</td>
             <td class="r num">

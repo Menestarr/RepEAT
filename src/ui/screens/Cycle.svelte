@@ -147,7 +147,7 @@
   </form>
 {:else}
   {#if current && current.phase}
-    {@const a = PHASE_ADVICE[current.phase]}
+    {const a = $derived(PHASE_ADVICE[current.phase])}
     <section class="card">
       <h2>Aujourd'hui</h2>
       <p>
@@ -178,7 +178,7 @@
       <h2>Débuts de règles</h2>
       <ul class="list">
         {#each periods as p, i (p.id)}
-          {@const prev = periods[i + 1]}
+          {const prev = $derived(periods[i + 1])}
           <li>
             <span class="grow">
               {formatDateFr(p.start_date)}
