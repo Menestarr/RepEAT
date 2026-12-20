@@ -33,6 +33,8 @@ jobs:
       - run: npm run check
       - run: npm run lint
       - run: npm test
+      # Tutoriels vidéo de l'écran Aide (v1.23) : fichiers de la release listés dans tutos/release.json, empreintes vérifiées.
+      - run: npm run fetch:tutorials
       - run: npm run build
         env:
           # Variables du dépôt (Settings → Secrets and variables → Actions → Variables).

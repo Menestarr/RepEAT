@@ -41,7 +41,8 @@ export function contentSecurityPolicy(config: CloudConfig | null, options: { hea
     "default-src 'self'",
     `connect-src ${connect.join(' ')}`,
     "img-src 'self' data: blob:",
-    'media-src blob:',
+    // 'self' : tutoriels vidéo de l'écran Aide (v1.23), servis avec l'app.
+    "media-src 'self' blob:",
     ['script-src', "'self'", "'wasm-unsafe-eval'", ...turnstile].join(' '),
     "worker-src 'self' blob:",
     "style-src 'self' 'unsafe-inline'",

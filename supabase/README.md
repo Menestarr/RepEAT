@@ -488,21 +488,29 @@ Les artefacts d'un dépôt public sont téléchargeables par tout compte GitHub 
 
 ### Mise en place (une fois)
 
-1. Sur ton ordinateur : `age-keygen -o repeat-backup.key` (paquet `age` ; `brew install age`, `apt install age`). La commande affiche la clé publique
-   `age1...`. **Garder `repeat-backup.key` hors ligne** (gestionnaire de mots de passe, copie sur support chiffré) : sans elle, les sauvegardes sont illisibles ;
-   ne jamais la mettre sur GitHub.
-2. GitHub : *Settings → Secrets and variables → Actions → Variables* : `BACKUP_AGE_RECIPIENT` = la clé publique `age1...` (58 caractères après `age1`).
+1. Sur ton ordinateur, installer [age](https://github.com/FiloSottile/age) 1.4 ou plus récent (Windows : `winget install --id FiloSottile.age`, puis
+   rouvrir le terminal ; macOS : `brew install age`), puis, depuis un dossier où l'on peut écrire (pas `C:\WINDOWS\system32`) :
+   `age-keygen -o repeat-backup.key`. Depuis age 1.4, la paire est **post-quantique** (ML-KEM-768 + X25519) : le fichier contient
+   `# public key: age1pq1...` (1 959 caractères) et la clé privée `AGE-SECRET-KEY-PQ-1...`. Les sauvegardes d'un dépôt public pouvant être
+   récupérées aujourd'hui et attaquées plus tard, c'est le format retenu (une clé classique `age1` + 58 caractères, `-pq=false`, reste acceptée).
+   **Garder `repeat-backup.key` hors ligne** (gestionnaire de mots de passe, copie sur support chiffré, pas de dossier synchronisé en clair) :
+   sans elle, les sauvegardes sont illisibles ; ne jamais la mettre sur GitHub.
+2. GitHub : *Settings → Secrets and variables → Actions → Variables* : `BACKUP_AGE_RECIPIENT` = la clé publique seule, sans `# public key: `.
+   Elle est trop longue pour un copier-coller fiable à la souris ; PowerShell : `((Select-String -Path repeat-backup.key -Pattern '^# public key: ').Line -replace '^# public key: ', '') | Set-Clipboard`
+   (macOS ou Linux : `age-keygen -y repeat-backup.key`). Le workflow compile age v1.4.0 depuis son module Go (empreintes vérifiées par
+   sum.golang.org) : le paquet Ubuntu ne connaît pas les clés `age1pq1`.
 3. URI de connexion : tableau de bord Supabase → *Project Settings → Database → Connection string* (ou bouton *Connect*) → onglet *URI*, méthode **Session pooler**
-   **(emplacement à vérifier)** ; remplacer `[YOUR-PASSWORD]` par le mot de passe de la base. Le pooler session passe en IPv4, contrairement à la connexion directe de l'offre gratuite **(à vérifier)**.
+   **(emplacement à vérifier)** ; remplacer `[YOUR-PASSWORD]` par le mot de passe de la base, caractères `@ : / # ? %` encodés (`@` → `%40`, `#` → `%23`…). Le pooler session passe en IPv4, contrairement à la connexion directe de l'offre gratuite **(à vérifier)**.
 4. GitHub : *Secrets* : `SUPABASE_DB_URL` = cette URI complète.
-5. *Actions → Backup → Run workflow* : le job échoue avec `::error::` si le secret ou la variable manque ou si la clé n'a pas la forme `age1` + 58 caractères.
+5. *Actions → Backup → Run workflow* : le job échoue avec `::error::` en listant tous les problèmes de configuration (secret ou variable absents,
+   `[YOUR-PASSWORD]` laissé, connexion directe ou port 6543 au lieu du pooler session, clé mal copiée ou clé privée collée).
 
 Le workflow vérifie seulement que le fichier chiffré fait plus de 10 Ko ; il ne teste pas la restauration.
 
 ### Restaurer
 
 1. *Actions → Backup → (exécution) → Artifacts → backup* : télécharger et décompresser le zip (le fichier `repeat-AAAAMMJJTHHMMZ.dump.age`).
-2. Déchiffrer : `age --decrypt -i repeat-backup.key repeat-....dump.age > repeat.dump`. Le fichier obtenu est en clair : le supprimer après usage.
+2. Déchiffrer avec age 1.4 ou plus récent : `age --decrypt -i repeat-backup.key repeat-....dump.age > repeat.dump`. Le fichier obtenu est en clair : le supprimer après usage.
 3. Inspecter : `pg_restore --list repeat.dump` (utiliser une version de `pg_restore` au moins égale à 18, celle du conteneur de sauvegarde).
 4. Nouveau projet Supabase (région UE), puis appliquer les migrations (section 2 ci-dessus, `db push` ou *SQL Editor*) **avant** toute restauration de données.
 5. Utilisateurs d'abord, puis données de l'app, avec la chaîne de connexion du nouveau projet (`$NEW_DB_URL`) **(commandes à vérifier sur un vrai projet)** :
