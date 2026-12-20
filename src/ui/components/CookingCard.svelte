@@ -8,7 +8,7 @@
   import { searchCiqual } from '../../ciqual/load';
   import { formatLine } from '../../domain/amountFormat';
   import { COOKING_PRESETS, cookingContext, groupUsage, overrideState } from '../../domain/cooking';
-  import { parseNumber } from '../../domain/format';
+  import { numberText, parseNumber } from '../../domain/format';
   import type { CookingMode, CookingOverride, Food, FoodGroup, Recipe, Unit } from '../../domain/types';
   import { availableUnits, defaultUnit, unitOptionLabel } from '../../domain/units';
   import { confirmAction } from '../confirm.svelte';
@@ -95,7 +95,7 @@
       lines: m.lines.map((l) => ({
         key: ++keySeq,
         food: { ...l.food_snapshot, id: l.food_id } as Food,
-        quantity: String(l.quantity).replace('.', ','),
+        quantity: numberText(l.quantity),
         unit: l.unit,
       })),
     };

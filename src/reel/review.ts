@@ -7,6 +7,7 @@ import { searchCiqual } from '../ciqual/load';
 import { buildNamedIndex, search, type SearchIndex } from '../ciqual/search';
 import { searchGeneric, type GenericFood } from '../generic/foods';
 import type { Category, DraftExtraLine, DraftLine, Food, RecipeDraft, Unit } from '../domain/types';
+import { numberText } from '../domain/format';
 import { defaultUnit, hasUnitWeight, unitStepOf } from '../domain/units';
 import type { ReelKind, ReelLine } from '../../supabase/functions/reel-recipe/reel';
 
@@ -34,7 +35,7 @@ export type Candidate =
       ciqual: CiqualFood;
     };
 
-export const MAX_CANDIDATES = 8;
+const MAX_CANDIDATES = 8;
 const PER_SOURCE = 4;
 
 export const mine = (f: Food): Candidate => ({
@@ -137,10 +138,6 @@ export function roundQuantity(value: number, unit: Unit, food: Pick<Food, 'unit_
   return Math.max(0.25, Math.round(value * 4) / 4);
 }
 
-export function qtyText(n: number): string {
-  return String(n).replace('.', ',');
-}
-
 /**
  * Quantité d'un ingrédient dans l'unité de sa ligne. Ligne principale : quantité de toute la recette (la recette fixe
  * des proportions, l'app calcule les grammes de chaque portion). Cuisson et assaisonnement : quantité par portion
@@ -157,14 +154,14 @@ export function quantityFor(
   if (stated) {
     const unit = line.unit!;
     return {
-      quantity: qtyText(roundQuantity(line.quantity! / divisor, unit, food)),
+      quantity: numberText(roundQuantity(line.quantity! / divisor, unit, food)),
       unit,
       estimated: line.source === 'estimate',
     };
   }
   if (line.grams !== null)
     return {
-      quantity: qtyText(roundQuantity(line.grams / divisor, 'g', food)),
+      quantity: numberText(roundQuantity(line.grams / divisor, 'g', food)),
       unit: 'g',
       estimated: true,
     };
@@ -219,7 +216,7 @@ export function buildDraft(input: {
     const a = Number(prev.quantity.replace(',', '.'));
     const b = Number(l.quantity.quantity.replace(',', '.'));
     if (prev.unit === l.quantity.unit && prev.quantity !== '' && l.quantity.quantity !== '' && Number.isFinite(a) && Number.isFinite(b)) {
-      prev.quantity = qtyText(Math.round((a + b) * 100) / 100);
+      prev.quantity = numberText(Math.round((a + b) * 100) / 100);
       merged.push(l.text);
     } else {
       dropped.push(l.text);

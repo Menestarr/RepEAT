@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, isIsoDate } from '../src/domain/dates';
-import { parseNumber } from '../src/domain/format';
+import { numberText, parseNumber } from '../src/domain/format';
 import {
   defaultDensity,
   isMultipleOf,
@@ -106,5 +106,10 @@ describe('utilitaires', () => {
     expect(parseNumber(' ')).toBeNull();
     expect(parseNumber('abc')).toBeNull();
     expect(parseNumber(3)).toBe(3);
+  });
+  it('nombre pré-rempli dans un champ, relu tel quel', () => {
+    expect(numberText(12.5)).toBe('12,5');
+    expect(numberText(1500)).toBe('1500');
+    for (const n of [0.25, 3, 1234.75]) expect(parseNumber(numberText(n))).toBe(n);
   });
 });

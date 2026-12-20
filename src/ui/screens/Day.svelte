@@ -24,7 +24,7 @@
   import { ROLE_EMOJI } from '../roleStyle';
   import { addDays, dayHeadingFr, isIsoDate, todayLocal } from '../../domain/dates';
   import { fillRemaining, wholeRecipeBlocks, type KcalInput } from '../../domain/dayInput';
-  import { fmtInt, parseNumber } from '../../domain/format';
+  import { fmtInt, numberText, parseNumber } from '../../domain/format';
   import { unitOptionLabel } from '../../domain/units';
   import { filterByQuery } from '../../ciqual/search';
   import {
@@ -625,7 +625,7 @@
 
   function openQuantity(i: Item, index: number) {
     const l = i.portion.lines[index];
-    if (l) qtyEdit = { key: i.key, index, text: String(l.rounded.value).replace('.', ',') };
+    if (l) qtyEdit = { key: i.key, index, text: numberText(l.rounded.value) };
   }
 
   /**
