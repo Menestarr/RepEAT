@@ -111,7 +111,7 @@
 {:else if needsConsent}
   <ConsentScreen />
 {:else}
-  <main class:sheet={section === 'feuille'}>
+  <main class={{ sheet: section === 'feuille' }}>
     {#if $needRefresh || syncView.updateRequired}
       <div class="banner info" role="status">
         <span>{syncView.updateRequired ? UPDATE_REQUIRED_MESSAGE : 'Nouvelle version disponible.'}</span>
@@ -174,7 +174,7 @@
 
   <nav aria-label="Navigation principale">
     {#each nav as n (n.id)}
-      <a href={href('/' + n.id)} class:active={activeNav(n.id)} aria-current={activeNav(n.id) ? 'page' : undefined}>
+      <a href={href('/' + n.id)} class={{ active: activeNav(n.id) }} aria-current={activeNav(n.id) ? 'page' : undefined}>
         <span class="icon">
           <Icon name={n.id} />
           {#if n.id === 'progres' && progressState.unseenIds.length > 0}
@@ -191,7 +191,7 @@
 
 <div class="toasts" aria-live="polite">
   {#each toasts as t (t.id)}
-    <button class="toast" class:error={t.kind === 'error'} onclick={() => dismiss(t.id)}>{t.text}</button>
+    <button class={['toast', { error: t.kind === 'error' }]} onclick={() => dismiss(t.id)}>{t.text}</button>
   {/each}
 </div>
 

@@ -168,11 +168,11 @@
           <span class="flip" aria-hidden="true"><Icon name="chevron" size={18} /></span> Précédent
         </button>
         {#if next}
-          <button class="nav-btn" class:primary={ended} onclick={() => go(next.slug)}>
+          <button class={['nav-btn', { primary: ended }]} onclick={() => go(next.slug)}>
             Suivant <Icon name="chevron" size={18} />
           </button>
         {:else}
-          <button class="nav-btn" class:primary={ended} onclick={close}>Terminer</button>
+          <button class={['nav-btn', { primary: ended }]} onclick={close}>Terminer</button>
         {/if}
       </nav>
     </div>

@@ -176,7 +176,7 @@
       {#each snapshot.members as m (m.userId)}
         <li>
           <span class="grow">
-            <span class:unnamed={m.displayName === null}>{memberName(m)}</span>
+            <span class={{ unnamed: m.displayName === null }}>{memberName(m)}</span>
             {#if m.userId === account.userId}<span class="small muted">(vous)</span>{/if}
             {#if m.role === 'owner'}<span class="badge">Propriétaire</span>{/if}
             {#if sharers?.includes(m.userId)}<span class="small muted shares">partage ses journées</span>{/if}
@@ -199,7 +199,7 @@
       {#if sharers === null}
         <p class="small muted">{sharingError || 'Chargement…'}</p>
       {:else}
-        <button class:primary={!iShare} disabled={busy} aria-pressed={iShare} onclick={toggleSharing}>
+        <button class={{ primary: !iShare }} disabled={busy} aria-pressed={iShare} onclick={toggleSharing}>
           {iShare ? 'Arrêter de partager mes journées' : 'Partager mes journées'}
         </button>
       {/if}

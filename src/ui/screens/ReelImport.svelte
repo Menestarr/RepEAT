@@ -301,12 +301,12 @@
     <h2>Ingrédients</h2>
     <ul class="list card rows">
       {#each rows as row (row.key)}
-        <li class:off={!row.include}>
+        <li class={{ off: !row.include }}>
           <label class="check">
             <input type="checkbox" bind:checked={row.include} />
             <span>
               {row.line.text}
-              <span class="badge" class:warn={row.line.source === 'estimate'}>{SOURCE_BADGE[row.line.source]}</span>
+              <span class={['badge', { warn: row.line.source === 'estimate' }]}>{SOURCE_BADGE[row.line.source]}</span>
             </span>
           </label>
           {#if row.include}

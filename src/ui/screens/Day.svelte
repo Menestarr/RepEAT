@@ -881,8 +881,8 @@
         {/if}
         <ul class="menu">
           {#each g.items as i (i.key)}
-            {@const m = i.portion.macros}
-            {@const chips = i.kind === 'recipe' ? chipsOf(i) : null}
+            {const m = $derived(i.portion.macros)}
+            {const chips = $derived(i.kind === 'recipe' ? chipsOf(i) : null)}
             <li class="entry-card">
               <button class="entry" onclick={() => (detailId = i.key)} aria-label="{i.name}, {fmtInt(i.kcal)} kcal : détails">
                 <span class="emoji" aria-hidden="true" style="--tint: {i.tint}">{i.emoji}</span>
@@ -960,10 +960,10 @@
 
 <BottomSheet open={addOpen} title="Ajouter au menu" onclose={() => (addOpen = false)}>
   <div class="tabs" role="tablist" aria-label="Que veux-tu ajouter ?">
-    <button type="button" role="tab" aria-selected={addTab === 'recettes'} class:on={addTab === 'recettes'} onclick={() => (addTab = 'recettes')}>
+    <button type="button" role="tab" aria-selected={addTab === 'recettes'} class={{ on: addTab === 'recettes' }} onclick={() => (addTab = 'recettes')}>
       <span aria-hidden="true">📖</span> Recettes
     </button>
-    <button type="button" role="tab" aria-selected={addTab === 'aliments'} class:on={addTab === 'aliments'} onclick={() => (addTab = 'aliments')}>
+    <button type="button" role="tab" aria-selected={addTab === 'aliments'} class={{ on: addTab === 'aliments' }} onclick={() => (addTab = 'aliments')}>
       <span aria-hidden="true">{FOOD_EMOJI}</span> Aliments
     </button>
   </div>
@@ -978,7 +978,7 @@
     <h3 class="cat">🎯 Pour compléter</h3>
     <ul class="picks">
       {#each suggestions as s (s.recipe_id)}
-        {@const r = recipeById.get(s.recipe_id)}
+        {const r = $derived(recipeById.get(s.recipe_id))}
         <li>
           <button class="pick" disabled={busy} onclick={() => addSuggestion(s)} aria-label="Ajouter {fmtInt(s.blocks * 100)} kcal de {s.name}, {fmtInt(s.prot)} g de protéines, {fmtInt(s.fat)} g de lipides">
             <span class="emoji" aria-hidden="true" style="--tint: {r ? CATEGORY_TINT[r.category] : CATEGORY_TINT.autre}">{r ? CATEGORY_EMOJI[r.category] : '🍴'}</span>
@@ -1001,7 +1001,7 @@
     <h3 class="cat">{cyclePhase.advice.emoji} Pour ta phase · {cyclePhase.advice.label}</h3>
     <ul class="picks">
       {#each phaseMatches.slice(0, MAX_PHASE_PICKS) as p (p.recipe_id)}
-        {@const r = recipeById.get(p.recipe_id)}
+        {const r = $derived(recipeById.get(p.recipe_id))}
         {#if r}
           <li>{@render recipePick(r, p.matches.join(' · '))}</li>
         {/if}
@@ -1051,9 +1051,9 @@
     <h3 class="cat">🕘 Récents</h3>
     <ul class="picks">
       {#each recentFoodList as f (f.id)}
-        {@const inMenu = kcalByFood[f.id] ?? 0}
+        {const inMenu = $derived(kcalByFood[f.id] ?? 0)}
         <li>
-          <button class="pick" class:in={inMenu > 0} disabled={busy} onclick={() => pickFood(f)}>
+          <button class={['pick', { in: inMenu > 0 }]} disabled={busy} onclick={() => pickFood(f)}>
             <span class="emoji" aria-hidden="true" style="--tint: {FOOD_TINT}">{FOOD_EMOJI}</span>
             <span class="grow name">{f.name}</span>
             {#if inMenu > 0}
@@ -1071,7 +1071,7 @@
 
 <BottomSheet open={!!adding} title={adding?.name ?? 'Aliment'} onclose={() => (adding = null)}>
   {#if adding}
-    {@const f = adding}
+    {const f = $derived(adding)}
     {#key f.id}
       <FoodAmountForm
         foodId={f.id}
@@ -1096,9 +1096,9 @@
 
 <!-- Recette de la feuille d'ajout ; `why` : repères de la phase trouvés (section « Pour ta phase »). -->
 {#snippet recipePick(r: Recipe, why?: string)}
-  {@const cur = currents.get(r.id)}
-  {@const inMenu = blocksByRecipe[r.id] ?? 0}
-  <button class="pick" class:in={inMenu > 0} disabled={busy} onclick={() => pickRecipe(r)}>
+  {const cur = $derived(currents.get(r.id))}
+  {const inMenu = $derived(blocksByRecipe[r.id] ?? 0)}
+  <button class={['pick', { in: inMenu > 0 }]} disabled={busy} onclick={() => pickRecipe(r)}>
     {#if why}
       <span class="emoji" aria-hidden="true">{CATEGORY_EMOJI[r.category]}</span>
       <span class="grow tpl-text">
@@ -1144,9 +1144,9 @@
   {#if detail?.kind === 'food'}
     {@render foodDetail(detail)}
   {:else if detail}
-    {@const rid = detail.version.recipe_id}
-    {@const name = detail.recipe?.name ?? 'Recette supprimée'}
-    {@const fill = fillRemaining(detail.entry.blocks, summary.remaining_kcal)}
+    {const rid = $derived(detail.version.recipe_id)}
+    {const name = $derived(detail.recipe?.name ?? 'Recette supprimée')}
+    {const fill = $derived(fillRemaining(detail.entry.blocks, summary.remaining_kcal))}
     {#if readOnly}
       <p class="ro num"><strong>{fmtInt(detail.entry.blocks * 100)} kcal</strong></p>
     {:else}
@@ -1169,7 +1169,7 @@
       <MealPicker value={detail.entry.meal} disabled={busy} onchange={(m) => setMeal(detail, m)} />
     {/if}
 
-    {@const chips = chipsOf(detail)}
+    {const chips = $derived(chipsOf(detail))}
     {#if chips.slots.length > 0 || chips.cooking}
       <h3 class="sub-title">Aliments et cuisson</h3>
       {@render chipRow(detail, chips)}
@@ -1238,7 +1238,7 @@
 
 <!-- Détail d'un aliment seul (SPEC v1.15 §3) : quantité, unité et moment ; lecture seule une fois validée. -->
 {#snippet foodDetail(d: FoodMenuItem)}
-  {@const snap = d.entry.food.food_snapshot}
+  {const snap = $derived(d.entry.food.food_snapshot)}
   {#if readOnly}
     <p class="ro num"><strong>{formatAmount(d.portion.lines[0]!.rounded, snap)}</strong> · {fmtInt(d.kcal)} kcal</p>
     <p class="small muted num"><Macros values={d.portion.macros} /></p>
@@ -1274,8 +1274,7 @@
   <div class="chips">
     {#each chips.slots as c (c.slot_id)}
       <button
-        class="chip-btn"
-        class:swapped={c.swapped}
+        class={['chip-btn', { swapped: c.swapped }]}
         disabled={readOnly || busy}
         aria-label="{c.name} : changer d'aliment"
         onclick={() => choose({ key: i.key, kind: 'slot', slot_id: c.slot_id })}
@@ -1285,8 +1284,7 @@
     {/each}
     {#if chips.cooking}
       <button
-        class="chip-btn"
-        class:swapped={chips.cooking.changed}
+        class={['chip-btn', { swapped: chips.cooking.changed }]}
         disabled={readOnly || busy}
         aria-label="Cuisson : {chips.cooking.name}, changer"
         onclick={() => choose({ key: i.key, kind: 'cooking' })}
@@ -1303,17 +1301,17 @@
   onclose={() => ((chooserOpen = false), (addingToGroup = false))}
 >
   {#if chooser && chosen}
-    {@const i = chosen}
+    {const i = $derived(chosen)}
     {#if chooser.kind === 'slot'}
-      {@const slotId = chooser.slot_id}
-      {@const current = swapOf(i.entry, slotId)?.food_id ?? i.version.lines.find((l) => l.slot_id === slotId)?.food_id}
-      {@const line = i.version.lines.find((l) => l.slot_id === slotId)}
-      {@const group = line?.group_id ? groupById.get(line.group_id) : undefined}
+      {const slotId = $derived(chooser.slot_id)}
+      {const current = $derived(swapOf(i.entry, slotId)?.food_id ?? i.version.lines.find((l) => l.slot_id === slotId)?.food_id)}
+      {const line = $derived(i.version.lines.find((l) => l.slot_id === slotId))}
+      {const group = $derived(line?.group_id ? groupById.get(line.group_id) : undefined)}
       {#if group}<p class="small muted sheet-intro">Groupe « {group.name} »</p>{/if}
       <ul class="picks">
         {#each slotFoods(i, slotId) as c (c.food.id)}
           <li>
-            <button class="pick" class:in={c.food.id === current} disabled={busy} onclick={() => ((chooserOpen = false), setSwap(i, slotId, c.food))}>
+            <button class={['pick', { in: c.food.id === current }]} disabled={busy} onclick={() => ((chooserOpen = false), setSwap(i, slotId, c.food))}>
               <span class="grow">{c.food.name}</span>
               {#if c.isDefault}<span class="badge">par défaut</span>{/if}
               {#if c.food.id === current}<span class="badge ok">✓</span>{/if}
@@ -1336,11 +1334,11 @@
         {/if}
       {/if}
     {:else}
-      {@const current = i.portion.cooking?.mode_id ?? null}
+      {const current = $derived(i.portion.cooking?.mode_id ?? null)}
       <ul class="picks">
         {#each liveModes as m (m.id)}
           <li>
-            <button class="pick" class:in={m.id === current} disabled={busy} onclick={() => ((chooserOpen = false), setCooking(i, m))}>
+            <button class={['pick', { in: m.id === current }]} disabled={busy} onclick={() => ((chooserOpen = false), setCooking(i, m))}>
               <span class="grow">{m.name}</span>
               {#if m.id === i.version.cooking?.mode_id}<span class="badge">recette</span>{/if}
               {#if m.id === current}<span class="badge ok">✓</span>{/if}
@@ -1351,7 +1349,7 @@
           <li><span class="pick in"><span class="grow">{i.portion.cooking?.name}</span><span class="badge ok">✓</span></span></li>
         {/if}
         <li>
-          <button class="pick" class:in={current === null} disabled={busy} onclick={() => ((chooserOpen = false), setCooking(i, null))}>
+          <button class={['pick', { in: current === null }]} disabled={busy} onclick={() => ((chooserOpen = false), setCooking(i, null))}>
             <span class="grow">Aucune</span>
             {#if current === null}<span class="badge ok">✓</span>{/if}
           </button>

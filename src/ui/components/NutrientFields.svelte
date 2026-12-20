@@ -34,7 +34,7 @@
         {label}
         {#if flagged(key)}<span class="badge warn">{key === 'kcal' ? 'absent de la source' : 'source'}</span>{/if}
       </label>
-      <input id="{idPrefix}{key}" inputmode="decimal" bind:value={values[key]} class:missing={key === 'kcal' && values.kcal.trim() === ''} />
+      <input id="{idPrefix}{key}" inputmode="decimal" bind:value={values[key]} class={{ missing: key === 'kcal' && values.kcal.trim() === '' }} />
     </div>
   {/each}
 </div>

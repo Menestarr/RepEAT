@@ -45,7 +45,7 @@
   }
 </script>
 
-<section class="hero card" class:done={summary.done} class:over aria-live="polite">
+<section class={['hero card', { done: summary.done, over }]} aria-live="polite">
   <div class="ring">
     <svg viewBox="0 0 120 120" aria-hidden="true">
       <circle class="track" cx="60" cy="60" r={R} />
@@ -76,10 +76,10 @@
 
     <ul class="minis num">
       {#each MACROS as m (m.key)}
-        {@const t = targets[m.key]}
-        {@const v = summary.macros[m.key]}
-        {@const ok = t !== undefined && Math.abs(t - v) <= MACRO_OK_G}
-        <li class:ok>
+        {const t = $derived(targets[m.key])}
+        {const v = $derived(summary.macros[m.key])}
+        {const ok = $derived(t !== undefined && Math.abs(t - v) <= MACRO_OK_G)}
+        <li class={{ ok }}>
           <span class="mini" style="--c: {m.color}">
             <svg viewBox="0 0 48 48" aria-hidden="true">
               <circle class="mtrack" cx="24" cy="24" r={r} />

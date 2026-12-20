@@ -135,8 +135,8 @@
   <h2 class="cat"><span aria-hidden="true">{CATEGORY_EMOJI[g.id]}</span> {g.label}</h2>
   <ul class="list card">
     {#each g.recipes as r (r.id)}
-      {@const v = currents.get(r.id)}
-      {@const t = v ? versionTotals(v) : null}
+      {const v = $derived(currents.get(r.id))}
+      {const t = $derived(v ? versionTotals(v) : null)}
       <li>
         <a class="item" href={href(`/recette/${r.id}`)}>
           <span>

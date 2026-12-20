@@ -94,7 +94,7 @@
         </div>
       </div>
     {:else}
-      <p class="small" class:sync-error={!!syncView.error && !syncView.running} aria-live="polite">{status}</p>
+      <p class={['small', { 'sync-error': !!syncView.error && !syncView.running }]} aria-live="polite">{status}</p>
       {#if syncView.rejected > 0}
         <p class="small muted">
           {syncView.rejected} élément(s) ancien(s) ne peuvent pas être synchronisés (format non pris en charge) ; ils

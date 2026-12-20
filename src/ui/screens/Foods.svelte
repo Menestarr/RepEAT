@@ -42,7 +42,7 @@
 
 <div class="card">
   <FoodPicker label="Ajouter un aliment" onpick={(f) => go(`/aliment/${f.id}`)} />
-  <div class="actions" class:single={!isSignedIn()}>
+  <div class={['actions', { single: !isSignedIn() }]}>
     {#if isSignedIn()}
       <button type="button" onclick={() => (scanning = true)}><Icon name="scan" size={20} /> Scanner</button>
     {/if}

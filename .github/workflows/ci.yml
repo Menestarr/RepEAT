@@ -66,7 +66,7 @@ jobs:
         with:
           path: ${{ vars.APP_URL != '' && 'dist-moved' || 'dist' }}
       # L'app elle-même, pour Cloudflare Pages.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: env.APP_URL != '' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           name: app-dist
@@ -124,7 +124,7 @@ jobs:
             if [ -z "${!v}" ]; then echo "::error::Secret ou variable manquant : $v"; missing=1; fi
           done
           exit $missing
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: app-dist
           path: dist
