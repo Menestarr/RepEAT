@@ -191,7 +191,12 @@
             {#if drafted.has(r.id)}<span class="badge warn">brouillon</span>{/if}
             {#if toConvert.has(r.id)}<span class="badge accent">à convertir</span>{/if}
           </span>
-          {#if t}<span class="kcal num"><strong>{fmtInt(t.kcal)}</strong> kcal</span>{/if}
+          {#if t}
+            <span class="nutri small">
+              <span class="kcal num"><strong>{fmtInt(t.kcal)}</strong> kcal</span>
+              <span class="muted"><Macros values={t} fmt={fmt1} /></span>
+            </span>
+          {/if}
           {#if v && v.lines.length > 0 && !open}
             <span class="excerpt small muted">{v.lines.map(formatLine).join(' · ')}</span>
           {/if}
@@ -205,7 +210,6 @@
               {#if v.cooking}<li>🍳 {v.cooking.name}</li>{/if}
               {#each v.extras ?? [] as x, j (j)}<li>🧂 {formatLine(x)}</li>{/each}
             </ul>
-            {#if t}<p class="muted"><Macros values={t} fmt={fmt1} /></p>{/if}
           </div>
         {/if}
         {#if v && v.lines.length > 0}
@@ -323,8 +327,15 @@
     font-size: 1.1rem;
     line-height: 1.25;
   }
+  .nutri {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.15rem 0.75rem;
+  }
   .kcal {
     color: var(--muted);
+    font-size: 1rem;
   }
   .kcal strong {
     color: var(--text);
@@ -340,11 +351,8 @@
     padding: 0 1rem;
   }
   .detail ul {
-    margin: 0 0 0.5rem;
-    padding-left: 1.1rem;
-  }
-  .detail p {
     margin: 0;
+    padding-left: 1.1rem;
   }
   .more {
     display: block;

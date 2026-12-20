@@ -10,14 +10,14 @@ quelle fréquence elle est mangée.
 
 - En haut à gauche : pastille emoji de la catégorie, teintée par `CATEGORY_TINT` (comme l'écran Jour, v1.13).
 - En haut à droite : fréquence (§2), « 🔁 6× · 30 j ». À 0 : pastille grise.
-- Nom de la recette, badges « brouillon » et « à convertir » inchangés, puis kcal de la recette entière (lignes
-  principales, comme avant).
+- Nom de la recette, badges « brouillon » et « à convertir » inchangés, puis kcal et macros (protéines,
+  glucides, lipides) de la recette entière (lignes principales), sur une ligne qui passe à la ligne si besoin.
 - Début de la recette : lignes principales dans l'ordre de la recette, « quantité nom » (`formatLine`, cuillères
   décomposées, unités au pluriel), séparées par « · », coupées à 2 lignes.
 - Fond de carte : dégradé léger de la teinte de catégorie vers la surface.
 - Toucher la carte : ouvre la recette (inchangé).
 - « Lire plus » (bouton sous la carte, `aria-expanded`) : déplie la carte sur place. Toutes les lignes principales
-  (« interchangeable » signalé), cuisson (🍳), assaisonnement (🧂) et macros de la recette entière. « Réduire » replie.
+  (« interchangeable » signalé), cuisson (🍳) et assaisonnement (🧂). « Réduire » replie.
   L'état déplié n'est pas conservé d'une visite à l'autre. Recette sans ligne : pas de bouton.
 
 ## 2. Fréquence
