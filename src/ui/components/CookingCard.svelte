@@ -208,7 +208,7 @@
   {#if visibleModes.length > 0}
     <ul class="list">
       {#each visibleModes as m (m.id)}
-        {@const st = overrideState(m.id, ctx.overrides, ctx.modes)}
+        {const st = $derived(overrideState(m.id, ctx.overrides, ctx.modes))}
         <li class="mode">
           <div class="grow">
             <button class="ghost item-btn" onclick={() => editMode(m)}>
@@ -248,7 +248,7 @@
   {#if visibleGroups.length > 0}
     <ul class="list">
       {#each visibleGroups as g (g.id)}
-        {@const n = usage.get(g.id) ?? 0}
+        {const n = $derived(usage.get(g.id) ?? 0)}
         <li>
           <button class="ghost item-btn grow" onclick={() => editGroup(g)}>
             <span class="grow">
@@ -289,7 +289,7 @@
       </div>
       <p class="small muted">Quantités par portion, non pesées. Sans ligne : le mode n'ajoute rien.</p>
       {#each modeEditor.lines as l (l.key)}
-        {@const f = l.food ?? null}
+        {const f = $derived(l.food ?? null)}
         <div class="row mode-line">
           <span class="grow">{f?.name ?? l.ciqual?.name}</span>
           <label class="sr-only" for="ml-q{l.key}">Quantité</label>
@@ -307,7 +307,7 @@
       <div class="row wrap actions">
         <button class="primary" type="submit" disabled={savingMode || !modeEditor.name.trim()}>Enregistrer</button>
         {#if modeEditor.id}
-          {@const m = modes.find((x) => x.id === modeEditor!.id)}
+          {const m = $derived(modes.find((x) => x.id === modeEditor!.id))}
           {#if m}<button type="button" onclick={() => toggleModeArchive(m)}>{m.archived ? 'Désarchiver' : 'Archiver'}</button>{/if}
         {/if}
       </div>
@@ -370,8 +370,8 @@
       <div class="row wrap actions">
         <button class="primary" type="submit" disabled={!groupEditor.name.trim()}>Enregistrer</button>
         {#if groupEditor.id}
-          {@const gid = groupEditor.id}
-          {@const archived = groupEditor.archived}
+          {const gid = $derived(groupEditor.id)}
+          {const archived = $derived(groupEditor.archived)}
           <button type="button" onclick={() => toggleGroupArchive(gid, archived)}>{archived ? 'Désarchiver' : 'Archiver'}</button>
         {/if}
       </div>

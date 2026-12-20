@@ -165,11 +165,11 @@
   <h2 class="cat"><span aria-hidden="true">{CATEGORY_EMOJI[g.id]}</span> {g.label}</h2>
   <ul class="cards">
     {#each g.recipes as r (r.id)}
-      {@const v = currents.get(r.id)}
-      {@const t = v ? versionTotals(v) : null}
-      {@const n = usage.get(r.id) ?? 0}
-      {@const open = expanded.has(r.id)}
-      {@const src = imageSrc(images.get(r.id))}
+      {const v = $derived(currents.get(r.id))}
+      {const t = $derived(v ? versionTotals(v) : null)}
+      {const n = $derived(usage.get(r.id) ?? 0)}
+      {const open = $derived(expanded.has(r.id))}
+      {const src = $derived(imageSrc(images.get(r.id)))}
       <li class="rcard" style="--tint: {CATEGORY_TINT[r.category]}">
         <a class="body" href={href(`/recette/${r.id}`)}>
           <span class="top">
@@ -181,7 +181,7 @@
             {:else}
               <span class="pastille" aria-hidden="true">{recipeEmoji(r)}</span>
             {/if}
-            <span class="freq num" class:zero={n === 0}>
+            <span class={["freq num", { zero: n === 0 }]}>
               <span aria-hidden="true">🔁 {n}× <span class="window">· {USAGE_WINDOW_DAYS} j</span></span>
               <span class="sr-only">{usageLabel(n)}</span>
             </span>

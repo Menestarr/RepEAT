@@ -25,6 +25,7 @@
   import { buildDraft, catalogueIndex, findCandidates, mine, quantityFor, type Candidate, type ReviewedLine } from '../../reel/review';
   import BottomSheet from '../components/BottomSheet.svelte';
   import FoodPicker from '../components/FoodPicker.svelte';
+  import { importedDraftPath } from '../paths';
   import { go, href, route } from '../router.svelte';
   import { errorText, notify } from '../toast.svelte';
 
@@ -228,7 +229,7 @@
         imageNote,
       ].filter(Boolean);
       notify(['Brouillon créé.', ...parts].join(' '));
-      go(`/recette/new?brouillon=${draft.id}`);
+      go(importedDraftPath(draft.id));
     } catch (e) {
       notify(errorText(e), 'error');
       stage = 'review';
@@ -340,12 +341,12 @@
     <h2>Ingrédients</h2>
     <ul class="list card rows">
       {#each rows as row (row.key)}
-        <li class:off={!row.include}>
+        <li class={{ off: !row.include }}>
           <label class="check">
             <input type="checkbox" bind:checked={row.include} />
             <span>
               {row.line.text}
-              <span class="badge" class:warn={row.line.source === 'estimate'}>{SOURCE_BADGE[row.line.source]}</span>
+              <span class={['badge', { warn: row.line.source === 'estimate' }]}>{SOURCE_BADGE[row.line.source]}</span>
             </span>
           </label>
           {#if row.include}

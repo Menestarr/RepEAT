@@ -11,6 +11,11 @@ updates:
       development:
         dependency-type: development
         update-types: [minor, patch]
+    ignore:
+      # Types alignés sur la version de Node de la CI (setup-node, node-version: 24) : une majeure plus récente
+      # laisserait passer des API absentes à l'exécution. À relever avec node-version.
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
   - package-ecosystem: github-actions
     directory: /
     schedule:

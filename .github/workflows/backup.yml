@@ -28,26 +28,42 @@ jobs:
       BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
     steps:
       - name: Vérifier la configuration
+        # Tous les problèmes sont signalés d'un coup (une correction, un essai). L'URL n'est jamais affichée.
         run: |
+          errors=0
+          fail() { echo "::error::$1"; errors=1; }
           if [ -z "$SUPABASE_DB_URL" ]; then
-            echo "::error::Secret manquant : SUPABASE_DB_URL (URI « Session pooler » de la base, mot de passe compris)"
-            exit 1
+            fail "Secret manquant : SUPABASE_DB_URL (URI « Session pooler » de la base, mot de passe compris ; supabase/README.md § 10)"
+          else
+            echo "::add-mask::$SUPABASE_DB_URL"
+            [[ "$SUPABASE_DB_URL" =~ ^postgres(ql)?:// ]] || fail "SUPABASE_DB_URL ne commence pas par postgresql:// (copier l'onglet URI, pas les paramètres séparés)"
+            [[ "$SUPABASE_DB_URL" == *YOUR-PASSWORD* ]] && fail "SUPABASE_DB_URL contient encore [YOUR-PASSWORD] : le remplacer par le mot de passe de la base"
+            # Connexion directe (db.<ref>.supabase.co) : IPv6 seulement sur l'offre gratuite, injoignable depuis les runners GitHub.
+            [[ "$SUPABASE_DB_URL" =~ @db\.[a-z0-9]+\.supabase\.co ]] && fail "SUPABASE_DB_URL vise la connexion directe (db.<ref>.supabase.co) : prendre l'URI « Session pooler » (…pooler.supabase.com:5432)"
+            # Pooler en mode transaction (port 6543) : pg_dump a besoin d'une session.
+            [[ "$SUPABASE_DB_URL" =~ :6543(/|$) ]] && fail "SUPABASE_DB_URL vise le pooler en mode transaction (port 6543) : prendre « Session pooler » (port 5432)"
           fi
-          # Défensif : ne jamais afficher l'URL (elle contient le mot de passe).
-          echo "::add-mask::$SUPABASE_DB_URL"
+          # Clé post-quantique (age1pq1 + 1 952 caractères, défaut d'age 1.4) ou classique X25519 (age1 + 58), en bech32.
           if [ -z "$BACKUP_AGE_RECIPIENT" ]; then
-            echo "::error::Variable manquante : BACKUP_AGE_RECIPIENT (clé publique age1...)"
-            exit 1
+            fail "Variable manquante : BACKUP_AGE_RECIPIENT (clé publique age1pq1... ; supabase/README.md § 10)"
+          elif [[ "$BACKUP_AGE_RECIPIENT" == AGE-SECRET-KEY* || "$BACKUP_AGE_RECIPIENT" == *$'\n'* ]]; then
+            fail "BACKUP_AGE_RECIPIENT contient plusieurs lignes ou une clé privée : ne mettre que la clé publique. Clé privée exposée : régénérer la paire"
+          elif ! printf '%s' "$BACKUP_AGE_RECIPIENT" | grep -Eq '^age1(pq1[02-9ac-hj-np-z]{1952}|[02-9ac-hj-np-z]{58})$'; then
+            fail "BACKUP_AGE_RECIPIENT n'est pas une clé publique age (age1pq1 + 1 952 caractères, ou age1 + 58), sans espace ni préfixe « # public key: »"
           fi
-          if ! printf '%s' "$BACKUP_AGE_RECIPIENT" | grep -Eq '^age1[0-9a-z]{58}$'; then
-            echo "::error::BACKUP_AGE_RECIPIENT n'est pas une clé publique age (age1 suivi de 58 caractères)"
-            exit 1
-          fi
+          exit $errors
 
+      # age 1.4 : clés post-quantiques (age1pq1…, ML-KEM-768 + X25519) par défaut ; le paquet Ubuntu est trop ancien.
+      # Version figée, compilée depuis le module Go : le code est vérifié par la base d'empreintes de Go (sum.golang.org),
+      # et la toolchain requise (go 1.25+) est téléchargée et vérifiée au besoin (GOTOOLCHAIN=auto).
       - name: Installer age
+        env:
+          AGE_VERSION: v1.4.0
+          GOTOOLCHAIN: auto
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq age
+          GOBIN="$RUNNER_TEMP/age" go install "filippo.io/age/cmd/age@$AGE_VERSION"
+          echo "$RUNNER_TEMP/age" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/age/age" --version
 
       - name: Sauvegarder et chiffrer
         env:
@@ -68,7 +84,7 @@ jobs:
           fi
           echo "BACKUP_FILE=$out" >> "$GITHUB_ENV"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: backup
           path: ${{ env.BACKUP_FILE }}

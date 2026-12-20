@@ -92,12 +92,12 @@
 </div>
 
 <BottomSheet open={picking} title="Emoji de la recette" onclose={() => (picking = false)}>
-  <button type="button" class="auto" class:on={emoji === null} onclick={() => choose(null)}>
+  <button type="button" class={["auto", { on: emoji === null }]} onclick={() => choose(null)}>
     <span class="big" aria-hidden="true">{auto}</span> Automatique <span class="small muted">(d’après le nom ou la catégorie)</span>
   </button>
   <div class="grid" role="group" aria-label="Emojis proposés">
     {#each EMOJI_CHOICES as e (e)}
-      <button type="button" class="cell" class:on={emoji === e} aria-pressed={emoji === e} onclick={() => choose(e)}>{e}</button>
+      <button type="button" class={["cell", { on: emoji === e }]} aria-pressed={emoji === e} onclick={() => choose(e)}>{e}</button>
     {/each}
   </div>
   <form class="row" onsubmit={chooseTyped}>

@@ -28,12 +28,12 @@
   } = $props();
 </script>
 
-<table class="data" class:big class:compact>
+<table class={['data', { big, compact }]}>
   <tbody>
     {#each lines as l, i (i)}
-      {@const hint = hintFor([l.rounded], l.snapshot)}
-      {@const delta = compact ? 0 : Math.round(l.delta_kcal)}
-      <tr class:strong={l.strong}>
+      {const hint = $derived(hintFor([l.rounded], l.snapshot))}
+      {const delta = $derived(compact ? 0 : Math.round(l.delta_kcal))}
+      <tr class={{ strong: l.strong }}>
         <td>
           {l.name}
           {#if l.swapped}<span class="badge accent">remplacé</span>{/if}

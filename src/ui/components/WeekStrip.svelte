@@ -33,13 +33,11 @@
 
 <ol class="week" aria-label="Semaine">
   {#each week as d, i (d)}
-    {@const o = byDate.get(d)}
+    {const o = $derived(byDate.get(d))}
     <li>
       <a
         href={href(d === today ? '/jour' : `/jour?date=${d}`)}
-        class="day {o ?? ''}"
-        class:sel={d === date}
-        class:today={d === today}
+        class={['day', o ?? '', { sel: d === date, today: d === today }]}
         aria-current={d === date ? 'date' : undefined}
         aria-label={label(d)}
       >

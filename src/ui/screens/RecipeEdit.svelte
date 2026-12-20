@@ -67,7 +67,7 @@
   import Macros from '../components/Macros.svelte';
   import RecipeLook from '../components/RecipeLook.svelte';
   import PortionTable from '../components/PortionTable.svelte';
-  import { safeReturnPath, withoutParam, withReturn } from '../paths';
+  import { isImportedDraft, safeReturnPath, withoutParam, withReturn } from '../paths';
   import { confirmAction } from '../confirm.svelte';
   import { currentPath, go, href, replace, route } from '../router.svelte';
   import { attempt, notify } from '../toast.svelte';
@@ -204,6 +204,9 @@
 
   async function load() {
     const r = repos();
+    // Brouillon que l'import vient de créer : pas de bandeau « Brouillon restauré » (ce n'est pas une reprise).
+    const justImported = isNew && isImportedDraft(route.query);
+    if (justImported) replace(withoutParam(currentPath(), 'origine'));
     if (isNew) {
       draftId = route.query.get('brouillon') ?? '';
       if (!draftId) {
@@ -240,7 +243,7 @@
         extras = x.lines;
         missingFoods = [...missingFoods, ...x.removed];
       }
-      restoredAt = d.updated_at;
+      restoredAt = justImported ? null : d.updated_at;
       conflict = !isNew && d.base_version_id !== current?.id;
     }
     await addFromReturn();
@@ -689,7 +692,7 @@
     <button class="primary" onclick={restoreRecipe}>Restaurer</button>
   </div>
   {#if current}
-    {@const t = versionTotals(current)}
+    {const t = $derived(versionTotals(current))}
     <div class="card">
       <h2>Ingrédients</h2>
       <ul class="small">
@@ -974,7 +977,7 @@
       <p class="small muted">Groupe « {changingGroup.name} »</p>
       <ul class="list card">
         {#each changingGroup.food_ids.filter((fid) => fid !== changing.food.id) as fid (fid)}
-          {@const f = groupFoods.get(fid)}
+          {const f = $derived(groupFoods.get(fid))}
           {#if f && !f.archived && f.kcal_100g !== null}
             <li><button type="button" class="ghost item" onclick={() => setDefaultFood(changing, f)}>{f.name}</button></li>
           {/if}

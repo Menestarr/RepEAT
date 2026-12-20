@@ -1,0 +1,226 @@
+{
+  "tag": "tutos-v1",
+  "repo": "Menestarr/RepEAT",
+  "files": [
+    {
+      "name": "01-demarrer.mp4",
+      "bytes": 4190929,
+      "sha256": "44e27c2c1ea4a07e6c26982554a2a43531c87fd6e65177fc1b87309b42211d78",
+      "seconds": 35.3
+    },
+    {
+      "name": "01-demarrer.jpg",
+      "bytes": 18123,
+      "sha256": "a5c120157c55ffd6100c73f457539ebcdfe92ba693ee9a09c2b9a0a934590735"
+    },
+    {
+      "name": "02-composer-sa-journee.mp4",
+      "bytes": 8562647,
+      "sha256": "20b7016db4dd30ef2f0844e883d717d5f5e8e168af9de12cb8d84a85ec6499d8",
+      "seconds": 36.42
+    },
+    {
+      "name": "02-composer-sa-journee.jpg",
+      "bytes": 23813,
+      "sha256": "e821f96a803ac7e0fb043d0ec40515d5d8d61358bcda6ab71d78231f00498f62"
+    },
+    {
+      "name": "03-creer-une-recette.mp4",
+      "bytes": 8171058,
+      "sha256": "f83a14d2c29222026e42847663ae06802f2feee47d766d9914f1928a58d1b551",
+      "seconds": 48.18
+    },
+    {
+      "name": "03-creer-une-recette.jpg",
+      "bytes": 21213,
+      "sha256": "87da507dc79753a0f794fdbc670d5be0e6e1362096fef5b76fb194a481909bdd"
+    },
+    {
+      "name": "04-ajouter-un-aliment.mp4",
+      "bytes": 6316572,
+      "sha256": "33d2024284ed18a03219f89206c2059052c832e091a46a40b2e55c175bacc7ff",
+      "seconds": 26
+    },
+    {
+      "name": "04-ajouter-un-aliment.jpg",
+      "bytes": 22999,
+      "sha256": "c60b82d8f3dc09e7ae7eabdbd77fee7f2256bf100ed1cb94654c4d58ef2efc7a"
+    },
+    {
+      "name": "05-scanner-un-code-barres.mp4",
+      "bytes": 7553904,
+      "sha256": "54c6f0d19c78b3546a6d399979268889b504e35766d427d1db9375910d041ebf",
+      "seconds": 28.18
+    },
+    {
+      "name": "05-scanner-un-code-barres.jpg",
+      "bytes": 23598,
+      "sha256": "d830214b0d5793480e3431f2b6af3e1fa62d9b7e79542d1929d3d50d3ef5bc72"
+    },
+    {
+      "name": "06-valider-sa-journee.mp4",
+      "bytes": 6689645,
+      "sha256": "e5352b3aad1e2e85a9eff160042f0c2f0b4c099ee6a3adb9b8af83d7b1241701",
+      "seconds": 26.53
+    },
+    {
+      "name": "06-valider-sa-journee.jpg",
+      "bytes": 20867,
+      "sha256": "0b427d65e590773e2f2c05e0b3cfa1ae7e16c53b3235567cf7fdf9ac658dd0f3"
+    },
+    {
+      "name": "07-recettes-modulables.mp4",
+      "bytes": 7157616,
+      "sha256": "12fba6536b056a38d04d25e62f31528b4c9629bb6d906da275d37cf40165c65b",
+      "seconds": 27.65
+    },
+    {
+      "name": "07-recettes-modulables.jpg",
+      "bytes": 24023,
+      "sha256": "34014507dae15e8ec985a1cb2f9f3f6111ebec54f683086e40e76a49deb1ec0c"
+    },
+    {
+      "name": "08-mode-macros.mp4",
+      "bytes": 6232408,
+      "sha256": "ee9f9b8d7ee5f4e236a70a1398692bfbdd9886abb5c0916573d30eced9672d8e",
+      "seconds": 22.33
+    },
+    {
+      "name": "08-mode-macros.jpg",
+      "bytes": 19296,
+      "sha256": "a5d4c1fbad1d3ec037f66a2753f9819b09666bfdfb2e84b9c7bdf9761049c5ac"
+    },
+    {
+      "name": "09-quantites-saisies.mp4",
+      "bytes": 6968393,
+      "sha256": "989bfeb13ca8020e4c8956f2d3d8eca8014ef145554d83395294fd8179c6cab9",
+      "seconds": 25.55
+    },
+    {
+      "name": "09-quantites-saisies.jpg",
+      "bytes": 23682,
+      "sha256": "c152ec6b1b010cd84495b65b586f685a86205606e1f65f928b2c874ac2f6e71d"
+    },
+    {
+      "name": "10-importer-depuis-un-lien.mp4",
+      "bytes": 6096610,
+      "sha256": "b835863b18c7613128676e9935f8b76ae7d0c0c2d3cf4bca1d7e9625aa5441c1",
+      "seconds": 27.32
+    },
+    {
+      "name": "10-importer-depuis-un-lien.jpg",
+      "bytes": 25139,
+      "sha256": "9c771096a92117df81079e11cde990de0111d1629e60f926e4e2d1fe70ebd2b0"
+    },
+    {
+      "name": "11-gerer-ses-recettes.mp4",
+      "bytes": 7279979,
+      "sha256": "fa9a75022b2cec22a7d6a17ab6ff66b1ee315b623a4d106b22f050c6a279ab92",
+      "seconds": 32.08
+    },
+    {
+      "name": "11-gerer-ses-recettes.jpg",
+      "bytes": 26999,
+      "sha256": "c26e952029099321b289ecde203d97ea09580a0a47f585285bcb10d5feda220e"
+    },
+    {
+      "name": "12-creer-un-aliment.mp4",
+      "bytes": 5191576,
+      "sha256": "4e98818e09e142ef27f8bfe723969d25957caf73f5176d129466d27933ed6919",
+      "seconds": 31.63
+    },
+    {
+      "name": "12-creer-un-aliment.jpg",
+      "bytes": 25208,
+      "sha256": "0084ba716e865df4bf4d6c7e07f96ffc0835767ad03f7b9db36087fe52d4e941"
+    },
+    {
+      "name": "13-suggestions.mp4",
+      "bytes": 7239329,
+      "sha256": "bd1fab7959f2b1c1df263ac6d8c3d9b69f1ffcf239bb8f1770ee125b52135dee",
+      "seconds": 26.43
+    },
+    {
+      "name": "13-suggestions.jpg",
+      "bytes": 20820,
+      "sha256": "b2fd7432230fdc30e67827b07953b0394b2467134b65ff1af57114817995c544"
+    },
+    {
+      "name": "14-modeles-de-journee.mp4",
+      "bytes": 4464919,
+      "sha256": "8c818e285d4147ec934599138ca7a70a49cb8296f8ced4bb6a295ff67036c30a",
+      "seconds": 22.37
+    },
+    {
+      "name": "14-modeles-de-journee.jpg",
+      "bytes": 23074,
+      "sha256": "138a05168d8969e9dac9f28bc5a7808744519be6ecfac06f1d63c673d1a7c27c"
+    },
+    {
+      "name": "15-liste-de-courses.mp4",
+      "bytes": 7728694,
+      "sha256": "fde98f7abfcf05794c0faf88787bba4164bbc89d48fdf6d57990fa9e55b1b08a",
+      "seconds": 26.32
+    },
+    {
+      "name": "15-liste-de-courses.jpg",
+      "bytes": 21625,
+      "sha256": "e8afd8f6c4050b61a321019e5bd4f8895286f620a31bd60c1c2e8a521c6d2d0a"
+    },
+    {
+      "name": "16-feuille-du-jour.mp4",
+      "bytes": 9323275,
+      "sha256": "2f003e25bca9e9ee353c44623ba0b6eaed82bc0739cab551f107379a2a5139eb",
+      "seconds": 24.77
+    },
+    {
+      "name": "16-feuille-du-jour.jpg",
+      "bytes": 21169,
+      "sha256": "941bee596ac2376b11404fb9a1ab59f58796693471a522fb3c84a29d92d27ab1"
+    },
+    {
+      "name": "17-foyer.mp4",
+      "bytes": 9298423,
+      "sha256": "2eae8ee05052d491dbc81c4242381f4a8079ee170d67caae154ded7f3db2124f",
+      "seconds": 35
+    },
+    {
+      "name": "17-foyer.jpg",
+      "bytes": 17369,
+      "sha256": "e993f02744ed42bcbb99130bbd5889210b4f8b2e95de289d4e341d515609e186"
+    },
+    {
+      "name": "18-rappel.mp4",
+      "bytes": 7708174,
+      "sha256": "5078dee6bd18530a9532ac26010e40aeeb2dc4222e8888ac5f93dc026134b3e3",
+      "seconds": 32.32
+    },
+    {
+      "name": "18-rappel.jpg",
+      "bytes": 20411,
+      "sha256": "061536605f52ea19c111621a1548fa0627aa4416398b38cb8317d86f2383dfce"
+    },
+    {
+      "name": "19-cycle.mp4",
+      "bytes": 9717284,
+      "sha256": "8f92773c8ae54d99f95e1e1367384ff4da16f2b3fa80a23cc7d544e207d08034",
+      "seconds": 39.62
+    },
+    {
+      "name": "19-cycle.jpg",
+      "bytes": 21705,
+      "sha256": "3bcf37b22bd60ea642fbb85d61db760ade03692943d7bea4a07506ae2f813543"
+    },
+    {
+      "name": "20-apparence.mp4",
+      "bytes": 5607352,
+      "sha256": "1d4917109b50540736bf25f77d00a32f8062f6a04c1abb507a4168e5c73734b7",
+      "seconds": 30.48
+    },
+    {
+      "name": "20-apparence.jpg",
+      "bytes": 18557,
+      "sha256": "9751cec5bbb97e3de940629c803f5d6d801d85a9ae8b8e83ada10c6625ba1e0a"
+    }
+  ]
+}

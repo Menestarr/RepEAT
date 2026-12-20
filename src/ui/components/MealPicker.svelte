@@ -17,7 +17,7 @@
       type="button"
       role="radio"
       aria-checked={value === o.id}
-      class:on={value === o.id}
+      class={{ on: value === o.id }}
       {disabled}
       onclick={() => onchange(o.id)}
     >

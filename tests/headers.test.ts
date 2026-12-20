@@ -29,10 +29,20 @@ describe('securityHeaders', () => {
   it("service worker et page d'entrée : no-cache, selon base", () => {
     const paths = (b: string) =>
       securityHeaders(cloud, b)
-        .filter((r) => r.headers.some(([k]) => k === 'Cache-Control'))
+        .filter((r) => r.headers.some(([k, v]) => k === 'Cache-Control' && v === 'no-cache'))
         .map((r) => r.path);
     expect(paths('/')).toEqual(['/sw.js', '/push-sw.js', '/index.html', '/']);
     expect(paths('/RepEAT/')).toEqual(['/RepEAT/sw.js', '/RepEAT/push-sw.js', '/RepEAT/index.html', '/RepEAT/']);
+  });
+
+  it('tutoriels vidéo : cache long, chemin versionné, selon base', () => {
+    const tutos = securityHeaders(cloud, '/RepEAT/').find((r) => r.path === '/RepEAT/tutos/*');
+    expect(tutos?.headers).toEqual([['Cache-Control', 'public, max-age=31536000, immutable']]);
+  });
+
+  it("la CSP autorise les vidéos de l'app (même origine), pas d'autre origine", () => {
+    expect(contentSecurityPolicy(cloud)).toContain("media-src 'self' blob:;");
+    expect(contentSecurityPolicy(null)).toContain("media-src 'self' blob:;");
   });
 
   it('refuse une base mal formée', () => {

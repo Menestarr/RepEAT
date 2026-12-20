@@ -74,7 +74,7 @@
   }
 </script>
 
-<div class="kcal" class:suggested={blocks === 0} class:big>
+<div class={['kcal', { suggested: blocks === 0, big }]}>
   <span class="value">
     <input
       type="text"

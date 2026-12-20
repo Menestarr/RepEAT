@@ -43,7 +43,7 @@
 {:else if deleted.length > 0}
   <ul class="list card">
     {#each deleted as r (r.id)}
-      {@const v = currents.get(r.id)}
+      {const v = $derived(currents.get(r.id))}
       <li>
         <a class="item" href={href(withReturn(`/recette/${r.id}`, '/recettes-supprimees'))}>
           <span><span aria-hidden="true">{recipeEmoji(r)}</span> {r.name}</span>
