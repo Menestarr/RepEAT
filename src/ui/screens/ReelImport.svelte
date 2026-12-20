@@ -25,6 +25,7 @@
   import { buildDraft, catalogueIndex, findCandidates, mine, quantityFor, type Candidate, type ReviewedLine } from '../../reel/review';
   import BottomSheet from '../components/BottomSheet.svelte';
   import FoodPicker from '../components/FoodPicker.svelte';
+  import { importedDraftPath } from '../paths';
   import { go, href, route } from '../router.svelte';
   import { errorText, notify } from '../toast.svelte';
 
@@ -204,7 +205,7 @@
         dropped.length > 0 ? `Écarté (même aliment, autre unité) : ${dropped.join(', ')}.` : '',
       ].filter(Boolean);
       notify(['Brouillon créé.', ...parts].join(' '));
-      go(`/recette/new?brouillon=${draft.id}`);
+      go(importedDraftPath(draft.id));
     } catch (e) {
       notify(errorText(e), 'error');
       stage = 'review';

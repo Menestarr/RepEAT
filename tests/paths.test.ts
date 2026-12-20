@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { safeReturnPath, withoutParam, withParam, withReturn } from '../src/ui/paths';
+import { importedDraftPath, isImportedDraft, safeReturnPath, withoutParam, withParam, withReturn } from '../src/ui/paths';
 
 describe('paramètre retour', () => {
   it('seulement un chemin interne', () => {
@@ -20,5 +20,20 @@ describe('paramètre retour', () => {
     expect(withParam('/recette/r1', 'ajout', 'f2')).toBe('/recette/r1?ajout=f2');
     expect(withoutParam('/recette/new?brouillon=abc&ajout=f2', 'ajout')).toBe('/recette/new?brouillon=abc');
     expect(withoutParam('/recette/r1?ajout=f2', 'ajout')).toBe('/recette/r1');
+  });
+});
+
+describe('brouillon créé par un import (bandeau « restauré » masqué)', () => {
+  it('chemin marqué, reconnu, puis retirable sans toucher au brouillon', () => {
+    const p = importedDraftPath('abc-123');
+    expect(p).toBe('/recette/new?brouillon=abc-123&origine=import');
+    const q = new URLSearchParams(p.split('?')[1]);
+    expect(isImportedDraft(q)).toBe(true);
+    expect(withoutParam(p, 'origine')).toBe('/recette/new?brouillon=abc-123');
+  });
+
+  it('reprise depuis le catalogue ou autre origine : pas marqué', () => {
+    expect(isImportedDraft(new URLSearchParams('brouillon=abc'))).toBe(false);
+    expect(isImportedDraft(new URLSearchParams('brouillon=abc&origine=autre'))).toBe(false);
   });
 });

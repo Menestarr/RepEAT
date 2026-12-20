@@ -54,8 +54,25 @@
   let video = $state<HTMLVideoElement | null>(null);
   let failed = $state(false);
   let ended = $state(false);
+  let paused = $state(true);
+  let waiting = $state(false);
+  let time = $state(0);
+  let duration = $state(0);
+  /** Commandes affichées ; masquées pendant la lecture après un temps d'inactivité. */
+  let chrome = $state(true);
   /** Incrémenté par « Réessayer » : recrée l'élément vidéo. */
   let attempt = $state(0);
+
+  /** Délai avant de masquer les commandes pendant la lecture. */
+  const HIDE_AFTER_MS = 2600;
+  let hideTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Affiche les commandes ; pendant la lecture, elles se masquent ensuite d'elles-mêmes. */
+  function wake() {
+    chrome = true;
+    clearTimeout(hideTimer);
+    if (!paused && !ended) hideTimer = setTimeout(() => (chrome = false), HIDE_AFTER_MS);
+  }
 
   $effect(() => {
     if (!dialog) return;
@@ -71,14 +88,67 @@
     void attempt;
     failed = false;
     ended = false;
+    paused = true;
+    waiting = false;
+    time = 0;
+    duration = current?.seconds ?? 0;
+    chrome = true;
+    clearTimeout(hideTimer);
   });
 
   // Lecture lancée dès que la vidéo est là : le toucher qui l'a ouverte l'autorise, son compris.
   $effect(() => {
     video?.play().catch(() => {
-      // Lecture automatique refusée par le navigateur : les commandes restent affichées.
+      // Lecture automatique refusée par le navigateur : le bouton de lecture reste affiché.
     });
   });
+
+  // Progression fluide pendant la lecture (timeupdate ne tombe que quatre fois par seconde).
+  $effect(() => {
+    const v = video;
+    if (!v || paused) return;
+    let raf = requestAnimationFrame(function tick() {
+      time = v.currentTime;
+      raf = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(raf);
+  });
+
+  $effect(() => () => clearTimeout(hideTimer));
+
+  function togglePlay() {
+    const v = video;
+    if (!v) return;
+    if (ended) v.currentTime = 0;
+    if (v.paused || ended) void v.play().catch(() => undefined);
+    else v.pause();
+  }
+
+  function seek(to: number) {
+    const v = video;
+    if (!v) return;
+    v.currentTime = Math.min(Math.max(0, to), duration || v.duration || 0);
+    time = v.currentTime;
+  }
+
+  /** Toucher sur la vidéo : affiche ou masque les commandes (pas de pause involontaire). */
+  function onStageTap(e: MouseEvent) {
+    if (e.target !== e.currentTarget) return;
+    if (chrome && !paused && !ended) {
+      clearTimeout(hideTimer);
+      chrome = false;
+    } else wake();
+  }
+
+  function onKeydown(e: KeyboardEvent) {
+    if (!current || e.target instanceof HTMLInputElement) return;
+    if (e.key === ' ' || e.key === 'k') togglePlay();
+    else if (e.key === 'ArrowLeft') seek(time - 5);
+    else if (e.key === 'ArrowRight') seek(time + 5);
+    else return;
+    e.preventDefault();
+    wake();
+  }
 
   /** Position de la liste à l'ouverture du lecteur : le routeur remonte en haut à chaque changement de chemin. */
   let savedScroll: number | null = null;
@@ -123,58 +193,109 @@
   </section>
 {/each}
 
-<dialog bind:this={dialog} class="player" aria-labelledby="player-title" onclose={() => current && close()}>
+<dialog bind:this={dialog} class="player" aria-labelledby="player-title" onclose={() => current && close()} onkeydown={onKeydown}>
   {#if current}
-    <div class="frame">
-      <header>
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class={['stage', { chrome, playing: !paused && !ended }]} onclick={onStageTap} onpointermove={(e) => e.pointerType === 'mouse' && wake()}>
+      <span class="band top-band" aria-hidden="true"></span>
+      <span class="band bottom-band" aria-hidden="true"></span>
+      {#if failed}
+        <div class="failed" role="alert">
+          <p>Vidéo indisponible.</p>
+          <p class="small">{navigator.onLine ? 'Réessayez dans un instant.' : 'Les tutoriels se regardent en ligne : vérifiez votre connexion.'}</p>
+          <button class="tonal" onclick={() => attempt++}>Réessayer</button>
+        </div>
+      {:else}
+        {#key `${current.slug}:${attempt}`}
+          <!-- Aucune parole : les explications sont incrustées dans l'image, le résumé est lié par aria-describedby. -->
+          <!-- svelte-ignore a11y_media_has_caption -->
+          <video
+            bind:this={video}
+            src={tutorialFile(current.slug, 'mp4')}
+            poster={tutorialFile(current.slug, 'jpg')}
+            playsinline
+            preload="auto"
+            aria-describedby="player-summary"
+            onclick={onStageTap}
+            onerror={() => (failed = true)}
+            onplay={() => {
+              paused = false;
+              ended = false;
+              wake();
+            }}
+            onpause={() => {
+              paused = true;
+              wake();
+            }}
+            onended={() => {
+              ended = true;
+              paused = true;
+              wake();
+            }}
+            onwaiting={() => (waiting = true)}
+            onplaying={() => (waiting = false)}
+            onloadedmetadata={(e) => (duration = e.currentTarget.duration)}
+            ontimeupdate={(e) => paused && (time = e.currentTarget.currentTime)}
+          ></video>
+        {/key}
+
+        {#if waiting && !paused}
+          <span class="spinner" aria-hidden="true"></span>
+        {:else}
+          <button class="center" aria-label={ended ? 'Revoir' : paused ? 'Lecture' : 'Pause'} onclick={togglePlay} tabindex={chrome ? 0 : -1}>
+            <Icon name={ended ? 'replay' : paused ? 'play' : 'pause'} size={34} />
+          </button>
+        {/if}
+      {/if}
+
+      <header class="top">
         <div class="grow">
-          <p class="count num">Tuto {index + 1} sur {list.length}</p>
+          <p class="count num">{index + 1} / {list.length}</p>
           <h2 id="player-title" bind:this={heading} tabindex="-1">{current.title}</h2>
         </div>
-        <button class="ghost close" aria-label="Fermer" onclick={close}><Icon name="close" size={24} /></button>
+        <button class="round" aria-label="Fermer" onclick={close}><Icon name="close" size={22} /></button>
       </header>
 
-      <div class="screen">
-        {#if failed}
-          <div class="failed" role="alert">
-            <p>Vidéo indisponible.</p>
-            <p class="small">{navigator.onLine ? 'Réessayez dans un instant.' : 'Les tutoriels se regardent en ligne : vérifiez votre connexion.'}</p>
-            <button class="tonal" onclick={() => attempt++}>Réessayer</button>
-          </div>
-        {:else}
-          {#key `${current.slug}:${attempt}`}
-            <!-- Aucune parole : les explications sont incrustées dans l'image, le résumé est lié par aria-describedby. -->
-            <!-- svelte-ignore a11y_media_has_caption -->
-            <video
-              bind:this={video}
-              src={tutorialFile(current.slug, 'mp4')}
-              poster={tutorialFile(current.slug, 'jpg')}
-              controls
-              playsinline
-              preload="auto"
-              aria-describedby="player-summary"
-              onerror={() => (failed = true)}
-              onended={() => (ended = true)}
-              onplay={() => (ended = false)}
-            ></video>
-          {/key}
-        {/if}
-      </div>
-
-      <p id="player-summary" class="summary">{current.summary}</p>
-
-      <nav class="steps" aria-label="Tutoriels">
-        <button class="nav-btn" disabled={!prev} onclick={() => prev && go(prev.slug)}>
-          <span class="flip" aria-hidden="true"><Icon name="chevron" size={18} /></span> Précédent
-        </button>
-        {#if next}
-          <button class={['nav-btn', { primary: ended }]} onclick={() => go(next.slug)}>
-            Suivant <Icon name="chevron" size={18} />
+      <div class="bottom">
+        {#if ended && next}
+          <button class="up-next" onclick={() => go(next.slug)}>
+            <span class="small">À suivre</span>
+            <strong>{next.title}</strong>
+            <Icon name="chevron" size={20} />
           </button>
-        {:else}
-          <button class={['nav-btn', { primary: ended }]} onclick={close}>Terminer</button>
+        {:else if ended}
+          <button class="up-next" onclick={close}><strong>Terminer</strong></button>
         {/if}
-      </nav>
+
+        <div class="seek">
+          <input
+            type="range"
+            min="0"
+            max={duration || 1}
+            step="0.05"
+            value={time}
+            disabled={failed}
+            aria-label="Position dans la vidéo"
+            aria-valuetext="{formatDuration(time)} sur {formatDuration(duration)}"
+            style="--p: {duration ? (time / duration) * 100 : 0}%"
+            oninput={(e) => {
+              seek(Number(e.currentTarget.value));
+              wake();
+            }}
+          />
+          <span class="times num">{formatDuration(time)} / {formatDuration(duration)}</span>
+        </div>
+
+        <nav class="steps" aria-label="Tutoriels">
+          <button class="round" aria-label="Tutoriel précédent" disabled={!prev} onclick={() => prev && go(prev.slug)}>
+            <span class="flip"><Icon name="chevron" size={22} /></span>
+          </button>
+          <p id="player-summary" class="summary">{current.summary}</p>
+          <button class="round" aria-label={next ? 'Tutoriel suivant' : 'Terminer'} onclick={() => (next ? go(next.slug) : close())}>
+            {#if next}<Icon name="chevron" size={22} />{:else}<Icon name="close" size={20} />{/if}
+          </button>
+        </nav>
+      </div>
     </div>
   {/if}
 </dialog>
@@ -225,7 +346,7 @@
     font-weight: 750;
   }
 
-  /* Lecteur : toujours sombre, quel que soit le thème (la vidéo est sur fond sombre). */
+  /* Lecteur plein écran, toujours sombre. */
   .player {
     margin: 0;
     padding: 0;
@@ -234,70 +355,240 @@
     max-width: 100vw;
     height: 100dvh;
     max-height: 100dvh;
-    background: #120b07;
-    color: #f3e7da;
+    background: #170c07;
+    color: #fff;
+    overflow: hidden;
   }
   .player::backdrop {
-    background: #120b07;
+    background: #170c07;
   }
   .player[open] {
     animation: fade 0.2s ease-out;
   }
-  .frame {
-    box-sizing: border-box;
+  .stage {
+    position: relative;
+    width: 100%;
     height: 100%;
-    max-width: 560px;
+    max-width: 640px;
     margin: 0 auto;
-    display: flex;
-    flex-direction: column;
-    padding: calc(env(safe-area-inset-top, 0px) + 0.5rem) 1rem calc(env(safe-area-inset-bottom, 0px) + 0.75rem);
+    overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
   }
-  header {
+  /*
+   * Bandes au-dessus et au-dessous de l'image 9:16 (écrans plus allongés que la vidéo) : elles partent de la couleur
+   * mesurée sur le bord de la vidéo (tutos/) et s'assombrissent vers le bord de l'écran, comme le vignettage de l'image.
+   */
+  .band {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: max(0px, calc((100dvh - min(100vw, 640px) * 16 / 9) / 2 + 1px));
+  }
+  .top-band {
+    top: 0;
+    background: linear-gradient(#0d0704, #22110a);
+  }
+  .bottom-band {
+    bottom: 0;
+    background:
+      linear-gradient(rgb(0 0 0 / 0), rgb(0 0 0 / 0.55)),
+      linear-gradient(to right, #35190e, #28140b 28%, #28140b 72%, #35190e);
+  }
+  video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: transparent;
+  }
+
+  /* Commandes superposées : fondu, masquées pendant la lecture. */
+  .top,
+  .bottom,
+  .center {
+    transition: opacity 0.25s ease;
+  }
+  .stage:not(.chrome) .top,
+  .stage:not(.chrome) .bottom,
+  .stage:not(.chrome) .center {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .top {
+    position: absolute;
+    inset: 0 0 auto;
     display: flex;
     align-items: flex-start;
-    gap: 0.5rem;
+    gap: 0.75rem;
+    padding: calc(env(safe-area-inset-top, 0px) + 0.75rem) 1rem 2.5rem;
+    background: linear-gradient(rgb(0 0 0 / 0.62), rgb(0 0 0 / 0));
   }
   .count {
-    margin: 0.35rem 0 0;
-    font-size: 0.75rem;
+    margin: 0;
+    font-size: 0.78rem;
     font-weight: 800;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--accent-d);
+    letter-spacing: 0.06em;
+    color: rgb(255 255 255 / 0.72);
   }
   h2 {
     font-family: var(--font-display);
     font-weight: 850;
-    font-size: 1.3rem;
-    margin: 0.1rem 0 0;
+    font-size: 1.15rem;
+    margin: 0.05rem 0 0;
+    text-shadow: 0 1px 8px rgb(0 0 0 / 0.4);
   }
   h2:focus {
     outline: none;
   }
-  .close {
+  .bottom {
+    position: absolute;
+    inset: auto 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: 3rem 1rem calc(env(safe-area-inset-bottom, 0px) + 0.9rem);
+    background: linear-gradient(rgb(0 0 0 / 0), rgb(0 0 0 / 0.7));
+  }
+
+  /* Boutons ronds translucides (fermer, précédent, suivant) et bouton central. */
+  .round,
+  .center {
     flex: none;
+    padding: 0;
+    border: 0;
     border-radius: 999px;
-    color: inherit;
+    color: #fff;
+    background: rgb(255 255 255 / 0.16);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
   }
-  .screen {
+  .round {
+    width: 46px;
+    height: 46px;
+  }
+  .round:disabled {
+    opacity: 0.35;
+  }
+  .center {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 76px;
+    height: 76px;
+    transform: translate(-50%, -50%);
+    background: rgb(0 0 0 / 0.38);
+  }
+  .round:focus-visible,
+  .center:focus-visible,
+  .up-next:focus-visible {
+    outline: 3px solid #fff;
+    outline-offset: 2px;
+  }
+  .flip {
+    display: inline-flex;
+    transform: scaleX(-1);
+  }
+  .steps {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .summary {
     flex: 1;
-    min-height: 0;
-    display: grid;
-    place-items: center;
-    margin: 0.75rem 0;
+    margin: 0;
+    text-align: center;
+    font-size: 0.85rem;
+    line-height: 1.3;
+    color: rgb(255 255 255 / 0.82);
   }
-  video,
-  .failed {
-    /* 9:16, aussi grand que l'espace restant le permet. */
-    max-width: 100%;
-    max-height: 100%;
-    aspect-ratio: 9 / 16;
-    height: 100%;
-    border-radius: 18px;
-    background: #000;
+
+  /* Barre de progression : piste fine, partie lue à l'accent. */
+  .seek {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .times {
+    flex: none;
+    font-size: 0.75rem;
+    color: rgb(255 255 255 / 0.75);
+  }
+  input[type='range'] {
+    flex: 1;
+    min-height: 28px;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    -webkit-appearance: none;
+    appearance: none;
+    cursor: pointer;
+  }
+  input[type='range']::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 999px;
+    background: linear-gradient(to right, var(--accent-d) var(--p), rgb(255 255 255 / 0.28) var(--p));
+  }
+  input[type='range']::-moz-range-track {
+    height: 4px;
+    border-radius: 999px;
+    background: linear-gradient(to right, var(--accent-d) var(--p), rgb(255 255 255 / 0.28) var(--p));
+  }
+  input[type='range']::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    margin-top: -5px;
+    border-radius: 999px;
+    background: #fff;
+    border: 0;
+  }
+  input[type='range']::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    background: #fff;
+    border: 0;
+  }
+
+  /* Fin de vidéo : tutoriel suivant mis en avant. */
+  .up-next {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    min-height: 54px;
+    padding: 0 0.9rem 0 1.1rem;
+    border: 0;
+    border-radius: 16px;
+    background: var(--accent-d);
+    color: #17100c;
+    text-align: left;
+  }
+  .up-next strong {
+    flex: 1;
+  }
+  .up-next .small {
+    font-weight: 700;
+    opacity: 0.75;
+  }
+
+  .spinner {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 44px;
+    height: 44px;
+    margin: -22px 0 0 -22px;
+    border-radius: 999px;
+    border: 3px solid rgb(255 255 255 / 0.25);
+    border-top-color: #fff;
+    animation: spin 0.8s linear infinite;
   }
   .failed {
-    box-sizing: border-box;
+    position: absolute;
+    inset: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -305,7 +596,6 @@
     gap: 0.25rem;
     padding: 1.5rem;
     text-align: center;
-    background: #221812;
   }
   .failed p {
     margin: 0;
@@ -313,37 +603,24 @@
   .failed button {
     margin-top: 0.75rem;
   }
-  .summary {
-    margin: 0 0 0.75rem;
-    text-align: center;
-    color: #b8a191;
-  }
-  .steps {
-    display: flex;
-    gap: 0.75rem;
-  }
-  .nav-btn {
-    flex: 1;
-    background: #2d2019;
-    color: inherit;
-  }
-  .nav-btn.primary {
-    background: #e8a66a;
-    border-color: var(--accent-d);
-    color: #17100c;
-  }
-  .flip {
-    display: inline-flex;
-    transform: scaleX(-1);
-  }
   @keyframes fade {
     from {
       opacity: 0;
     }
   }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     .player[open] {
       animation: none;
+    }
+    .top,
+    .bottom,
+    .center {
+      transition: none;
     }
   }
 </style>

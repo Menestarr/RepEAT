@@ -27,19 +27,28 @@ Besoin : montrer chaque fonctionnalité en situation, côté utilisateur, sans q
 
 ## 3. Lecteur
 
-- `#/aide/<slug>` : lecteur plein écran (`<dialog>` modal), toujours sombre. Titre, « Tuto N sur M » (parmi les tutoriels
-  affichés), vidéo 9:16 aussi grande que l'écran le permet, résumé, « Précédent » et « Suivant » (« Terminer » au dernier).
+- `#/aide/<slug>` : lecteur plein écran (`<dialog>` modal), toujours sombre. La vidéo occupe tout l'écran sans être
+  rognée (`object-fit: contain`) ; au-dessus et au-dessous de l'image 9:16, des bandes prolongent la couleur mesurée sur
+  ses bords.
+- Commandes superposées, en fondu :
+  - en haut : « N / M » (parmi les tutoriels affichés), titre, fermer ;
+  - au centre : lecture, pause, ou « Revoir » à la fin ;
+  - en bas : barre de progression déplaçable avec le temps, résumé, boutons ronds « précédent » et « suivant »
+    (fermer au dernier).
+- Pendant la lecture, les commandes disparaissent après 2,6 s ; un toucher sur la vidéo les affiche ou les masque (pas
+  de pause involontaire). En pause, à la fin ou en chargement : toujours affichées. Clavier : Espace ou K (lecture),
+  ← et → (5 s).
+- Fin de la vidéo : « À suivre : <titre> » mis en avant (ou « Terminer » au dernier).
 - Ouverture depuis la liste : la lecture démarre (le toucher l'autorise, son compris). Lecture automatique refusée par
-  le navigateur : commandes natives affichées, rien d'autre.
+  le navigateur : bouton de lecture affiché.
 - Fermer (✕, Échap, retour) : revient à la liste à la même position. Précédent et Suivant remplacent l'entrée
   d'historique : un seul retour suffit. Lien direct (`#/aide/<slug>` ouvert sans la liste) : fermer remplace par
   `#/aide`.
-- Fin de la vidéo : « Suivant » (ou « Terminer ») devient le bouton principal.
 - Slug inconnu ou tutoriel masqué : remplacé par `#/aide`.
 - Vidéo en échec : « Vidéo indisponible. », hors ligne « Les tutoriels se regardent en ligne : vérifiez votre
-  connexion. », bouton « Réessayer ».
+  connexion. », bouton « Réessayer ». Chargement : indicateur au centre.
 - Accessibilité : pas de piste de sous-titres (aucune parole, texte incrusté) ; le résumé est lié par
-  `aria-describedby`.
+  `aria-describedby` ; boutons et barre de progression libellés.
 
 ## 4. Sécurité et en-têtes
 
@@ -71,6 +80,6 @@ Besoin : montrer chaque fonctionnalité en situation, côté utilisateur, sans q
 
 - Pas de lecture hors ligne.
 - Les vidéos tutoient (« Ta cible du jour ») ; l'app et l'écran Aide vouvoient.
-- Le tutoriel 10 montre le bandeau « Brouillon restauré » après un import (défaut de l'app, voir
-  `ReelImport.svelte` : même route que la reprise d'un brouillon).
+- Le tutoriel 10 (rendu `tutos-v1`) montre encore le bandeau « Brouillon restauré » après l'import, corrigé depuis dans
+  l'app (`origine=import`) : à refaire avec la prochaine release des vidéos.
 - Pas de lien contextuel depuis les autres écrans (ex. « ? » sur l'écran Jour) : l'Aide se trouve dans les Réglages.
