@@ -6,7 +6,8 @@
  * ce module ne fait que les mettre en mots.
  */
 import { fmtInt } from './format';
-import type { FoodSnapshot } from './types';
+import { normalizeSpoons } from './rounding';
+import type { FoodLine, FoodSnapshot } from './types';
 import { TSP_PER_TBSP, unitLabelOf, unitWeightOf, type Amount } from './units';
 
 const nf1 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
@@ -64,6 +65,11 @@ export function formatAmount(a: Amount, s: Pick<FoodSnapshot, 'unit_label'>): st
     case 'pincee':
       return `${fmtHalves(a.value)} ${pluralize('pincée', a.value)}`;
   }
+}
+
+/** Ligne telle que saisie, quantité puis nom : « 2 c. à soupe Huile d'olive », « 150 g Riz ». */
+export function formatLine(l: Pick<FoodLine, 'quantity' | 'unit' | 'food_snapshot'>): string {
+  return `${formatAmount(normalizeSpoons({ unit: l.unit, value: l.quantity }), l.food_snapshot)} ${l.food_snapshot.name}`;
 }
 
 /** Rappel du poids unitaire pour un aliment à l'unité affiché en g : « 1 avocat = 140 g ». */

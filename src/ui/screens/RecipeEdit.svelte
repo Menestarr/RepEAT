@@ -29,12 +29,11 @@
     type RestoredLine,
   } from '../../domain/drafts';
   import { fmt1, fmtInt, parseNumber } from '../../domain/format';
-  import { formatAmount } from '../../domain/amountFormat';
+  import { formatLine } from '../../domain/amountFormat';
   import { cookingContext, cookingSnapshotOf, overrideState } from '../../domain/cooking';
   import { conversionCandidates, typicalPortionKcal, type Candidate } from '../../domain/convert';
   import { TRASH_DAYS } from '../../domain/trash';
   import { isFoodEntry, recipeVersionIds } from '../../domain/foodEntries';
-  import { normalizeSpoons } from '../../domain/rounding';
   import {
     CATEGORIES,
     MACRO_ROLES,
@@ -482,10 +481,6 @@
     return null;
   });
 
-  function extraText(l: ExtraLine): string {
-    return `${formatAmount(normalizeSpoons({ unit: l.unit, value: l.quantity }), l.food_snapshot)} ${l.food_snapshot.name}`;
-  }
-
   function addExtra(f: Food) {
     extras = [...extras, { key: ++keySeq, food: f, quantity: '', unit: defaultUnit(f), unitReset: false }];
   }
@@ -504,7 +499,7 @@
   );
 
   function candidateText(c: Candidate): string {
-    const q = extraText({ food_id: c.line.food_id, food_snapshot: c.line.food_snapshot, quantity: c.quantity, unit: c.unit });
+    const q = formatLine({ food_snapshot: c.line.food_snapshot, quantity: c.quantity, unit: c.unit });
     if (c.kind === 'extra') return `${c.line.food_snapshot.name} : déplacer en assaisonnement (${q} par portion)`;
     return `${c.line.food_snapshot.name} : passer en cuisson ${c.mode ? `« ${c.mode.name} »` : '« Poêle » (nouveau mode)'} (${q} par portion)`;
   }
@@ -676,7 +671,7 @@
           </li>
         {/each}
         {#if current.cooking}<li>🍳 {current.cooking.name}</li>{/if}
-        {#each current.extras ?? [] as x, j (j)}<li>🧂 {extraText(x)}</li>{/each}
+        {#each current.extras ?? [] as x, j (j)}<li>🧂 {formatLine(x)}</li>{/each}
       </ul>
       <p class="num">
         <strong>{fmtInt(t.kcal)} kcal</strong><br />
@@ -814,7 +809,7 @@
           <p class="small muted">N'ajoute rien.</p>
         {:else}
           <ul class="small ro-lines">
-            {#each previewCooking.lines as x, j (j)}<li>{extraText(x)}</li>{/each}
+            {#each previewCooking.lines as x, j (j)}<li>{formatLine(x)}</li>{/each}
           </ul>
         {/if}
       {/if}
