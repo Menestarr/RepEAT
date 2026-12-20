@@ -10,6 +10,7 @@ import type {
   Phase,
   Recipe,
   RecipeDraft,
+  RecipeImage,
   RecipeVersion,
   Template,
 } from '../domain/types';
@@ -17,7 +18,7 @@ import { outboxMiddleware } from './outbox';
 
 export type SettingRow = { key: string; value: unknown };
 
-/** Tables synchronisées avec le compte (SPEC v1.5 §3, cycle : v1.9, cuisine : v1.14). Brouillons et réglages restent locaux. */
+/** Tables synchronisées avec le compte (SPEC v1.5 §3, cycle : v1.9, cuisine : v1.14, images : v1.25). Brouillons et réglages restent locaux. */
 export const SYNCED_TABLES = [
   'foods',
   'recipes',
@@ -30,11 +31,12 @@ export const SYNCED_TABLES = [
   'foodGroups',
   'cookingModes',
   'cookingOverrides',
+  'recipeImages',
 ] as const;
 export type SyncedTable = (typeof SYNCED_TABLES)[number];
 
 /** Catalogue : partagé par le foyer, s'il y en a un (SPEC v1.6 §3.1). Le reste est toujours personnel. */
-export const CATALOG_TABLES: readonly SyncedTable[] = ['foods', 'recipes', 'recipeVersions', 'foodGroups', 'cookingModes'];
+export const CATALOG_TABLES: readonly SyncedTable[] = ['foods', 'recipes', 'recipeVersions', 'foodGroups', 'cookingModes', 'recipeImages'];
 
 export function isCatalogTable(kind: string): boolean {
   return (CATALOG_TABLES as readonly string[]).includes(kind);
@@ -62,6 +64,8 @@ export class RepeatDB extends Dexie {
   foodGroups!: EntityTable<FoodGroup, 'id'>;
   cookingModes!: EntityTable<CookingMode, 'id'>;
   cookingOverrides!: EntityTable<CookingOverride, 'id'>;
+  /** v1.25 : image du plat (id = id de la recette), catalogue. */
+  recipeImages!: EntityTable<RecipeImage, 'id'>;
   settings!: EntityTable<SettingRow, 'key'>;
   /** v1.1 : brouillons de l'écran Recette, locaux à l'appareil (jamais exportés). */
   recipeDrafts!: EntityTable<RecipeDraft, 'id'>;
@@ -115,6 +119,18 @@ export class RepeatDB extends Dexie {
         foodGroups: 'id',
         cookingModes: 'id',
         cookingOverrides: 'id',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('syncState')
+          .filter((r: SyncStateRow) => r.key === 'cursor' || r.key.startsWith('cursor:'))
+          .delete();
+      });
+    // v1.25 : images des recettes. Même raison que la version 4 : une app v1.24 a pu recevoir ce type, l'ignorer et
+    // avancer ses curseurs ; ils repartent de 0.
+    this.version(6)
+      .stores({
+        recipeImages: 'id',
       })
       .upgrade(async (tx) => {
         await tx

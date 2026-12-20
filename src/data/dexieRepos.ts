@@ -6,6 +6,8 @@ import { validateMacroTarget } from '../domain/macroTarget';
 import type { GenericFood } from '../generic/foods';
 import type { OffProduct } from '../../supabase/functions/off-product/normalize';
 import { isEmptyDraft, isExpired } from '../domain/drafts';
+import { isRecipeEmoji } from '../domain/emoji';
+import { isImageData, isImageSize, isImageType } from '../domain/image';
 import { isSourceUrl } from '../domain/sourceUrl';
 import { isMeal } from '../domain/meals';
 import { cookingSnapshotOf } from '../domain/cooking';
@@ -23,7 +25,9 @@ import {
   type Period,
   type MacroKey,
   type Phase,
+  type ImageInput,
   type Recipe,
+  type RecipeImage,
   type RecipeLine,
   type RecipeVersion,
   type Settings,
@@ -56,6 +60,14 @@ import { DataError, type ExtraInput, type LineInput, type PeriodStart, type Repo
 type VersionContent = Pick<RecipeVersion, 'lines' | 'cooking' | 'extras'>;
 
 const alive = <T extends { deleted_at?: string }>(x: T) => !x.deleted_at;
+
+/** Vignette à enregistrer (v1.25) : mêmes règles qu'à la réception (entities.ts). */
+function imageErrors(i: ImageInput): string[] {
+  if (!isImageType(i.type) || !isImageData(i.data) || !isImageSize(i.width) || !isImageSize(i.height)) {
+    return ['Image invalide ou trop lourde.'];
+  }
+  return [];
+}
 
 /** Champs optionnels d'un aliment : une valeur `undefined` supprime la clé (JSON stable). */
 const OPTIONAL_FOOD_KEYS = ['density_g_ml', 'unit_weight_g', 'unit_label', 'unit_step', 'unit_indicative', 'generic_code'] as const;
@@ -127,6 +139,20 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
     } catch (e) {
       throw new DataError(`Échec de l'enregistrement (${label}) : ${errorMessage(e)}.`);
     }
+  }
+
+  /** Image du plat (v1.25) : null retire (tombstone sans données), objet remplace ; même transaction que la recette. */
+  async function writeImage(recipeId: string, image: ImageInput | null): Promise<void> {
+    const cur = await db.recipeImages.get(recipeId);
+    const now = nowIso();
+    if (image === null) {
+      if (!cur || cur.deleted_at) return;
+      await db.recipeImages.put({ ...cur, data: '', deleted_at: now, updated_at: now });
+      return;
+    }
+    const { type, data, width, height, source } = image;
+    const next: RecipeImage = { id: recipeId, type, data, width, height, source, created_at: cur?.created_at ?? now, updated_at: now };
+    await db.recipeImages.put(next);
   }
 
   /** Réglages du cycle actifs : le plus récent si deux appareils ont activé le suivi hors ligne. */
@@ -437,7 +463,9 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
         if (!input.name.trim()) throw new DataError('Le nom de la recette est requis.');
         const name = input.name.trim();
         if (input.sourceUrl != null && !isSourceUrl(input.sourceUrl)) throw new DataError('Le lien de la préparation doit commencer par https://.');
-        return write('recette', ['recipes', 'recipeVersions', 'foods', 'cookingModes', 'recipeDrafts'], async () => {
+        if (input.emoji != null && !isRecipeEmoji(input.emoji)) throw new DataError('Choisis un seul emoji.');
+        if (input.image != null) fail(imageErrors(input.image));
+        return write('recette', ['recipes', 'recipeVersions', 'foods', 'cookingModes', 'recipeDrafts', 'recipeImages'], async () => {
           const lines = await buildLines(input.lines);
           fail(validateLines(lines));
           const extras = await buildExtraLines(input.extras ?? []);
@@ -448,7 +476,9 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
             const now = nowIso();
             const recipe: Recipe = { id: newId(), name, category: input.category, archived: false, created_at: now, updated_at: now };
             if (input.sourceUrl) recipe.source_url = input.sourceUrl;
+            if (input.emoji) recipe.emoji = input.emoji;
             await db.recipes.add(recipe);
+            if (input.image) await writeImage(recipe.id, input.image);
             if (c.cooking) fail(validateExtraLines(c.cooking.lines));
             const version: RecipeVersion = { id: newId(), recipe_id: recipe.id, created_at: now, ...c };
             await db.recipeVersions.add(version);
@@ -457,12 +487,16 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
             const cur = await mustGet(db.recipes.get(input.recipeId), 'Recette');
             if (cur.deleted_at) throw new DataError('Cette recette a été supprimée.');
             const source = input.sourceUrl === undefined ? cur.source_url : (input.sourceUrl ?? undefined);
-            if (cur.name !== name || cur.category !== input.category || cur.source_url !== source) {
+            const emoji = input.emoji === undefined ? cur.emoji : (input.emoji ?? undefined);
+            if (cur.name !== name || cur.category !== input.category || cur.source_url !== source || cur.emoji !== emoji) {
               const next: Recipe = { ...cur, name, category: input.category, updated_at: nowIso() };
               if (source === undefined) delete next.source_url;
               else next.source_url = source;
+              if (emoji === undefined) delete next.emoji;
+              else next.emoji = emoji;
               await db.recipes.put(next);
             }
+            if (input.image !== undefined) await writeImage(cur.id, input.image);
             const version = await insertVersion(cur.id, c);
             const recipe = await mustGet(db.recipes.get(cur.id), 'Recette');
             result = { recipe, version, newVersion: version.id !== before?.id };
@@ -516,6 +550,14 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
           const old = await mustGet(db.recipeVersions.get(versionId), 'Version');
           return insertVersion(old.recipe_id, content(old.lines, old.cooking, old.extras ?? []));
         });
+      },
+      async images() {
+        const all = await db.recipeImages.toArray();
+        return new Map(all.filter((i) => !i.deleted_at && isImageData(i.data)).map((i) => [i.id, i]));
+      },
+      async image(recipeId) {
+        const i = await db.recipeImages.get(recipeId);
+        return i && !i.deleted_at && isImageData(i.data) ? i : undefined;
       },
       versions: versionsOf,
       async current(recipeId) {

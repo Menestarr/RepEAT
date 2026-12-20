@@ -29,12 +29,11 @@
     type RestoredLine,
   } from '../../domain/drafts';
   import { fmt1, fmtInt, parseNumber } from '../../domain/format';
-  import { formatAmount } from '../../domain/amountFormat';
+  import { formatLine } from '../../domain/amountFormat';
   import { cookingContext, cookingSnapshotOf, overrideState } from '../../domain/cooking';
   import { conversionCandidates, typicalPortionKcal, type Candidate } from '../../domain/convert';
   import { TRASH_DAYS } from '../../domain/trash';
   import { isFoodEntry, recipeVersionIds } from '../../domain/foodEntries';
-  import { normalizeSpoons } from '../../domain/rounding';
   import {
     CATEGORIES,
     MACRO_ROLES,
@@ -49,7 +48,9 @@
     type Food,
     type FoodGroup,
     type MacroRole,
+    type ImageInput,
     type Recipe,
+    type RecipeImage,
     type RecipeDraft,
     type RecipeLine,
     type RecipeVersion,
@@ -64,6 +65,7 @@
   import { Autosave } from '../autosave';
   import FoodPicker from '../components/FoodPicker.svelte';
   import Macros from '../components/Macros.svelte';
+  import RecipeLook from '../components/RecipeLook.svelte';
   import PortionTable from '../components/PortionTable.svelte';
   import { isImportedDraft, safeReturnPath, withoutParam, withReturn } from '../paths';
   import { confirmAction } from '../confirm.svelte';
@@ -85,6 +87,11 @@
   let category = $state<Category>('plat');
   /** Lien de la préparation, tel que saisi (v1.17.1). */
   let sourceUrl = $state('');
+  /** Emoji (v1.25) : null = automatique. */
+  let emoji = $state<string | null>(null);
+  /** Image du plat (v1.25) : undefined = celle enregistrée (`savedImage`), null = retirée, objet = nouvelle. */
+  let image = $state<ImageInput | null | undefined>(undefined);
+  let savedImage = $state<RecipeImage | undefined>(undefined);
   let lines = $state<FormLine[]>([]);
   /** Mode de cuisson choisi (null : aucun) et assaisonnement (v1.14 §4). */
   let cookingModeId = $state<string | null>(null);
@@ -152,6 +159,8 @@
     name = recipe?.name ?? '';
     category = recipe?.category ?? 'plat';
     sourceUrl = recipe?.source_url ?? '';
+    emoji = recipe?.emoji ?? null;
+    image = undefined;
     const src = (current?.lines ?? []).map((l) => {
       const d: DraftLine = { food_id: l.food_id, quantity: qtyText(l.quantity), unit: l.unit };
       if (l.role !== undefined) d.role = l.role;
@@ -209,6 +218,7 @@
       draftId = id;
       recipe = await r.recipes.get(id);
       versions = await r.recipes.versions(id);
+      savedImage = await r.recipes.image(id);
     }
     await loadCooking();
     await fillFromVersion();
@@ -221,6 +231,8 @@
       name = d.name;
       category = d.category;
       if (d.source_url !== undefined) sourceUrl = d.source_url;
+      if (d.emoji !== undefined) emoji = d.emoji;
+      if (d.image !== undefined) image = d.image;
       const restored = await restoreLines(d.lines);
       lines = toFormLines(restored.lines);
       missingFoods = restored.removed;
@@ -279,9 +291,11 @@
       cooking_mode_id: cookingModeId,
       extras: $state.snapshot(draftExtras),
       source_url: sourceUrl,
+      emoji,
       created_at: draftCreatedAt,
       updated_at: nowIso(),
     };
+    if (image !== undefined) d.image = $state.snapshot(image);
     if (!isNew) d.recipe_id = id;
     if (draftBase !== undefined) d.base_version_id = draftBase;
     if (await done(() => r.drafts.put(d))) hasDraft = true;
@@ -299,7 +313,7 @@
 
   // Chaque modification (nom, catégorie, lignes, quantités, unités) programme une écriture.
   $effect(() => {
-    void JSON.stringify([name, category, sourceUrl, draftLines, cookingModeId, draftExtras]);
+    void JSON.stringify([name, category, sourceUrl, draftLines, cookingModeId, draftExtras, emoji, image]);
     if (loaded) autosave.schedule();
   });
 
@@ -394,12 +408,23 @@
   /** null : pas de lien ; undefined : lien invalide (enregistrement bloqué). */
   const parsedSourceUrl = $derived(parseSourceUrl(sourceUrl));
   const metaChanged = $derived(
-    !recipe || recipe.name !== name.trim() || recipe.category !== category || (recipe.source_url ?? null) !== (parsedSourceUrl ?? sourceUrl.trim()),
+    !recipe ||
+      recipe.name !== name.trim() ||
+      recipe.category !== category ||
+      (recipe.source_url ?? null) !== (parsedSourceUrl ?? sourceUrl.trim()) ||
+      (recipe.emoji ?? null) !== emoji ||
+      image !== undefined,
   );
   const dirty = $derived(
     loaded &&
       (isNew
-        ? lines.length > 0 || name.trim() !== '' || sourceUrl.trim() !== '' || extras.length > 0 || cookingModeId !== null
+        ? lines.length > 0 ||
+          name.trim() !== '' ||
+          sourceUrl.trim() !== '' ||
+          extras.length > 0 ||
+          cookingModeId !== null ||
+          emoji !== null ||
+          (image ?? null) !== null
         : linesChanged || metaChanged),
   );
 
@@ -485,10 +510,6 @@
     return null;
   });
 
-  function extraText(l: ExtraLine): string {
-    return `${formatAmount(normalizeSpoons({ unit: l.unit, value: l.quantity }), l.food_snapshot)} ${l.food_snapshot.name}`;
-  }
-
   function addExtra(f: Food) {
     extras = [...extras, { key: ++keySeq, food: f, quantity: '', unit: defaultUnit(f), unitReset: false }];
   }
@@ -507,7 +528,7 @@
   );
 
   function candidateText(c: Candidate): string {
-    const q = extraText({ food_id: c.line.food_id, food_snapshot: c.line.food_snapshot, quantity: c.quantity, unit: c.unit });
+    const q = formatLine({ food_snapshot: c.line.food_snapshot, quantity: c.quantity, unit: c.unit });
     if (c.kind === 'extra') return `${c.line.food_snapshot.name} : déplacer en assaisonnement (${q} par portion)`;
     return `${c.line.food_snapshot.name} : passer en cuisson ${c.mode ? `« ${c.mode.name} »` : '« Poêle » (nouveau mode)'} (${q} par portion)`;
   }
@@ -592,6 +613,8 @@
           extras: extraInputs,
           draftId,
           sourceUrl: parsedSourceUrl,
+          emoji,
+          ...(image !== undefined ? { image: $state.snapshot(image) } : {}),
         }),
       );
       if (!res) {
@@ -609,6 +632,8 @@
       notify('Recette enregistrée.');
       recipe = res.recipe;
       versions = await repos().recipes.versions(id);
+      savedImage = await repos().recipes.image(id);
+      image = undefined;
       restoredAt = null;
       conflict = false;
       draftBase = current?.id;
@@ -679,7 +704,7 @@
           </li>
         {/each}
         {#if current.cooking}<li>🍳 {current.cooking.name}</li>{/if}
-        {#each current.extras ?? [] as x, j (j)}<li>🧂 {extraText(x)}</li>{/each}
+        {#each current.extras ?? [] as x, j (j)}<li>🧂 {formatLine(x)}</li>{/each}
       </ul>
       <p class="num">
         <strong>{fmtInt(t.kcal)} kcal</strong><br />
@@ -744,6 +769,7 @@
 
   <form onsubmit={save} novalidate>
     <div class="card">
+      <RecipeLook {name} {category} bind:emoji bind:image saved={savedImage} />
       <div class="field">
         <label for="rname">Nom</label>
         <input id="rname" bind:value={name} required autocomplete="off" />
@@ -817,7 +843,7 @@
           <p class="small muted">N'ajoute rien.</p>
         {:else}
           <ul class="small ro-lines">
-            {#each previewCooking.lines as x, j (j)}<li>{extraText(x)}</li>{/each}
+            {#each previewCooking.lines as x, j (j)}<li>{formatLine(x)}</li>{/each}
           </ul>
         {/if}
       {/if}

@@ -6,10 +6,9 @@
   import { repos } from '../../data';
   import type { CiqualFood } from '../../ciqual/format';
   import { searchCiqual } from '../../ciqual/load';
-  import { formatAmount } from '../../domain/amountFormat';
+  import { formatLine } from '../../domain/amountFormat';
   import { COOKING_PRESETS, cookingContext, groupUsage, overrideState } from '../../domain/cooking';
   import { parseNumber } from '../../domain/format';
-  import { normalizeSpoons } from '../../domain/rounding';
   import type { CookingMode, CookingOverride, Food, FoodGroup, Recipe, Unit } from '../../domain/types';
   import { availableUnits, defaultUnit, unitOptionLabel } from '../../domain/units';
   import { confirmAction } from '../confirm.svelte';
@@ -61,10 +60,6 @@
     if (await attempt(() => repos().cooking.setOverride(m.id, replacement))) {
       notify('Réglage enregistré. Les journées déjà composées ne changent pas.');
     }
-  }
-
-  function lineText(l: CookingMode['lines'][number]): string {
-    return `${formatAmount(normalizeSpoons({ unit: l.unit, value: l.quantity }), l.food_snapshot)} ${l.food_snapshot.name}`;
   }
 
   // ----- Éditeur de mode -----
@@ -220,7 +215,7 @@
               <strong>{m.name}</strong>
               {#if m.archived}<span class="badge">archivé</span>{/if}
             </button>
-            <p class="small muted">{m.lines.length === 0 ? 'N’ajoute rien.' : m.lines.map(lineText).join(', ')}</p>
+            <p class="small muted">{m.lines.length === 0 ? 'N’ajoute rien.' : m.lines.map(formatLine).join(', ')}</p>
             {#if !m.archived}
               <div class="row for-me">
                 <label class="small muted" for="ov-{m.id}">Pour moi</label>

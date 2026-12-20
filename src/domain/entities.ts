@@ -1,8 +1,10 @@
+import { isRecipeEmoji } from './emoji';
+import { isImageData, isImageSize } from './image';
 import { isSourceUrl } from './sourceUrl';
 import { isIsoDate } from './dates';
 import { validateCycleLength } from './cycle';
-import type { CookingMode, CookingOverride, CycleSettings, Day, Food, FoodGroup, Period, Phase, Recipe, RecipeVersion, Template } from './types';
-import { CATEGORIES, MACRO_ROLES } from './types';
+import type { CookingMode, CookingOverride, CycleSettings, Day, Food, FoodGroup, Period, Phase, Recipe, RecipeImage, RecipeVersion, Template } from './types';
+import { CATEGORIES, IMAGE_SOURCES, IMAGE_TYPES, MACRO_ROLES } from './types';
 import { UNITS } from './units';
 import { validateFreeLines, validateQuantities, validateTolerance } from './validation';
 import { MEAL_IDS } from './meals';
@@ -26,6 +28,8 @@ export type EntityTables = {
   cookingModes: CookingMode[];
   /** v1.14 : personnel, jamais partagé. */
   cookingOverrides: CookingOverride[];
+  /** v1.25 : image du plat, catalogue partagé par le foyer. */
+  recipeImages: RecipeImage[];
 };
 export type EntityTableName = keyof EntityTables;
 
@@ -129,7 +133,18 @@ function checkRecipe(c: Checker, o: Obj) {
   c.bool(o, 'archived');
   c.str(o, 'source_url', true);
   if (o.source_url !== undefined && !isSourceUrl(o.source_url)) throw c.err('« source_url » doit être un lien https.');
+  if (o.emoji !== undefined && !isRecipeEmoji(o.emoji)) throw c.err('« emoji » doit être un seul emoji.');
   c.timestamps(o);
+}
+
+/** Image du plat (v1.25) : format autorisé, base64 borné ; tombstone sans données. */
+function checkRecipeImage(c: Checker, o: Obj) {
+  c.oneOf(o, 'type', IMAGE_TYPES);
+  c.oneOf(o, 'source', IMAGE_SOURCES);
+  c.timestamps(o);
+  if (o.deleted_at !== undefined && o.data === '') return;
+  if (!isImageData(o.data)) throw c.err('« data » doit être une image en base64 (taille bornée).');
+  if (!isImageSize(o.width) || !isImageSize(o.height)) throw c.err('« width » et « height » invalides.');
 }
 
 /** Aliment, quantité, unité et instantané d'une ligne (recette, cuisson, assaisonnement). */
@@ -339,6 +354,7 @@ const ENTITY_CHECKS: Record<EntityTableName, (c: Checker, o: Obj) => void> = {
   foodGroups: checkFoodGroup,
   cookingModes: checkCookingMode,
   cookingOverrides: checkCookingOverride,
+  recipeImages: checkRecipeImage,
 };
 
 /**

@@ -83,8 +83,33 @@ export type ReelSourceInfo = ReelRef & {
   shortcode?: string;
 };
 
-/** Réponse de l'action `analyze`. */
-export type ReelAnalysis = ReelRef & { recipe: ReelRecipe };
+/** Image du plat proposée au client (v1.25) : couverture de la publication, ou image de la page web. */
+export type ReelCover = { type: 'image/jpeg' | 'image/png' | 'image/webp'; data: string };
+
+/** Taille maximale d'une couverture renvoyée au client, en base64 (couverture de 5 Mo au plus côté serveur). */
+export const MAX_COVER_B64 = Math.ceil((5 * 1024 * 1024) / 3) * 4;
+const COVER_TYPES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp'];
+
+/** Couverture valide : type d'image autorisé, base64 non vide et borné (`max` : longueur base64). */
+export function isCover(v: unknown, max = MAX_COVER_B64): v is ReelCover {
+  if (typeof v !== 'object' || v === null) return false;
+  const o = v as Record<string, unknown>;
+  return (
+    typeof o.type === 'string' &&
+    COVER_TYPES.includes(o.type) &&
+    typeof o.data === 'string' &&
+    o.data.length > 0 &&
+    o.data.length <= max &&
+    o.data.length % 4 === 0 &&
+    /^[A-Za-z0-9+/]+={0,2}$/.test(o.data)
+  );
+}
+
+/**
+ * Réponse de l'action `analyze`. `cover` (v1.25) : image du plat proposée, absente des serveurs antérieurs, null si
+ * la publication ou la page n'en a pas.
+ */
+export type ReelAnalysis = ReelRef & { recipe: ReelRecipe; cover?: ReelCover | null };
 
 /** Erreur de l'Edge Function (HTTP 4xx/5xx) : code stable et message lisible en français. */
 export type ReelErrorBody = { error: string; message: string };
@@ -293,6 +318,8 @@ export type ReelSource = {
   owner: string | null;
   video_url: string | null;
   image_url: string | null;
+  /** Page web (v1.25) : image de la recette lue par l'acteur, en base64 ; absente sinon. */
+  image?: ReelCover | null;
 };
 
 function firstItem(data: unknown): Record<string, unknown> | null {
