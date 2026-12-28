@@ -160,16 +160,42 @@ export type PushMessage = { title: string; body: string; url: string };
 
 export type PushResult = 'sent' | 'gone' | 'failed';
 
+/** Services de push des navigateurs : hôtes exacts (Chrome, Edge Android, Samsung ; Firefox)… */
+const PUSH_HOSTS = ['fcm.googleapis.com', 'jmt17.google.com', 'updates.push.services.mozilla.com'];
+/** … et domaines dont les sous-domaines sont acceptés (Safari ; Edge Windows). */
+const PUSH_DOMAINS = ['push.apple.com', 'notify.windows.com'];
+
 /**
- * Envoie un message chiffré à un abonnement. 404 et 410 : abonnement expiré (`gone`), à supprimer.
- * `fetcher` : injecté par les tests.
+ * L'adresse d'un abonnement est fournie par le client : seuls les services de push connus sont appelés (pas de SSRF).
+ * Un navigateur qui emploie un autre service ne reçoit pas de rappel tant que son hôte n'est pas ajouté ici.
+ */
+export function isPushEndpoint(endpoint: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== 'https:' || u.username || u.password || u.port !== '') return false;
+  return PUSH_HOSTS.includes(u.hostname) || PUSH_DOMAINS.some((d) => u.hostname.endsWith(`.${d}`));
+}
+
+/** Un service muet ne doit pas bloquer les envois suivants : ils sont déjà marqués envoyés. */
+const PUSH_TIMEOUT_MS = 10_000;
+
+/**
+ * Envoie un message chiffré à un abonnement. 404 et 410 : abonnement expiré (`gone`), à supprimer. Hôte inconnu :
+ * `failed`, sans appel réseau. Lève une erreur si le service est injoignable ou trop lent.
+ * `fetcher` et `timeoutMs` : injectés par les tests.
  */
 export async function sendPush(
   sub: { endpoint: string; p256dh: string; auth: string },
   message: PushMessage,
   vapid: { publicKey: string; privateKey: string; subject: string },
   fetcher: typeof fetch = fetch,
+  timeoutMs = PUSH_TIMEOUT_MS,
 ): Promise<PushResult> {
+  if (!isPushEndpoint(sub.endpoint)) return 'failed';
   const body = await encryptPayload(enc.encode(JSON.stringify(message)), sub.p256dh, sub.auth);
   const res = await fetcher(sub.endpoint, {
     method: 'POST',
@@ -181,6 +207,9 @@ export async function sendPush(
       Urgency: 'normal',
     },
     body,
+    // Une redirection pourrait sortir des hôtes autorisés.
+    redirect: 'manual',
+    signal: AbortSignal.timeout(timeoutMs),
   });
   await res.body?.cancel();
   if (res.status === 404 || res.status === 410) return 'gone';

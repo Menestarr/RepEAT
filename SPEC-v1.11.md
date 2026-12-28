@@ -111,7 +111,7 @@ et révocable**.
   1. `claim_due_reminders()` (service_role) : abonnements dus (§5.1), marqués envoyés pour le jour local dans la même
      instruction (deux exécutions concurrentes ne doublent pas l'envoi) ;
   2. pour chacun : chiffrement du message (RFC 8291, `aes128gcm`), en-tête VAPID (RFC 8292, ES256), `TTL` 3 h,
-     `Urgency: normal` ;
+     `Urgency: normal` ; services de push connus seulement (`isPushEndpoint`), sans suivre de redirection, 10 s au plus ;
   3. réponse 404 ou 410 du service de push : abonnement supprimé (`drop_push_subscription`, service_role).
 - Chiffrement et VAPID implémentés sur WebCrypto seulement (`webpush.ts`, sans dépendance), testés dans Vitest
   (déchiffrement avec la clé du destinataire, vérification de la signature).
