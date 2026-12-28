@@ -273,6 +273,11 @@ la fonction.
 v1.22 (format 5) est acceptée par la migration 9 : ordre indifférent, mais tant que la migration 15 n'est pas
 appliquée, une app v1.21 peut encore retirer des lignes libres.
 
+### Migration 17 : invitations annulées au retrait d'un membre
+
+`migrations/20261228000000_revoke_invites.sql` : `remove_member` annule les invitations non utilisées du foyer. Le
+propriétaire en crée une nouvelle si besoin. Ordre indifférent avec le déploiement de l'app.
+
 ## 3. Authentification par code à usage unique
 
 *Authentication → Sign In / Providers → Email* **(emplacements à vérifier)** :
@@ -281,7 +286,9 @@ appliquée, une app v1.21 peut encore retirer des lignes libres.
 - **Email OTP Length : 6** (l'app annonce un code à 6 chiffres ; les projets récents proposent 8 par défaut **(à vérifier)**,
   l'app accepte de 6 à 10 chiffres).
 - **Email OTP Expiration** : 600 s (10 min) suffit.
-- *Confirm email* : sans effet sur ce parcours (la saisie du code confirme l'adresse).
+- *Confirm email* : **activé, obligatoire**. Désactivé, l'API d'inscription par mot de passe (ouverte même si l'app ne
+  l'emploie pas) confirme n'importe quelle adresse sans preuve : une adresse de `ADMIN_EMAILS` sans compte donnerait
+  alors les droits d'administration à qui l'inscrit.
 
 *Authentication → Emails → Templates* : le code n'est envoyé que si le modèle contient `{{ .Token }}`. Sans lui,
 l'e-mail contient un lien magique, inutilisable dans l'app installée sur iOS (SPEC-v1.5 §3.2). Modifier **Magic Link**

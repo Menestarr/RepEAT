@@ -5,6 +5,7 @@ import {
   encryptPayload,
   generateVapidKeys,
   importKeyPair,
+  isPushEndpoint,
   safeEqual,
   sendPush,
   vapidAuthorization,
@@ -114,7 +115,7 @@ describe('VAPID (RFC 8292)', () => {
 });
 
 describe('envoi', () => {
-  const sub = { endpoint: 'https://push.example/abc', p256dh: RFC.uaPublic, auth: RFC.auth };
+  const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', p256dh: RFC.uaPublic, auth: RFC.auth };
   const message = { title: 'RepEAT', body: 'Pense à valider ta journée.', url: '#/jour' };
 
   it('en-têtes et corps déchiffrable ; 201 = envoyé, 404 et 410 = abonnement expiré, 500 = échec', async () => {
@@ -137,6 +138,48 @@ describe('envoi', () => {
     expect(headers.Authorization).toMatch(/^vapid t=.+, k=/);
     const plain = await decrypt(init.body as Uint8Array<ArrayBuffer>, { publicKey: RFC.uaPublic, privateKey: RFC.uaPrivate }, RFC.auth);
     expect(JSON.parse(plain)).toEqual(message);
+    expect(init.redirect).toBe('manual');
+  });
+
+  it('hôte inconnu : aucun appel réseau', async () => {
+    const vapid = { ...(await generateVapidKeys()), subject: 'mailto:contact@example.test' };
+    let called = false;
+    const fetcher = (async () => {
+      called = true;
+      return new Response(null, { status: 201 });
+    }) as typeof fetch;
+    expect(await sendPush({ ...sub, endpoint: 'https://attaquant.example/x' }, message, vapid, fetcher)).toBe('failed');
+    expect(called).toBe(false);
+  });
+
+  it('service muet : abandon après le délai', async () => {
+    const vapid = { ...(await generateVapidKeys()), subject: 'mailto:contact@example.test' };
+    const silent = ((_url: string | URL | Request, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason as Error));
+      })) as typeof fetch;
+    await expect(sendPush(sub, message, vapid, silent, 20)).rejects.toMatchObject({ name: 'TimeoutError' });
+  });
+
+  it('services de push reconnus', () => {
+    for (const ok of [
+      'https://fcm.googleapis.com/fcm/send/x',
+      'https://web.push.apple.com/x',
+      'https://updates.push.services.mozilla.com/wpush/v2/x',
+      'https://wns2-par02p.notify.windows.com/w/?token=x',
+    ])
+      expect(isPushEndpoint(ok), ok).toBe(true);
+    for (const ko of [
+      'http://fcm.googleapis.com/x',
+      'https://fcm.googleapis.com:8443/x',
+      'https://a@fcm.googleapis.com/x',
+      'https://fcm.googleapis.com.attaquant.example/x',
+      'https://storage.googleapis.com/x',
+      'https://faux-push.apple.com/x',
+      'https://127.0.0.1/x',
+      'pas une adresse',
+    ])
+      expect(isPushEndpoint(ko), ko).toBe(false);
   });
 });
 
