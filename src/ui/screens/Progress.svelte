@@ -117,7 +117,7 @@
         </div>
         <div class="side">
           <p class="best"><span aria-hidden="true">🏆</span> Record : <strong class="num">{progress.best}</strong></p>
-          <p class="jokers" aria-label="Jokers en réserve : {progress.jokers} sur {MAX_JOKERS}">
+          <p class="jokers" role="img" aria-label="Jokers en réserve : {progress.jokers} sur {MAX_JOKERS}">
             {#each Array.from({ length: MAX_JOKERS }, (_, i) => i) as i (i)}
               <span class={['token', { off: i >= progress.jokers }]} aria-hidden="true">🃏</span>
             {/each}
@@ -335,8 +335,7 @@
     outline-offset: 1px;
   }
   .cell.empty {
-    opacity: 0.55;
-    font-weight: 600;
+    font-weight: 500;
   }
   .cell.success {
     background: var(--ok);
