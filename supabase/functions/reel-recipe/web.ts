@@ -6,7 +6,7 @@
  * blocs JSON-LD et le texte de la page (`PAGE_FUNCTION`). La recette structurée schema.org/Recipe est préférée ; à
  * défaut, le texte de la page est confié au modèle.
  */
-import { cleanText, isCover, parseReelLink, record, type ReelCover, type ReelLink, type ReelSource } from './reel.ts';
+import { cleanText, cut, isCover, parseReelLink, record, type ReelCover, type ReelLink, type ReelSource } from './reel.ts';
 
 /** Même borne que le lien de la préparation d'une recette (`MAX_SOURCE_URL`, src/domain/sourceUrl.ts). */
 const MAX_WEB_URL = 500;
@@ -433,10 +433,10 @@ function recipeContent(r: JsonLdRecipe): string {
   parts.push('Ingrédients :', ...r.ingredients.map((i) => `- ${i}`));
   if (r.instructions.length > 0) {
     let steps = r.instructions.map((s) => `- ${s}`).join('\n');
-    if (steps.length > MAX_INSTRUCTIONS) steps = `${steps.slice(0, MAX_INSTRUCTIONS).trimEnd()}…`;
+    if (steps.length > MAX_INSTRUCTIONS) steps = `${cut(steps, MAX_INSTRUCTIONS).trimEnd()}…`;
     parts.push('Préparation :', steps);
   }
-  return parts.join('\n').slice(0, MAX_PAGE_CONTENT);
+  return cut(parts.join('\n'), MAX_PAGE_CONTENT);
 }
 
 /** Contenu envoyé au modèle sans recette structurée : titre et texte de la page ; null si le texte est trop court. */

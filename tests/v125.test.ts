@@ -10,7 +10,7 @@ import { entityError } from '../src/domain/entities';
 import { encodeWithinBudget, fitSize, imageSrc, isImageData, MAX_IMAGE_BASE64, MAX_IMAGE_BYTES, MAX_IMAGE_SIDE } from '../src/domain/image';
 import type { ImageInput } from '../src/domain/types';
 import { recipeEmoji } from '../src/ui/categoryStyle';
-import { imageTypeOf, isCover } from '../supabase/functions/reel-recipe/reel';
+import { cleanText, imageTypeOf, isCover } from '../supabase/functions/reel-recipe/reel';
 import { MAX_WEB_IMAGE_BYTES, normalizeWebItems, PAGE_FORMAT, PAGE_FUNCTION } from '../supabase/functions/reel-recipe/web';
 import { T0, T1 } from './helpers';
 
@@ -252,5 +252,13 @@ describe('type réel de la couverture', () => {
     expect(imageTypeOf(ascii('<!doctype html>'))).toBeNull();
     expect(imageTypeOf(new Uint8Array([0xff, 0xd8]))).toBeNull();
     expect(imageTypeOf(new Uint8Array())).toBeNull();
+  });
+});
+
+describe('texte coupé', () => {
+  it('ne laisse jamais une moitié d’emoji', () => {
+    expect(cleanText('a'.repeat(9) + '😀', 10)).toBe('a'.repeat(9));
+    expect(cleanText('a'.repeat(8) + '😀', 10)).toBe('a'.repeat(8) + '😀');
+    expect(cleanText('ok \ud83d fin \ude00', 50, true)).toBe('ok  fin');
   });
 });

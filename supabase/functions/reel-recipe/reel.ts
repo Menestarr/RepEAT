@@ -304,6 +304,11 @@ export function record(v: unknown): Record<string, unknown> | null {
   return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 }
 
+/** Coupe à `max` unités UTF-16 et retire les demi-paires isolées (emoji coupé en deux) : JSON invalide pour l'API et Postgres. */
+export function cut(t: string, max: number): string {
+  return t.slice(0, max).replace(/\p{Surrogate}/gu, '');
+}
+
 /** Texte nettoyé (caractères de contrôle retirés, espaces réduits hors retours à la ligne), coupé à `max`. */
 export function cleanText(v: unknown, max: number, multiline = false): string {
   if (typeof v !== 'string') return '';
@@ -317,7 +322,7 @@ export function cleanText(v: unknown, max: number, multiline = false): string {
         .replace(/\n{3,}/g, '\n\n')
         .trim()
     : t.replace(/\s+/g, ' ').trim();
-  return t.length > max ? t.slice(0, max).trimEnd() : t;
+  return cut(t, max).trim();
 }
 
 /** Publication telle que gardée en cache par le serveur (jamais envoyée telle quelle au client : URL signées). */
