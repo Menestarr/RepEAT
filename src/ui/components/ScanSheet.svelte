@@ -6,7 +6,7 @@
   import { repos } from '../../data';
   import { canonicalBarcode } from '../../domain/barcode';
   import type { Food } from '../../domain/types';
-  import type { CommunityInfo, OffProduct } from '../../off/product';
+  import type { CommunityInfo, OffProduct, ProductStatus } from '../../off/product';
   import type { CameraError } from '../../off/scanner';
   import { attempt, errorText, notify } from '../toast.svelte';
   import BarcodeCamera from './BarcodeCamera.svelte';
@@ -30,7 +30,7 @@
   type Step =
     | { kind: 'scan' }
     | { kind: 'loading'; code: string }
-    | { kind: 'review'; product: OffProduct; community?: CommunityInfo }
+    | { kind: 'review'; product: OffProduct; community?: CommunityInfo; status?: ProductStatus }
     | { kind: 'notfound'; code: string }
     | { kind: 'error'; code: string; message: string };
 
@@ -78,7 +78,7 @@
       const [{ lookupBarcode }, { supabase }] = await Promise.all([import('../../off/lookup'), import('../../cloud/client')]);
       const r = await lookupBarcode(code, supabase());
       if (n !== seq) return;
-      step = r.found ? { kind: 'review', product: r.product, community: r.community } : { kind: 'notfound', code };
+      step = r.found ? { kind: 'review', product: r.product, community: r.community, status: r.status } : { kind: 'notfound', code };
     } catch (e) {
       if (n === seq) step = { kind: 'error', code, message: errorText(e) };
     }
@@ -135,7 +135,7 @@
     <p class="muted" role="status">Recherche du code {step.code}…</p>
   {:else if step.kind === 'review'}
     {#key step.product.barcode}
-      <OffReview product={step.product} community={step.community} onsave={onfood} oncancel={rescan} />
+      <OffReview product={step.product} community={step.community} status={step.status} onsave={onfood} oncancel={rescan} />
     {/key}
   {:else if step.kind === 'notfound'}
     <p>Produit introuvable dans Open Food Facts et dans la base commune (code {step.code}).</p>

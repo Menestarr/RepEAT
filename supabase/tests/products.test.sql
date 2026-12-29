@@ -40,8 +40,8 @@ select public.save_off_product('{"barcode":"12345670","per":"100g"}', null);
 reset role;
 
 select tests.check(
-  (select source = 'off' and status = 'verified' and scan_count = 2 and quantity is null from public.products where barcode = '3017620422003'),
-  'produit OFF vérifié, deux comptes distincts, contenance mise à jour');
+  (select source = 'off' and status = 'imported' and scan_count = 2 and quantity is null from public.products where barcode = '3017620422003'),
+  'produit OFF importé, deux comptes distincts, contenance mise à jour');
 select tests.check(not exists (select from public.products where barcode = '12345670'), 'produit sans nom ignoré');
 
 -- ---------- Propositions ----------
@@ -58,20 +58,17 @@ select tests.check(pg_temp.propose('carol', '20000017', 'Galette sarrasin', 300)
 select tests.check((select kcal_100g = 300 from public.products where barcode = '20000017'), 'majorité bob + carol');
 select tests.check((select count(*) = 3 from public.product_proposals where barcode = '20000017'), 'une proposition par compte');
 -- Liquide : unité différente, jamais concordant avec 100 g.
-select tests.check(pg_temp.propose('dave', '20000017', 'Galette sarrasin', 300, 10, '100ml') = 'confirmed', 'per différent : pas un vote de plus');
+select tests.check(pg_temp.propose('dave', '20000017', 'Galette sarrasin', 300, 10, '100ml') = 'proposed', 'per différent : pas un vote de plus');
 select tests.check((select per = '100g' from public.products where barcode = '20000017'), 'per de la majorité');
 
--- OFF prioritaire : une proposition sur un produit OFF est ignorée.
-select tests.check(pg_temp.propose('bob', '3017620422003', 'Autre', 100) = 'verified', 'proposition ignorée sur un produit OFF');
-select tests.check(not exists (select from public.product_proposals where barcode = '3017620422003'), 'rien enregistré');
--- OFF connaît plus tard un produit proposé : ses valeurs remplacent celles des utilisateurs.
+-- OFF connaît plus tard un produit confirmé par deux comptes : leurs valeurs restent (v1.26), le nom vient d'OFF.
 set local role service_role;
-select public.save_off_product('{"barcode":"20000017","name":"Galette bretonne","kcal_100g":110,"per":"100g"}', null);
+select public.save_off_product('{"barcode":"20000017","name":"Galette bretonne","kcal_100g":110,"prot_100g":4,"carb_100g":20,"fat_100g":1.5,"per":"100g"}', null);
 reset role;
 select tests.check(
-  (select source = 'off' and status = 'verified' and kcal_100g = 110 and scan_count = 4 from public.products where barcode = '20000017'),
-  'OFF remplace les valeurs, le compteur reste');
-select tests.check(pg_temp.propose('alice', '20000017', 'Galette', 120) = 'verified', 'plus de proposition sur un produit devenu OFF');
+  (select source = 'user' and status = 'confirmed' and kcal_100g = 300 and name = 'Galette bretonne' and scan_count = 4
+   from public.products where barcode = '20000017'),
+  'OFF n''écrase pas des valeurs confirmées, le compteur reste');
 
 -- Validation et limite.
 select tests.act_as('alice');

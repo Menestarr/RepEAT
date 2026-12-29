@@ -1,6 +1,16 @@
-/** Appels à l'Edge Function `reel-admin` (SPEC v1.21) : statut d'administrateur, liste des comptes autorisés. */
+/** Appels à l'Edge Function `reel-admin` : statut d'administrateur, comptes autorisés (SPEC v1.21), produits (v1.26). */
 import { FunctionsFetchError, FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js';
-import { isAdminEntry, isGrantOutcome, type AdminAction, type AdminEntry, type AdminErrorBody, type GrantOutcome } from '../../supabase/functions/reel-admin/admin';
+import {
+  adminProduct,
+  isAdminEntry,
+  isGrantOutcome,
+  type AdminAction,
+  type AdminEntry,
+  type AdminErrorBody,
+  type AdminProduct,
+  type GrantOutcome,
+  type ProductDecision,
+} from '../../supabase/functions/reel-admin/admin';
 
 export class AdminError extends Error {
   constructor(
@@ -71,4 +81,19 @@ export async function revokeAccess(client: Client | null, email: string, online 
   const d = (await invoke(client, 'revoke', { email }, online)) as { removed?: unknown } | null;
   if (typeof d?.removed !== 'boolean') throw bad();
   return d.removed;
+}
+
+/** Produits à trancher, ou celui d'un code-barres (liste vide s'il est inconnu). */
+export async function listProducts(client: Client | null, barcode?: string, online = navigator.onLine): Promise<AdminProduct[]> {
+  const d = (await invoke(client, 'products', barcode ? { barcode } : {}, online)) as { products?: unknown } | null;
+  if (!Array.isArray(d?.products)) throw bad();
+  return d.products.map(adminProduct).filter((p) => p !== null);
+}
+
+export async function decideProduct(client: Client | null, decision: ProductDecision, online = navigator.onLine): Promise<void> {
+  await invoke(client, 'product_decide', decision, online);
+}
+
+export async function unlockProduct(client: Client | null, barcode: string, online = navigator.onLine): Promise<void> {
+  await invoke(client, 'product_unlock', { barcode }, online);
 }

@@ -2,15 +2,17 @@
   /**
    * Vérification d'un produit avant enregistrement (SPEC v1.5 §4.3) : valeurs préremplies, corrigées ou complétées
    * par l'utilisateur. Produit Open Food Facts, ou produit de la base commune saisi par des utilisateurs (v1.7 §3) :
-   * les valeurs vérifiées comptent alors comme une proposition (confirmation si elles concordent).
+   * des valeurs corrigées, ou déclarées lues sur l'emballage, comptent comme une proposition (v1.26 §4). Un ajout sans
+   * vérification n'est pas une voix : il confirmerait des valeurs que personne n'a lues.
    */
   import { untrack } from 'svelte';
   import { repos } from '../../data';
-  import { fmt1, parseNumber } from '../../domain/format';
+  import { fmt1, fmtInt, parseNumber } from '../../domain/format';
+  import { atwaterKcal, macroIssue } from '../../domain/macroCheck';
   import type { Food, MacroKey } from '../../domain/types';
   import { validateFood, type FoodDraft } from '../../domain/validation';
   import { OFF_ATTRIBUTION } from '../../off/attribution';
-  import { offFoodName, type CommunityInfo, type OffProduct } from '../../off/product';
+  import { offFoodName, type CommunityInfo, type OffProduct, type ProductStatus } from '../../off/product';
   import { noteCommunityUse, shareWithCommunity } from '../communityShare';
   import { attempt } from '../toast.svelte';
   import NutrientFields, { type NutrientTexts } from './NutrientFields.svelte';
@@ -18,6 +20,7 @@
   let {
     product,
     community,
+    status,
     fromSearch = false,
     cancelLabel = 'Scanner un autre code',
     onsave,
@@ -26,6 +29,8 @@
     product: OffProduct;
     /** Produit saisi par des utilisateurs (absent : Open Food Facts). */
     community?: CommunityInfo;
+    /** Confiance dans les valeurs (absente : serveur antérieur). */
+    status?: ProductStatus;
     /** Choisi dans la recherche par nom, pas scanné : utilisation notée pour le classement. */
     fromSearch?: boolean;
     cancelLabel?: string;
@@ -46,6 +51,9 @@
     fat: str(initial.fat_100g),
   });
   let density = $state(initial.per === '100ml' ? '1' : '');
+  const initialValues = JSON.stringify(untrack(() => values));
+  /** « J'ai vérifié sur l'emballage ». */
+  let checked = $state(false);
   let tried = $state(false);
   let saving = $state(false);
 
@@ -86,8 +94,21 @@
       density_g_ml: d ?? undefined,
     };
   });
+  const numbers = $derived({
+    kcal: parseNumber(values.kcal),
+    prot: parseNumber(values.prot),
+    carb: parseNumber(values.carb),
+    fat: parseNumber(values.fat),
+  });
+  const issue = $derived(macroIssue(numbers, product.per));
+  const expected = $derived(fmtInt(atwaterKcal({ prot: numbers.prot ?? 0, carb: numbers.carb ?? 0, fat: numbers.fat ?? 0 })));
+  const corrected = $derived(JSON.stringify(values) !== initialValues);
   const badNumber = $derived([...Object.values(values), density].some((v) => v.trim() !== '' && parseNumber(v) === null));
-  const errors = $derived([...validateFood(draft), ...(badNumber ? ['Une valeur numérique est invalide.'] : [])]);
+  const errors = $derived([
+    ...validateFood(draft),
+    ...(badNumber ? ['Une valeur numérique est invalide.'] : []),
+    ...(issue === 'impossible' ? ['Protéines, glucides et lipides dépassent 100 g pour 100 g de produit.'] : []),
+  ]);
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
@@ -98,8 +119,8 @@
       const food = await attempt(() => repos().foods.fromOff(product, draft, community ? 'custom' : 'off'), 'Aliment ajouté.');
       if (!food) return;
       onsave(food);
-      if (community) void shareWithCommunity(proposal());
-      else if (fromSearch) void noteCommunityUse(product.barcode);
+      if (checked || corrected) void shareWithCommunity(proposal());
+      else if (community || fromSearch) void noteCommunityUse(product.barcode);
     } finally {
       saving = false;
     }
@@ -107,16 +128,21 @@
 </script>
 
 <form onsubmit={save} novalidate>
-  {#if community?.status === 'proposed'}
+  {#if status?.disputed}
     <p class="small notice warn" role="status">
-      Produit saisi par un utilisateur, pas encore confirmé : vérifiez chaque valeur sur l'emballage. Vos valeurs
-      confirmeront le produit si elles concordent.
+      Un utilisateur a lu d'autres valeurs sur l'emballage : vérifiez-les. Les vôtres aideront à trancher.
     </p>
+  {:else if status?.trust === 'verified'}
+    <p class="small notice" role="status">Valeurs vérifiées par un administrateur.</p>
+  {:else if status?.trust === 'confirmed' || community?.status === 'confirmed'}
+    <p class="small notice" role="status">Valeurs confirmées par deux sources indépendantes.</p>
   {:else if community}
-    <p class="small notice" role="status">Produit saisi par des utilisateurs, valeurs confirmées par plusieurs comptes.</p>
+    <p class="small notice warn" role="status">
+      Valeurs saisies par un seul utilisateur, pas encore confirmées : vérifiez-les sur l'emballage.
+    </p>
   {/if}
   <p class="small muted">
-    Code-barres {product.barcode}{#if product.quantity}, contenance {product.quantity}{/if}. Vérifiez les valeurs sur l'emballage.
+    Code-barres {product.barcode}{#if product.quantity}, contenance {product.quantity}{/if}.
   </p>
   <div class="field">
     <label for="oname">Nom</label>
@@ -127,6 +153,12 @@
   {#if Object.keys(KEYS).some((k) => flagged(k as MacroKey))}
     <p class="small muted">« source » : valeur absente {community ? 'du produit' : "d'Open Food Facts"}, à compléter si besoin.</p>
   {/if}
+  {#if issue === 'energy'}
+    <p class="small notice warn" role="status">
+      Valeurs douteuses : ces macros donnent environ {expected} kcal, pas {values.kcal}. Vérifiez-les sur l'emballage
+      (écart normal avec beaucoup de fibres, des polyols ou de l'alcool).
+    </p>
+  {/if}
   {#if liquid}
     <p class="small warn-text">Valeurs pour 100 ml, densité supposée 1. Corrigez-la si besoin (huile ≈ 0,92) : les valeurs seront converties pour 100 g.</p>
     <div class="field">
@@ -134,6 +166,11 @@
       <input id="odens" inputmode="decimal" bind:value={density} />
     </div>
   {/if}
+  <label class="check"><input type="checkbox" bind:checked /> J'ai lu ces valeurs sur l'emballage</label>
+  <p class="small muted">
+    Facultatif : votre lecture confirme ou corrige le produit pour tous, sans lien avec votre compte. Une valeur modifiée
+    est proposée d'office.
+  </p>
   {#if tried && errors.length}
     <ul class="errors">
       {#each errors as e (e)}<li>{e}</li>{/each}
@@ -143,7 +180,7 @@
     <button class="primary" type="submit" disabled={saving}>Ajouter l'aliment</button>
     <button type="button" onclick={oncancel}>{cancelLabel}</button>
   </div>
-  <p class="small muted">{community ? 'Base commune des produits RepEAT.' : `${OFF_ATTRIBUTION}.`}</p>
+  <p class="small muted">{community ? `Base commune des produits RepEAT. ${OFF_ATTRIBUTION}.` : `${OFF_ATTRIBUTION}.`}</p>
 </form>
 
 <style>

@@ -1,11 +1,12 @@
 <script lang="ts">
-  /** Administration (SPEC v1.21) : comptes autorisés à importer une recette depuis un lien. Route #/admin. */
+  /** Administration : produits à trancher (SPEC v1.26 §6), comptes autorisés à importer depuis un lien (v1.21). Route #/admin. */
   import { AdminError, grantAccess, listAllowed, revokeAccess } from '../../admin/api';
   import { adminState, checkAdmin } from '../../admin/status.svelte';
   import { account } from '../../cloud/session.svelte';
   import { formatDayFr } from '../../domain/dates';
   import type { AdminEntry } from '../../../supabase/functions/reel-admin/admin';
   import { MAX_NOTE, normalizeEmail } from '../../../supabase/functions/reel-admin/admin';
+  import ProductModeration from '../components/ProductModeration.svelte';
   import { confirmAction } from '../confirm.svelte';
   import { href } from '../router.svelte';
   import { notify } from '../toast.svelte';
@@ -95,6 +96,8 @@
     <p>{checked ? 'Réservé aux administrateurs.' : 'Vérification de l’accès…'}</p>
   </div>
 {:else}
+  <ProductModeration />
+
   <section class="card">
     <h2>Import depuis un lien</h2>
     <p class="small muted">

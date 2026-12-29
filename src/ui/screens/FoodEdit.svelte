@@ -8,8 +8,7 @@
   import { canonicalBarcode } from '../../domain/barcode';
   import type { Food, MacroKey, Recipe } from '../../domain/types';
   import { OFF_ATTRIBUTION } from '../../off/attribution';
-  import { proposalOf } from '../../off/community';
-  import { shareWithCommunity } from '../communityShare';
+  import { shareFood } from '../communityShare';
   import NutrientFields, { type NutrientTexts } from '../components/NutrientFields.svelte';
   import { unitDefaultsFor, type UnitDefaults } from '../../domain/unitDefaults';
   import { DEFAULT_UNIT_LABEL, tablespoonGrams } from '../../domain/units';
@@ -158,6 +157,10 @@
     }
   }
 
+  function macrosChanged(a: Food, b: Food): boolean {
+    return a.kcal_100g !== b.kcal_100g || a.prot_100g !== b.prot_100g || a.carb_100g !== b.carb_100g || a.fat_100g !== b.fat_100g;
+  }
+
   /** Après enregistrement, retour à l'écran appelant ; un aliment créé y est ajouté (`ajout`). */
   function returnTo(created?: Food): boolean {
     if (!back) return false;
@@ -176,7 +179,7 @@
         const created = await attempt(() => r.foods.create(draft), 'Aliment créé.');
         if (created) {
           // Produit inconnu d'Open Food Facts : proposé à la base commune (SPEC v1.7 §3.3).
-          void shareWithCommunity(proposalOf(created));
+          void shareFood(created);
           editing.dirty = false;
           if (!returnTo(created)) go(`/aliment/${created.id}`);
         }
@@ -184,8 +187,9 @@
       }
       const updated = await attempt(() => r.foods.update(id, draft), 'Aliment enregistré.');
       if (updated) {
-        // Valeurs corrigées : la proposition de l'utilisateur suit, sans message.
-        void shareWithCommunity(proposalOf(updated), { quiet: true });
+        // Valeurs corrigées : proposées à la base commune, produit Open Food Facts compris (SPEC v1.26 §4). Un autre
+        // réglage (nom, densité, poids d'une unité) ne dit rien de l'emballage.
+        if (food && macrosChanged(food, updated)) void shareFood(updated, { quiet: food.source !== 'off' });
         food = updated;
         initial = JSON.stringify(f);
         tried = false;
@@ -228,7 +232,8 @@
   {#if food?.source === 'ciqual'}
     <p class="small muted">Ciqual {food.ciqual_version}, code {food.ciqual_code}. Valeurs copiées et figées à l'ajout. Source : {CIQUAL_ATTRIBUTION}.</p>
   {:else if food?.source === 'off'}
-    <p class="small muted">Produit Open Food Facts, code-barres {food.barcode}. Valeurs copiées et figées à l'ajout. {OFF_ATTRIBUTION}.</p>
+    <p class="small muted">Produit Open Food Facts, code-barres {food.barcode}. Valeurs copiées et figées à l'ajout. {OFF_ATTRIBUTION}.
+      Vos corrections sont proposées à la base commune, sans lien avec votre compte.</p>
   {:else if food?.barcode || (isNew && barcode)}
     <p class="small muted">
       Code-barres {food?.barcode ?? barcode}. Nom et valeurs nutritionnelles sont partagés avec la base commune des

@@ -127,6 +127,12 @@ export class MockSupabase {
       }
     }
 
+    // Unité d'un produit de la base commune, lue avant de proposer une correction (v1.26).
+    if (path === '/rest/v1/products' && method === 'GET') {
+      const code = url.searchParams.get('barcode')?.replace(/^eq\./, '');
+      return json((this.o.products ?? []).filter((p) => p.barcode === code));
+    }
+
     // ---------- Edge Functions ----------
     const fn = /^\/functions\/v1\/([a-z-]+)$/.exec(path);
     if (fn) {

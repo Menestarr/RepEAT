@@ -7,6 +7,7 @@
 # Serveur : PG_TEST_URL (URL d'un superutilisateur, ex. conteneur de CI), sinon un cluster jetable
 # créé avec initdb (PATH ou /usr/lib/postgresql/*/bin). Sans Postgres : tests ignorés, sauf si
 # PG_TEST_REQUIRED=1 (CI), où c'est un échec.
+# Arguments facultatifs : noms des tests à lancer (« run.sh products product_trust »), tous par défaut.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -65,6 +66,7 @@ export PGOPTIONS="${PGOPTIONS:-} -c client_min_messages=warning"
 failed=0
 for test in "$here"/*.test.sql; do
   name="$(basename "$test" .test.sql)"
+  [[ $# -gt 0 && " $* " != *" $name "* ]] && continue
   db="repeat_test_${name//[^a-z0-9]/_}"
   q "$url" -c "drop database if exists $db" -c "create database $db" >/dev/null
   args=(-v "conn=$(with_db "$db")" -f "$here/bootstrap.sql")

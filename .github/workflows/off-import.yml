@@ -1,0 +1,49 @@
+name: Import Open Food Facts
+
+# Base commune des produits (SPEC-v1.26.md §5) : produits vendus en France les plus scannés d'Open Food Facts, chaque
+# semaine. Les corrections des utilisateurs et des administrateurs restent prioritaires (recompute_product).
+# Export public, sans jeton ; écriture par SUPABASE_DB_URL, le secret de la sauvegarde (supabase/README.md § 10).
+
+on:
+  schedule:
+    - cron: '43 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: off-import
+  cancel-in-progress: false
+
+jobs:
+  import:
+    # Branche par défaut seulement : les secrets ne sont jamais lus par une autre branche.
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      EXPORT_URL: https://openfoodfacts-ds.s3.eu-west-3.amazonaws.com/en.openfoodfacts.org.products.csv.gz
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Lire l'export
+        # Téléchargement coupé ou format modifié : échec avant toute écriture.
+        run: |
+          set -euo pipefail
+          curl -sSf --retry 3 -o "$RUNNER_TEMP/off.csv.gz" "$EXPORT_URL"
+          npx tsx scripts/off-import.ts "$RUNNER_TEMP/produits.ndjson" < "$RUNNER_TEMP/off.csv.gz"
+      - name: Écrire dans la base commune
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          [ -n "$SUPABASE_DB_URL" ] || { echo "::error::Secret manquant : SUPABASE_DB_URL (supabase/README.md § 10)"; exit 1; }
+          echo "::add-mask::$SUPABASE_DB_URL"
+          psql "$SUPABASE_DB_URL" -X -q -f scripts/off-import.sql < "$RUNNER_TEMP/produits.ndjson"

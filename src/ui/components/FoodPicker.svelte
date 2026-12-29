@@ -109,6 +109,12 @@
     return () => clearTimeout(t);
   });
 
+  /** Valeurs non confirmées par une deuxième source et suspectes, ou contestées. */
+  function needsCheck({ community, status }: CommunityResult): boolean {
+    if (!status) return community?.status === 'proposed';
+    return status.disputed || status.trust === 'proposed' || status.trust === 'suspect';
+  }
+
   function pick(f: Food) {
     query = '';
     onpick(f);
@@ -153,8 +159,8 @@
             <span class="grow">
               {c.product.name ?? c.product.brand}
               {#if c.product.brand && c.product.name}<span class="small muted">{c.product.brand}</span>{/if}
-              <span class="badge">Scanné</span>
-              {#if c.community?.status === 'proposed'}<span class="badge warn">À vérifier</span>{/if}
+              <span class="badge">Produit</span>
+              {#if needsCheck(c)}<span class="badge warn">À vérifier</span>{/if}
             </span>
             {#if c.product.kcal_100g === null}
               <span class="badge danger">kcal manquant</span>
@@ -198,6 +204,7 @@
       <OffReview
         product={reviewing.product}
         community={reviewing.community}
+        status={reviewing.status}
         fromSearch
         cancelLabel="Annuler"
         oncancel={() => (reviewing = null)}

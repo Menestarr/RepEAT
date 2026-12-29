@@ -1,8 +1,8 @@
 /**
  * Edge Function `off-product` (SPEC v1.5 §4.1) : proxy authentifié vers Open Food Facts,
  * avec limite par utilisateur et cache partagé. Runtime Deno (Supabase Edge Runtime).
- * v1.7 §3 : produit trouvé enregistré dans la base commune (scan noté) ; inconnu d'OFF : produit saisi par
- * des utilisateurs s'il existe.
+ * v1.7 §3, v1.26 : valeurs d'OFF enregistrées dans la base commune (scan noté) ; la réponse est le produit de la base
+ * commune, corrections des utilisateurs comprises.
  *
  * Variables : SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (fournies par Supabase),
  * OFF_CONTACT (contact du User-Agent exigé par OFF), ALLOWED_ORIGINS (origines du front,
@@ -10,9 +10,9 @@
  * Journaux : code-barres et statut seulement, jamais d'identifiant ni de jeton.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
-import { isBarcodeParam, normalizeOff, OFF_FIELDS, productFromRow, type OffErrorBody, type OffLookup } from './normalize.ts';
+import { isBarcodeParam, normalizeOff, OFF_FIELDS, offModified, productFromRow, type OffErrorBody, type OffLookup } from './normalize.ts';
 
-const APP_VERSION = '1.11.0';
+const APP_VERSION = '1.26.0';
 const OFF_TIMEOUT_MS = 8_000;
 const HOURLY_LIMIT = 30;
 const HOUR_MS = 3_600_000;
@@ -99,37 +99,46 @@ async function fetchOff(barcode: string): Promise<unknown> {
   return await res.json();
 }
 
-/**
- * Résultat final d'une recherche : produit OFF enregistré dans la base commune avec le scan de l'utilisateur ;
- * inconnu d'OFF, produit saisi par des utilisateurs s'il existe. Un échec de la base commune n'empêche pas la réponse.
- */
-async function withCommunity(result: OffLookup, userId: string): Promise<OffLookup> {
-  if (result.found) {
-    const { error } = await admin.rpc('save_off_product', { p: result.product, uid: userId });
-    if (error) console.error(JSON.stringify({ barcode: result.product.barcode, outcome: 'products_write_failed' }));
-    return result;
-  }
+/** Produit de la base commune, ou null (absent, ou base indisponible : signalé au journal). */
+async function readProduct(barcode: string): Promise<Extract<OffLookup, { found: true }> | null> {
   const { data, error } = await admin
     .from('products')
-    .select('barcode, name, brand, kcal_100g, prot_100g, carb_100g, fat_100g, per, quantity, source, status, scan_count')
-    .eq('barcode', result.barcode)
-    .eq('source', 'user')
+    .select('barcode, name, brand, kcal_100g, prot_100g, carb_100g, fat_100g, per, quantity, source, status, scan_count, disputed')
+    .eq('barcode', barcode)
     .maybeSingle();
   if (error) {
-    console.error(JSON.stringify({ barcode: result.barcode, outcome: 'products_read_failed' }));
-    return result;
+    console.error(JSON.stringify({ barcode, outcome: 'products_read_failed' }));
+    return null;
   }
   const row = data ? productFromRow(data as Record<string, unknown>) : null;
-  if (!row?.community) return result;
-  log(result.barcode, 'community', 200);
-  return { found: true, product: row.product, community: row.community };
+  return row && { found: true, ...row };
+}
+
+/**
+ * Résultat final d'une recherche : valeurs d'OFF enregistrées avec le scan de l'utilisateur, puis produit de la base
+ * commune, qui tient compte des corrections des utilisateurs (SPEC v1.26). Un échec de la base commune n'empêche pas
+ * la réponse : celle d'OFF, telle quelle.
+ */
+async function withCommunity(result: OffLookup, userId: string, modified = 0): Promise<OffLookup> {
+  const barcode = result.found ? result.product.barcode : result.barcode;
+  if (result.found) {
+    const { error } = await admin.rpc('save_off_product', { p: { ...result.product, modified }, uid: userId });
+    if (error) {
+      console.error(JSON.stringify({ barcode, outcome: 'products_write_failed' }));
+      return result;
+    }
+  }
+  const known = await readProduct(barcode);
+  if (!known) return result;
+  if (known.community) log(barcode, 'community', 200);
+  return known;
 }
 
 async function lookup(barcode: string, userId: string, cors: Record<string, string>): Promise<Response> {
   const cached = await readCache(barcode);
   if (cached && isFresh(barcode, cached)) {
     log(barcode, 'cache', 200);
-    return json(await withCommunity(normalizeOff(barcode, cached.payload), userId), 200, cors);
+    return json(await withCommunity(normalizeOff(barcode, cached.payload), userId, offModified(cached.payload)), 200, cors);
   }
   let payload: unknown;
   try {
@@ -139,7 +148,13 @@ async function lookup(barcode: string, userId: string, cors: Record<string, stri
     // OFF indisponible : un cache expiré vaut mieux qu'une erreur.
     if (cached) {
       log(barcode, 'stale', 200);
-      return json(await withCommunity(normalizeOff(barcode, cached.payload), userId), 200, cors);
+      return json(await withCommunity(normalizeOff(barcode, cached.payload), userId, offModified(cached.payload)), 200, cors);
+    }
+    // Jamais demandé à OFF, mais connu de la base commune (import, autres utilisateurs).
+    const known = await readProduct(barcode);
+    if (known) {
+      log(barcode, 'community', 200);
+      return json(known, 200, cors);
     }
     log(barcode, 'error', timeout ? 504 : 502);
     return timeout
@@ -152,7 +167,7 @@ async function lookup(barcode: string, userId: string, cors: Record<string, stri
     .upsert({ barcode, payload: result.found ? payload : { status: 0 }, fetched_at: new Date().toISOString() });
   if (error) console.error(JSON.stringify({ barcode, outcome: 'cache_write_failed' }));
   log(barcode, result.found ? 'off' : 'not_found', 200);
-  return json(await withCommunity(result, userId), 200, cors);
+  return json(await withCommunity(result, userId, offModified(payload)), 200, cors);
 }
 
 Deno.serve(async (req) => {

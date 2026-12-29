@@ -33,6 +33,8 @@ Supprime aussi les données de l'appareil : sans export, des données détachée
 
 ## 3. Base commune des produits
 
+> Statuts, priorité entre sources, modération : remplacés par [SPEC-v1.26.md](SPEC-v1.26.md).
+
 ### 3.1 Principe
 
 Une table `products` partagée par tous les comptes : un produit par code-barres, alimentée par les scans. À terme, elle peut remplacer Ciqual dans la recherche ; en v1.7 elle passe avant Ciqual.

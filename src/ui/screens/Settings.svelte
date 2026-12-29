@@ -80,7 +80,7 @@
 {#if isAdmin}
   <section class="card">
     <h2><span aria-hidden="true">🛠️</span> Administration</h2>
-    <p class="small muted">Comptes autorisés à importer une recette depuis un lien.</p>
+    <p class="small muted">Produits de la base commune à trancher, comptes autorisés à importer depuis un lien.</p>
     <a class="btn" href={href('/admin')}>Gérer</a>
   </section>
 {/if}

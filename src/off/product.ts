@@ -5,5 +5,7 @@ export type {
   OffLookup,
   OffPer,
   OffProduct,
+  ProductStatus,
+  ProductTrust,
 } from '../../supabase/functions/off-product/normalize';
 export { offFoodName, productFromRow } from '../../supabase/functions/off-product/normalize';
