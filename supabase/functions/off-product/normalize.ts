@@ -14,6 +14,7 @@ export const OFF_FIELDS = [
   'product_quantity_unit',
   'nutrition_data_per',
   'nutriments',
+  'last_modified_t',
 ] as const;
 
 /** Unité des valeurs `_100g` : 100 ml pour les liquides (selon OFF). */
@@ -38,8 +39,23 @@ export type OffProduct = {
  */
 export type CommunityInfo = { status: 'proposed' | 'confirmed'; scans: number };
 
-/** Réponse de l'Edge Function `off-product` (HTTP 200). `community` : produit de la base commune, pas d'OFF. */
-export type OffLookup = { found: true; product: OffProduct; community?: CommunityInfo } | { found: false; barcode: string };
+/**
+ * Confiance dans les valeurs (SPEC v1.26 §2) : fixées par un administrateur, confirmées par deux sources, OFF seul
+ * (cohérent ou douteux), un seul compte.
+ */
+export type ProductTrust = 'verified' | 'confirmed' | 'imported' | 'suspect' | 'proposed';
+const TRUSTS: readonly unknown[] = ['verified', 'confirmed', 'imported', 'suspect', 'proposed'] satisfies ProductTrust[];
+
+/** `disputed` : un utilisateur a lu d'autres valeurs sur l'emballage. */
+export type ProductStatus = { trust: ProductTrust; disputed: boolean };
+
+/**
+ * Réponse de l'Edge Function `off-product` (HTTP 200). `community` : valeurs saisies par des utilisateurs, pas par OFF.
+ * `status` absent : serveur antérieur à la v1.26, ou base commune indisponible.
+ */
+export type OffLookup =
+  | { found: true; product: OffProduct; community?: CommunityInfo; status?: ProductStatus }
+  | { found: false; barcode: string };
 
 /** Erreur de l'Edge Function (HTTP 4xx/5xx) : code stable et message lisible en français. */
 export type OffErrorBody = { error: string; message: string };
@@ -106,6 +122,12 @@ export function normalizeOff(barcode: string, raw: unknown): OffLookup {
   return { found: true, product };
 }
 
+/** Date de modification dans OFF (secondes), ou 0 : une réponse plus ancienne n'écrase pas une plus récente. */
+export function offModified(raw: unknown): number {
+  const t = amount(record(record(raw)?.product)?.last_modified_t);
+  return t === null ? 0 : Math.floor(t);
+}
+
 /** Nom proposé pour l'aliment : « Produit (Marque) », sans répéter une marque déjà dans le nom. */
 export function offFoodName(p: Pick<OffProduct, 'name' | 'brand'>): string {
   const { name, brand } = p;
@@ -115,7 +137,9 @@ export function offFoodName(p: Pick<OffProduct, 'name' | 'brand'>): string {
 }
 
 /** Ligne de `products` (base commune) → produit et origine. Nombres renvoyés en texte par PostgREST pour `numeric`. */
-export function productFromRow(row: Record<string, unknown>): { product: OffProduct; community?: CommunityInfo } | null {
+export function productFromRow(
+  row: Record<string, unknown>,
+): { product: OffProduct; community?: CommunityInfo; status?: ProductStatus } | null {
   const barcode = row.barcode;
   if (!isBarcodeParam(barcode)) return null;
   const product: OffProduct = {
@@ -130,7 +154,13 @@ export function productFromRow(row: Record<string, unknown>): { product: OffProd
   };
   const quantity = text(row.quantity);
   if (quantity) product.quantity = quantity;
-  if (row.source !== 'user') return { product };
+  // Avant la migration 18, `verified` valait « vient d'OFF » : statut sans colonne `disputed`, ignoré.
+  const status: ProductStatus | undefined =
+    typeof row.disputed === 'boolean' && TRUSTS.includes(row.status)
+      ? { trust: row.status as ProductTrust, disputed: row.disputed }
+      : undefined;
+  if (row.source !== 'user') return { product, ...(status && { status }) };
   const scans = typeof row.scan_count === 'number' && Number.isInteger(row.scan_count) ? row.scan_count : 0;
-  return { product, community: { status: row.status === 'confirmed' ? 'confirmed' : 'proposed', scans } };
+  const agreed = row.status === 'confirmed' || row.status === 'verified';
+  return { product, community: { status: agreed ? 'confirmed' : 'proposed', scans }, ...(status && { status }) };
 }

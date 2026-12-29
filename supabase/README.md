@@ -19,10 +19,11 @@ migrations/                 schéma : entities, push_entities, delete_account, o
                             pages web : plateforme web dans le cache (12)
                             import depuis un lien : liste des comptes autorisés (13)
                             administration de la liste des comptes autorisés (14)
+                            confiance dans la base commune des produits : OFF, voix, décisions (18)
 functions/off-product/      Edge Function du code-barres (proxy Open Food Facts)
 functions/send-reminders/   Edge Function du rappel de validation (web push, appelée par pg_cron)
 functions/reel-recipe/      Edge Function de l'import d'une recette (page web, vidéo Instagram ou TikTok ; Apify, analyse Claude), facultative
-functions/reel-admin/       Edge Function de l'administration (liste des comptes autorisés), facultative
+functions/reel-admin/       Edge Function de l'administration (comptes autorisés, produits de la base commune à trancher)
 tests/                      tests SQL (npm run test:db), sur un Postgres local
 ```
 
@@ -442,9 +443,10 @@ En local : un fichier `.env.local` (ignoré par git) avec les deux mêmes variab
   et rattrape la synchronisation ensuite.
 - **Journaux** : `off-product` ne journalise ni e-mail ni jeton, seulement le code-barres et le statut ; `reel-recipe`,
   seulement la plateforme et le code de la publication (page web : empreinte du lien, jamais le lien), l'action et le statut.
-- **Base commune des produits** : pas de modération dans l'app. Un produit proposé fantaisiste se corrige ou se supprime
-  dans *Table Editor → products* (supprimer la ligne supprime aussi ses scans ; supprimer aussi ses lignes dans
-  `product_proposals`, sinon la prochaine proposition le recrée).
+- **Base commune des produits** : *Réglages → Administration → Produits à trancher* (comptes du secret `ADMIN_EMAILS`,
+  SPEC-v1.26.md §6). Import des produits d'Open Food Facts : workflow *Import Open Food Facts*, chaque lundi ou à la main
+  (secret `SUPABASE_DB_URL`, celui des sauvegardes) ; environ 35 Mo pour 60 000 produits. Ne pas corriger la table
+  `products` à la main : elle est recalculée depuis ses sources (`off_values`, `product_proposals`, `product_reviews`).
 - **Demande d'accès RGPD** (plus d'export dans l'app) : *SQL Editor*, `select kind, data from public.entities where
   owner_id = '<user_id>'` (et `owner_id = '<household_id>'` pour le catalogue de son foyer).
 

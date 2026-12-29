@@ -55,10 +55,11 @@ describe('base commune : client', () => {
     expect(await proposeProduct(p, ok.c)).toBe('confirmed');
   });
 
-  it('seuls les aliments personnels à code-barres avec kcal sont proposés', () => {
+  it('seuls les aliments à code-barres avec kcal sont proposés', () => {
     expect(proposalOf(food({ source: 'custom', barcode: '20000017', kcal_100g: 120 }))).toMatchObject({ barcode: '20000017', kcal: 120, per: '100g' });
     expect(proposalOf(food({ source: 'custom', kcal_100g: 120 }))).toBeNull();
-    expect(proposalOf(food({ source: 'off', barcode: '20000017', kcal_100g: 120 }))).toBeNull();
+    expect(proposalOf(food({ source: 'off', barcode: '20000017', kcal_100g: 120 }))).toMatchObject({ barcode: '20000017', kcal: 120 });
+    expect(proposalOf(food({ source: 'ciqual', kcal_100g: 120 }))).toBeNull();
     expect(proposalOf(food({ source: 'custom', barcode: '20000017', kcal_100g: null }))).toBeNull();
   });
 

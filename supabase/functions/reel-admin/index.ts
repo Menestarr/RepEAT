@@ -1,17 +1,20 @@
 /**
- * Edge Function `reel-admin` (SPEC v1.21) : gestion de la liste des comptes autorisés à importer depuis un lien.
+ * Edge Function `reel-admin` : liste des comptes autorisés à importer depuis un lien (SPEC v1.21), produits de la base
+ * commune à trancher (SPEC v1.26 §6). Nom gardé de la v1.21 : les apps installées l'appellent.
  * Runtime Deno (Supabase Edge Runtime).
  *
  * Actions (POST JSON, utilisateur connecté) :
  * - `status` : le compte connecté est-il administrateur (adresse confirmée dans le secret ADMIN_EMAILS) ;
- * - `list`, `grant` { email, note? }, `revoke` { email } : administrateurs seulement (403 sinon).
+ * - `list`, `grant` { email, note? }, `revoke` { email } : administrateurs seulement (403 sinon) ;
+ * - `products` { barcode? }, `product_decide` { barcode, name, brand, kcal, prot, carb, fat, per },
+ *   `product_unlock` { barcode } : administrateurs seulement.
  *
  * Variables : SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (fournies par Supabase), ALLOWED_ORIGINS, ADMIN_EMAILS (vide ou
  * absente : personne n'est administrateur).
  * Journaux : action, résultat et statut seulement, jamais d'adresse ni d'identifiant.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
-import { ADMIN_ACTIONS, cleanNote, isGrantOutcome, normalizeEmail, parseAdminEmails, type AdminAction } from './admin.ts';
+import { ADMIN_ACTIONS, cleanNote, isBarcode, isGrantOutcome, normalizeEmail, parseAdminEmails, parseDecision, type AdminAction } from './admin.ts';
 
 const env = (k: string) => Deno.env.get(k)?.trim() ?? '';
 const allowedOrigins = new Set(
@@ -57,6 +60,7 @@ function json(body: unknown, status: number, cors: Record<string, string>): Resp
   });
 }
 
+const badBarcode = () => new Failure(400, 'barcode', 'Le code-barres doit contenir 8 à 14 chiffres.');
 const notAdmin = () => new Failure(403, 'not_admin', 'Réservé aux administrateurs.');
 
 async function run(action: AdminAction, body: Record<string, unknown>, isAdmin: boolean): Promise<unknown> {
@@ -66,6 +70,28 @@ async function run(action: AdminAction, body: Record<string, unknown>, isAdmin: 
     const { data, error } = await service.rpc('reel_admin_list');
     if (error) throw error;
     return { entries: data ?? [] };
+  }
+  if (action === 'products') {
+    if (body.barcode !== undefined && !isBarcode(body.barcode)) throw badBarcode();
+    const { data, error } = await service.rpc('product_admin_list', { p_barcode: body.barcode ?? null });
+    if (error) throw error;
+    return { products: data ?? [] };
+  }
+  if (action === 'product_decide') {
+    const d = parseDecision(body);
+    if (!d) throw new Failure(400, 'values', 'Valeurs invalides : nom, kcal, protéines, glucides et lipides sont obligatoires.');
+    const { data, error } = await service.rpc('product_admin_decide', {
+      p_barcode: d.barcode, p_name: d.name, p_brand: d.brand, p_kcal: d.kcal, p_prot: d.prot, p_carb: d.carb, p_fat: d.fat, p_per: d.per,
+    });
+    if (error) throw error;
+    if (data !== true) throw new Failure(404, 'unknown', 'Produit absent de la base commune.');
+    return { ok: true };
+  }
+  if (action === 'product_unlock') {
+    if (!isBarcode(body.barcode)) throw badBarcode();
+    const { data, error } = await service.rpc('product_admin_unlock', { p_barcode: body.barcode });
+    if (error) throw error;
+    return { ok: data === true };
   }
   const email = normalizeEmail(body.email);
   if (!email) throw new Failure(400, 'email', 'Adresse e-mail invalide.');

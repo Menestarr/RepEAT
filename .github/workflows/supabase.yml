@@ -39,7 +39,7 @@ env:
   # Import d'un reel (SPEC-v1.17.md) : activé par la variable VITE_REEL_IMPORT=1, avec ses deux clés.
   REEL_IMPORT: ${{ vars.VITE_REEL_IMPORT }}
   APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
-  # Administrateurs de la liste des comptes autorisés (SPEC-v1.21.md) : adresses séparées par des virgules ; vide : aucun.
+  # Administrateurs : comptes autorisés (SPEC-v1.21.md) et base commune des produits (SPEC-v1.26.md) : adresses séparées par des virgules ; vide : aucun.
   ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
   ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
@@ -124,8 +124,7 @@ jobs:
         run: npx --yes "$SUPABASE_CLI" functions deploy reel-recipe --yes
 
       # Secret vide dans GitHub : retiré du projet, plus personne n'est administrateur.
-      - name: Administrateurs de l'import
-        if: env.REEL_IMPORT == '1'
+      - name: Administrateurs
         run: |
           if [ -n "$ADMIN_EMAILS" ]; then
             npx --yes "$SUPABASE_CLI" secrets set "ADMIN_EMAILS=$ADMIN_EMAILS" --yes
@@ -133,8 +132,8 @@ jobs:
             npx --yes "$SUPABASE_CLI" secrets unset ADMIN_EMAILS --yes || echo "::notice::ADMIN_EMAILS absent du projet"
           fi
 
+      # Toujours déployée depuis la v1.26 : elle sert aussi à trancher les produits de la base commune.
       - name: Déployer la fonction reel-admin
-        if: env.REEL_IMPORT == '1'
         run: npx --yes "$SUPABASE_CLI" functions deploy reel-admin --yes
 
       - name: Secrets du rappel
