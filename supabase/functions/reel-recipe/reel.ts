@@ -90,6 +90,18 @@ export type ReelCover = { type: 'image/jpeg' | 'image/png' | 'image/webp'; data:
 const MAX_COVER_B64 = Math.ceil((5 * 1024 * 1024) / 3) * 4;
 const COVER_TYPES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp'];
 
+/**
+ * Type réel d'une image d'après ses premiers octets ; null si ce n'est ni JPEG, ni PNG, ni WebP (HEIC, AVIF…). Le
+ * Content-Type d'un CDN peut mentir, et l'API du modèle refuse (400) une image dont le type annoncé est faux.
+ */
+export function imageTypeOf(bytes: Uint8Array): ReelCover['type'] | null {
+  const at = (offset: number, ...expected: number[]) => expected.every((b, i) => bytes[offset + i] === b);
+  if (at(0, 0xff, 0xd8, 0xff)) return 'image/jpeg';
+  if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png';
+  if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return 'image/webp';
+  return null;
+}
+
 /** Couverture valide : type d'image autorisé, base64 non vide et borné (`max` : longueur base64). */
 export function isCover(v: unknown, max = MAX_COVER_B64): v is ReelCover {
   if (typeof v !== 'object' || v === null) return false;

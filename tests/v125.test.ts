@@ -10,7 +10,7 @@ import { entityError } from '../src/domain/entities';
 import { encodeWithinBudget, fitSize, imageSrc, isImageData, MAX_IMAGE_BASE64, MAX_IMAGE_BYTES, MAX_IMAGE_SIDE } from '../src/domain/image';
 import type { ImageInput } from '../src/domain/types';
 import { recipeEmoji } from '../src/ui/categoryStyle';
-import { isCover } from '../supabase/functions/reel-recipe/reel';
+import { imageTypeOf, isCover } from '../supabase/functions/reel-recipe/reel';
 import { MAX_WEB_IMAGE_BYTES, normalizeWebItems, PAGE_FORMAT, PAGE_FUNCTION } from '../supabase/functions/reel-recipe/web';
 import { T0, T1 } from './helpers';
 
@@ -236,5 +236,21 @@ describe('image de la page (§4)', () => {
     expect(isCover({ type: 'image/jpeg', data: '/9j' })).toBe(false);
     expect(isCover({ type: 'image/jpeg', data: 'AAAA' }, 3)).toBe(false);
     expect(isCover(null)).toBe(false);
+  });
+});
+
+describe('type réel de la couverture', () => {
+  const ascii = (t: string) => new TextEncoder().encode(t);
+  it('lit la signature, pas le Content-Type', () => {
+    expect(imageTypeOf(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe('image/jpeg');
+    expect(imageTypeOf(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe('image/png');
+    expect(imageTypeOf(ascii('RIFF0000WEBPVP8 '))).toBe('image/webp');
+  });
+  it('refuse les autres formats et les contenus tronqués', () => {
+    expect(imageTypeOf(ascii('0000ftypheic'))).toBeNull();
+    expect(imageTypeOf(ascii('RIFF0000WAVE'))).toBeNull();
+    expect(imageTypeOf(ascii('<!doctype html>'))).toBeNull();
+    expect(imageTypeOf(new Uint8Array([0xff, 0xd8]))).toBeNull();
+    expect(imageTypeOf(new Uint8Array())).toBeNull();
   });
 });
