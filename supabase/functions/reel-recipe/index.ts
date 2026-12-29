@@ -15,13 +15,14 @@
  * Variables : SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (fournies par Supabase), ALLOWED_ORIGINS, APIFY_TOKEN,
  * ANTHROPIC_API_KEY ; facultatives : APIFY_ACTOR (défaut apify~instagram-scraper), APIFY_TIKTOK_ACTOR (défaut
  * clockworks~tiktok-scraper), APIFY_WEB_ACTOR (défaut apify~cheerio-scraper), REEL_MODEL (défaut claude-opus-5-5).
- * Journaux : plateforme et identifiant de la publication, action et statut seulement, jamais d'identifiant
- * d'utilisateur ni de jeton.
+ * Journaux : plateforme et identifiant de la publication, action et statut, plus le motif d'une erreur de l'API du
+ * modèle ; jamais d'identifiant d'utilisateur ni de jeton.
  */
 import Anthropic from 'npm:@anthropic-ai/sdk@1.20.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
 import {
   captionMessage,
+  imageTypeOf,
   isAlias,
   isAllowedMediaUrl,
   isApifyRedirectTarget,
@@ -38,6 +39,7 @@ import {
   validateRecipe,
   WEB_SYSTEM_PROMPT,
   type ReelAnalysis,
+  type ReelCover,
   type ReelErrorBody,
   type ReelPlatform,
   type ReelRef,
@@ -433,9 +435,6 @@ async function actionVideo(body: Record<string, unknown>, userId: string, cors: 
   });
 }
 
-const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
-type ImageType = (typeof IMAGE_TYPES)[number];
-
 function base64(bytes: Uint8Array): string {
   let s = '';
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -443,17 +442,17 @@ function base64(bytes: Uint8Array): string {
 }
 
 /** Couverture de la publication, facultative : toute erreur la fait simplement ignorer. */
-async function cover(platform: ReelPlatform, source: ReelSource, mediaValid: boolean): Promise<{ type: ImageType; data: string } | null> {
+async function cover(platform: ReelPlatform, source: ReelSource, mediaValid: boolean): Promise<ReelCover | null> {
   if (!mediaValid || !source.image_url) return null;
   try {
     const res = await fetchMedia(source.image_url, platform);
-    const type = res.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() as ImageType | undefined;
-    if (!type || !IMAGE_TYPES.includes(type) || tooLarge(res, IMAGE_MAX_BYTES)) {
+    if (tooLarge(res, IMAGE_MAX_BYTES)) {
       await res.body?.cancel();
       return null;
     }
     const bytes = new Uint8Array(await new Response(capped(res.body!, IMAGE_MAX_BYTES)).arrayBuffer());
-    return { type, data: base64(bytes) };
+    const type = imageTypeOf(bytes);
+    return type ? { type, data: base64(bytes) } : null;
   } catch {
     return null;
   }
@@ -524,21 +523,31 @@ async function actionAnalyze(body: Record<string, unknown>, userId: string, cors
       messages: [{ role: 'user', content }],
     });
   } catch (e) {
-    if (e instanceof Anthropic.APIConnectionTimeoutError) throw new Failure(504, 'timeout', 'L’analyse a pris trop de temps, réessayez.');
-    if (e instanceof Anthropic.RateLimitError || e instanceof Anthropic.InternalServerError) {
-      throw new Failure(503, 'busy', 'Service d’analyse saturé, réessayez dans quelques minutes.');
-    }
-    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
-      console.error(JSON.stringify({ ...ref, outcome: 'model_auth' }));
-      throw new Failure(500, 'config', 'Service mal configuré.');
-    }
+    // Motif donné par l'API (type, code, message, identifiant de requête) : sans lui, un 400 est indiagnosticable.
+    const api = e instanceof Anthropic.APIError ? e : null;
     console.error(
       JSON.stringify({
         ...ref,
         outcome: 'model_error',
-        status: e instanceof Anthropic.APIError ? e.status : null,
+        status: api?.status ?? null,
+        type: api?.type ?? null,
+        error_code: api?.errorCode ?? null,
+        request_id: api?.requestID ?? null,
+        name: e instanceof Error ? e.name : null,
+        message: (api?.apiMessage ?? (e instanceof Error ? e.message : '')).slice(0, 300),
       }),
     );
+    if (e instanceof Anthropic.APIConnectionTimeoutError) throw new Failure(504, 'timeout', 'L’analyse a pris trop de temps, réessayez.');
+    // Crédit épuisé ou plafond mensuel : réessayer dans quelques minutes ne sert à rien.
+    if (api?.status === 402 || api?.type === 'billing_error' || api?.errorCode === 'enforced_spend_limit_reached') {
+      throw new Failure(503, 'billing', 'Crédit du service d’analyse épuisé : prévenez l’administrateur.');
+    }
+    if (e instanceof Anthropic.RateLimitError || e instanceof Anthropic.InternalServerError) {
+      throw new Failure(503, 'busy', 'Service d’analyse saturé, réessayez dans quelques minutes.');
+    }
+    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
+      throw new Failure(500, 'config', 'Service mal configuré.');
+    }
     throw new Failure(502, 'model', 'Analyse impossible pour le moment, réessayez plus tard.');
   }
   if (message.stop_reason === 'refusal') throw new Failure(422, 'refused', 'Cette publication ne peut pas être analysée.');

@@ -443,6 +443,8 @@ En local : un fichier `.env.local` (ignoré par git) avec les deux mêmes variab
   et rattrape la synchronisation ensuite.
 - **Journaux** : `off-product` ne journalise ni e-mail ni jeton, seulement le code-barres et le statut ; `reel-recipe`,
   seulement la plateforme et le code de la publication (page web : empreinte du lien, jamais le lien), l'action et le statut.
+  « Analyse impossible pour le moment » dans l'app : chercher `model_error` dans *Edge Functions → reel-recipe → Logs*,
+  qui donne le motif de l'API d'Anthropic (`status`, `type`, `message`, `request_id`).
 - **Base commune des produits** : *Réglages → Administration → Produits à trancher* (comptes du secret `ADMIN_EMAILS`,
   SPEC-v1.26.md §6). Import des produits d'Open Food Facts : workflow *Import Open Food Facts*, chaque lundi ou à la main
   (secret `SUPABASE_DB_URL`, celui des sauvegardes) ; environ 35 Mo pour 60 000 produits. Ne pas corriger la table
