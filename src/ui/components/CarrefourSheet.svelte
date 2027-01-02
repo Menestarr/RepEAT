@@ -9,7 +9,7 @@
   import { repos } from '../../data';
   import { numberText, parseNumber } from '../../domain/format';
   import { buyText, stockUnit, type PurchaseLine } from '../../domain/purchase';
-  import { isCooked, packagingDiffers, packsFor, productCode } from '../../domain/storeProduct';
+  import { isCooked, packsFor, productCode } from '../../domain/storeProduct';
   import type { Food, PantryItem, Stock, StoreProduct } from '../../domain/types';
   import { hasUnitWeight, unitOptionLabel } from '../../domain/units';
   import { attempt, notify } from '../toast.svelte';
@@ -128,9 +128,8 @@
     if (!gtin) return void (editError = 'Code-barres invalide : vérifie les chiffres, ou colle le lien du produit sur Carrefour.fr.');
     const quantity = parseNumber(edit.quantity);
     if (quantity === null || quantity <= 0) return void (editError = 'Indique le contenu du paquet.');
-    const { line, unit, product } = edit;
-    const same = product?.gtin === gtin ? { name: product.name, packaging: product.packaging } : {};
-    const next: StoreProduct = { gtin, quantity, unit, ...(same.name ? { name: same.name } : {}), ...(same.packaging ? { packaging: same.packaging } : {}) };
+    const { line, unit } = edit;
+    const next: StoreProduct = { gtin, quantity, unit };
     if (packsFor(line, next) === null) return void (editError = 'Cette unité ne se compare pas à la quantité prévue.');
     const ok = await attempt(async () => {
       await repos().pantry.setProduct(line.food_id, next);
@@ -151,27 +150,17 @@
   // ---------- Panier ----------
 
   let cart = $state.raw<CarrefourCart | null>(null);
-  let sent = $state.raw<{ food_id: string; name: string; gtin: string; product: StoreProduct }[]>([]);
+  let sent = $state.raw<{ food_id: string; name: string; gtin: string; quantity: number }[]>([]);
+  const added = $derived(cart ? sent.filter((s) => !cart!.rejected.includes(s.gtin)) : []);
   const refused = $derived(cart ? sent.filter((s) => cart!.rejected.includes(s.gtin)) : []);
-  const asked = (gtin: string) => items.reduce((t, i) => t + (i.gtin === gtin ? i.quantity : 0), 0);
-  const reduced = $derived(cart ? cart.lines.filter((l) => l.quantity !== asked(l.gtin)) : []);
-  let items = $state.raw<{ gtin: string; quantity: number }[]>([]);
 
   async function prepare() {
     if (!store || wanted.length === 0 || busy) return;
     busy = 'cart';
     error = '';
-    sent = wanted.map((r) => ({ food_id: r.line.food_id, name: r.line.name, gtin: r.product!.gtin, product: r.product! }));
-    items = wanted.map((r) => ({ gtin: r.product!.gtin, quantity: r.packs! }));
+    sent = wanted.map((r) => ({ food_id: r.line.food_id, name: r.line.name, gtin: r.product!.gtin, quantity: r.packs! }));
     try {
-      const c = await prepareCart(await client(), store, items);
-      cart = c;
-      // Nom et format donnés par Carrefour : gardés pour reconnaître le produit la prochaine fois.
-      for (const s of sent) {
-        const l = c.lines.find((x) => x.gtin === s.gtin);
-        if (!l || (l.name === s.product.name && l.packaging === (s.product.packaging ?? ''))) continue;
-        await attempt(() => repos().pantry.setProduct(s.food_id, { ...s.product, name: l.name, ...(l.packaging ? { packaging: l.packaging } : {}) }));
-      }
+      cart = await prepareCart(await client(), store, sent.map(({ gtin, quantity }) => ({ gtin, quantity })));
     } catch (e) {
       error = message(e);
     } finally {
@@ -181,7 +170,7 @@
 
   function markBought() {
     if (!cart) return;
-    onbought(sent.filter((s) => !cart!.rejected.includes(s.gtin)).map((s) => s.food_id));
+    onbought(added.map((s) => s.food_id));
     notify('Articles cochés.');
     onclose();
   }
@@ -233,29 +222,26 @@
     </form>
   {:else if cart}
     <p>
-      <strong>{cart.lines.length} produit{cart.lines.length > 1 ? 's' : ''}{#if cart.total !== null}, {price(cart.total)}{/if}</strong>
-      {#if cart.deliveryFee}<span class="small muted">+ {price(cart.deliveryFee)} de livraison</span>{/if}
+      <strong>{added.length} produit{added.length > 1 ? 's' : ''}{#if cart.total !== null}, {price(cart.total)}{/if}</strong>
+      {#if store?.service_type === 'LAD'}<span class="small muted">hors livraison</span>{/if}
     </p>
     {#if store?.minOrder && cart.total !== null && cart.total < store.minOrder}
       <p class="banner">Minimum de commande : {price(store.minOrder)}.</p>
     {/if}
     {#if refused.length > 0}
-      <p class="banner" role="alert">Non vendu ici ou en rupture : {refused.map((r) => r.name).join(', ')}.</p>
+      <p class="banner" role="alert">Non ajouté, inconnu ou indisponible ici : {refused.map((r) => r.name).join(', ')}.</p>
     {/if}
-    {#if reduced.length > 0}
-      <p class="banner" role="alert">Quantité limitée par Carrefour : {reduced.map((l) => `${l.name} (${l.quantity})`).join(', ')}.</p>
+    {#if !cart.verified}
+      <p class="banner" role="alert">Carrefour n'a pas confirmé tous les ajouts : compare le panier à cette liste.</p>
     {/if}
     <ul class="items">
-      {#each cart.lines as l (l.gtin)}
-        <li>
-          <span class="grow"><span class="name">{l.name}</span><span class="small muted">{l.quantity} × {l.packaging || 'article'}</span></span>
-          {#if l.price !== null}<span class="num">{price(l.price)}</span>{/if}
-        </li>
+      {#each added as l (l.food_id)}
+        <li><span class="grow"><span class="name">{l.name}</span><span class="small muted">Code {l.gtin}</span></span><span class="num">× {l.quantity}</span></li>
       {/each}
     </ul>
-    {#if cart.lines.length > 0}
+    {#if added.length > 0}
       <a class="btn primary wide" href={cart.link} target="_blank" rel="noopener noreferrer">Ouvrir mon panier Carrefour</a>
-      <p class="small muted">Connecte-toi sur Carrefour.fr : les articles s'ajoutent à ton panier. Tu choisis le créneau et tu paies là-bas.</p>
+      <p class="small muted">Connecte-toi sur Carrefour.fr : les articles s'ajoutent à ton panier. Vérifie les produits et les quantités, choisis le créneau, puis paie.</p>
       <button class="wide" onclick={markBought}>Cocher ces articles dans ma liste</button>
     {:else}
       <button class="wide" onclick={() => (cart = null)}>Retour</button>
@@ -306,8 +292,7 @@
             <li>
               <button class="ghost product" disabled={busy !== null} onclick={() => openEdit(r.line, r.product)}>
                 <span class="name">{r.line.name}</span>
-                <span class="small muted">{r.product!.name ?? `Code ${r.product!.gtin}`} · {buyText(r.line)}</span>
-                {#if packagingDiffers(r.product!)}<span class="small error-text">Carrefour annonce {r.product!.packaging} : vérifie le contenu.</span>{/if}
+                <span class="small muted">Code {r.product!.gtin} · {buyText(r.line)}</span>
               </button>
               <span class="stepper">
                 <button class="small" aria-label="Moins de {r.line.name}" disabled={busy !== null || r.packs === 0} onclick={() => setPacks(r.line.food_id, r.packs! - 1)}>−</button>

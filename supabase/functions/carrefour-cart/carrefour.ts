@@ -7,9 +7,11 @@ export type ServiceType = 'LAD' | 'DRIVE';
 /** Magasin Drive, ou entrepôt de livraison choisi par Carrefour. `minOrder` en euros. */
 export type CarrefourStore = { facility_service_id: string; id: string; name: string; city: string; service_type: ServiceType; minOrder?: number };
 export type CartItem = { gtin: string; quantity: number };
-export type CartLine = { gtin: string; name: string; packaging: string; quantity: number; price: number | null };
-/** Montants en euros. */
-export type CarrefourCart = { lines: CartLine[]; rejected: string[]; total: number | null; deliveryFee: number | null; link: string };
+/**
+ * `total` : produits seuls, en euros. `verified` : le nombre d'ajouts annoncé par Carrefour correspond à la demande moins
+ * les refus.
+ */
+export type CarrefourCart = { rejected: string[]; total: number | null; verified: boolean; link: string };
 
 export const MAX_ITEMS = 100;
 export const MAX_QUANTITY = 99;
@@ -93,84 +95,58 @@ export function resultTexts(content: unknown): string[] {
   return content.flatMap((b) => (isObj(b) && typeof b.text === 'string' ? [b.text] : []));
 }
 
-/** Première valeur JSON d'un texte, même précédée d'une phrase. */
-function jsonIn(text: string): unknown {
-  for (const m of text.matchAll(/[[{]/g)) {
+/** Liste JSON placée après une phrase (« Store identifiers. … : [{…}] »). */
+function listIn(text: string): unknown[] | null {
+  for (const m of text.matchAll(/\[/g)) {
     try {
-      return JSON.parse(text.slice(m.index));
+      const v: unknown = JSON.parse(text.slice(m.index));
+      if (Array.isArray(v)) return v;
     } catch {
       // crochet d'une phrase : suivant
     }
   }
-  return undefined;
-}
-
-export function readStores(texts: readonly string[], service_type: ServiceType): CarrefourStore[] {
-  for (const t of texts) {
-    const v = jsonIn(t);
-    if (service_type === 'DRIVE' && Array.isArray(v)) {
-      const stores = v.map((s) => (isObj(s) ? parseStore({ ...s, service_type }) : null)).filter((s) => s !== null);
-      if (stores.length > 0) return stores;
-    }
-    if (service_type === 'LAD' && isObj(v) && isObj(v.auto_selected_store)) {
-      const s = v.auto_selected_store;
-      const service = Array.isArray(s.services) ? (s.services as unknown[]).find((x) => isObj(x) && isFacility(x.facility_service_id)) : undefined;
-      const store = parseStore({ ...s, facility_service_id: isObj(service) ? service.facility_service_id : s.facility_service_id, minOrder: v.min_order_amount, service_type });
-      if (store) return [store];
-    }
-  }
-  return [];
-}
-
-function euros(v: unknown): number | null {
-  if (!isObj(v) || typeof v.unscaled_amount !== 'number' || typeof v.scale !== 'number') return null;
-  return v.unscaled_amount / 10 ** v.scale;
-}
-
-/** Lien du panier sur Carrefour.fr seulement : il est ouvert par l'app. */
-function cartLink(v: unknown): string | null {
-  if (typeof v !== 'string') return null;
-  try {
-    const u = new URL(v);
-    return u.protocol === 'https:' && u.host === 'www.carrefour.fr' && u.pathname.startsWith('/cart') ? u.href : null;
-  } catch {
-    return null;
-  }
-}
-
-export function readCart(texts: readonly string[], items: readonly CartItem[]): CarrefourCart | null {
-  for (const t of texts) {
-    const v = jsonIn(t);
-    if (!isObj(v) || !isObj(v.cart) || !Array.isArray(v.cart.baskets)) continue;
-    const link = cartLink(v.cart_in_carrefour_link);
-    if (!link) return null;
-    const lines: CartLine[] = [];
-    for (const b of v.cart.baskets as unknown[]) {
-      if (!isObj(b) || !Array.isArray(b.offers)) continue;
-      for (const o of b.offers as unknown[]) {
-        if (!isObj(o) || !isGtin(o.gtin) || typeof o.quantity !== 'number') continue;
-        lines.push({
-          gtin: o.gtin,
-          name: str(o.name, 200) ?? o.gtin,
-          packaging: str(o.packaging, 100) ?? '',
-          quantity: o.quantity,
-          price: isObj(o.prices) ? euros(o.prices.line_price) : null,
-        });
-      }
-    }
-    const added = new Set(lines.map((l) => l.gtin));
-    return {
-      lines,
-      // Tout article demandé et absent du panier est signalé, même si Carrefour ne le dit pas.
-      rejected: items.filter((i) => !added.has(i.gtin)).map((i) => i.gtin),
-      total: euros(v.estimated_total),
-      deliveryFee: isObj(v.delivery_fee) ? euros(v.delivery_fee.amount) : null,
-      link,
-    };
-  }
   return null;
 }
 
+/** Montant en euros écrit en français (« 1 234,56 €», « 60 € ») après `before`. */
+function amountAfter(text: string, before: string): number | null {
+  const m = text.match(new RegExp(`${before}\\s*(\\d[\\d\\s]*(?:,\\d{1,2})?)\\s*€`, 'i'));
+  return m ? Number(m[1]!.replace(/\s/g, '').replace(',', '.')) : null;
+}
+
+/**
+ * Magasins d'une réponse de search_store ou auto_select_delivery_location. L'API Claude ne transmet que les textes de
+ * l'outil, pas ses données structurées. [] : aucun magasin ; null : magasins annoncés mais illisibles.
+ */
+export function readStores(texts: readonly string[], service_type: ServiceType): CarrefourStore[] | null {
+  const minOrder = service_type === 'LAD' ? amountAfter(texts.join('\n'), 'minimum de commande[^€]*?est de') : null;
+  for (const t of texts) {
+    const stores = (listIn(t) ?? []).map((s) => (isObj(s) ? parseStore({ ...s, service_type, minOrder }) : null)).filter((s) => s !== null);
+    if (stores.length > 0) return stores;
+  }
+  return texts.some((t) => t.includes('facility_service_id')) ? null : [];
+}
+
+const CART_ID = /\bMCP_[A-Z]+_[0-9a-f-]{36}\b/i;
+const CART_URL = 'https://www.carrefour.fr/cart/merge-from-session/';
+
+/** Panier d'une réponse d'add_to_cart : identifiant, total et codes refusés sont dans des phrases. */
+export function readCart(texts: readonly string[], items: readonly CartItem[]): CarrefourCart | null {
+  const text = texts.join('\n');
+  const id = text.match(CART_ID)?.[0];
+  if (!id) return null;
+  // Le service ne cite un code que pour dire qu'il n'a pas été ajouté.
+  const cited = new Set(text.match(/\b\d{8,14}\b/g) ?? []);
+  const rejected = items.filter((i) => cited.has(i.gtin)).map((i) => i.gtin);
+  const added = text.match(/successfully added (\d+) product/i);
+  return {
+    rejected,
+    total: amountAfter(text, 'announce'),
+    verified: added ? Number(added[1]) === items.length - rejected.length : rejected.length === items.length,
+    link: CART_URL + id,
+  };
+}
+
 export function isCart(v: unknown): v is CarrefourCart {
-  return isObj(v) && Array.isArray(v.lines) && Array.isArray(v.rejected) && cartLink(v.link) !== null;
+  return isObj(v) && Array.isArray(v.rejected) && typeof v.verified === 'boolean' && typeof v.link === 'string' && v.link.startsWith(CART_URL) && CART_ID.test(v.link);
 }

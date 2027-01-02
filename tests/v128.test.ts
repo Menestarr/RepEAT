@@ -7,33 +7,29 @@ import { RepeatDB } from '../src/data/db';
 import { createDexieRepos } from '../src/data/dexieRepos';
 import type { Repos } from '../src/data';
 import { entityError } from '../src/domain/entities';
-import { isCooked, packagingContent, packagingDiffers, packsFor, productCode } from '../src/domain/storeProduct';
+import { isCooked, packsFor, productCode } from '../src/domain/storeProduct';
 import { snap } from './helpers';
 
 const NUTELLA = '3017620422003';
 const PASTA = '8076800195057';
 const EGGS = '3560071462260';
-const LINK = 'https://www.carrefour.fr/cart/merge-from-session/MCP_CLAUDE_00000000-0000-4000-8000-000000000000';
+const CART_ID = 'MCP_CLAUDE_00000000-0000-4000-8000-000000000000';
+const LINK = `https://www.carrefour.fr/cart/merge-from-session/${CART_ID}`;
 const store: CarrefourStore = { facility_service_id: '6623-150-820024', id: '6623', name: 'Market Paris Charonne', city: 'Paris', service_type: 'DRIVE' };
-const eur = (n: number) => ({ unscaled_amount: n, scale: 2, currency: 'EUR' });
 
-/** Réponse réelle d'add_to_cart (2 janvier 2027), réduite. */
-const CART = JSON.stringify({
-  cart: {
-    baskets: [
-      {
-        offers: [
-          { name: 'Pâte à Tartiner Noisettes Cacao NUTELLA', gtin: NUTELLA, quantity: 1, packaging: 'le pot de 400g', prices: { line_price: eur(369) } },
-          { name: 'Pâtes spaghetti n°5 BARILLA', gtin: PASTA, quantity: 2, packaging: 'la boîte de 500g', prices: { line_price: eur(198) } },
-        ],
-      },
-    ],
-  },
-  cart_in_carrefour_link: LINK,
-  delivery_fee: { amount: eur(790), isFree: false },
-  estimated_total: eur(567),
-  rejected_gtins: [EGGS],
-});
+// Textes réels reçus par l'API Claude (essai du 2 janvier 2027), identifiant du panier remplacé.
+const IDS = 'Store identifiers. Pass facility_service_id unchanged to search_products, search_multiple_products, add_to_cart, remove_from_cart and get_cart; the store id alone is not a facility_service_id: ';
+const LAD = [
+  'On sélectionne pour vous le point de préparation le plus adapté.\nLe minimum de commande pour la livraison est de 60 €.',
+  `${IDS}[{"id":"1110","name":"Paris Intra Muros Vitry","city":"Vitry-sur-Seine","facility_service_id":"1110-151-900504"}]`,
+  'Open the reply to the customer with: "On sélectionne pour vous le point de préparation le plus adapté.", then "Le minimum de commande pour la livraison est de 60 €." on the next line.',
+];
+const ADDED = [
+  `Successfully added 2 product(s) to cart for facility 1110-151-900504. 1 EAN(s) were NOT added because they are unknown or unavailable at this store: ${EGGS}.`,
+  'Announce estimated_total as what the cart costs. Never quote grand_total_price to the customer. This cart carries no bag deposit and no item sold by weight: announce 3,89 € on its own and do not bring up returnable bags.',
+  `Only part of this request reached the basket: tell the customer that ${EGGS} could not be added.`,
+  `This conversation's cart_id is ${CART_ID}. Pass it as cart_id to every add_to_cart call.`,
+];
 const items = [
   { gtin: NUTELLA, quantity: 1 },
   { gtin: PASTA, quantity: 2 },
@@ -68,28 +64,27 @@ describe('demande', () => {
 });
 
 describe('réponses de Carrefour', () => {
-  it('panier : produits, montants, article absent signalé', () => {
-    const c = readCart(resultTexts([{ type: 'text', text: CART }]), items)!;
-    expect(c.lines).toEqual([
-      { gtin: NUTELLA, name: 'Pâte à Tartiner Noisettes Cacao NUTELLA', packaging: 'le pot de 400g', quantity: 1, price: 3.69 },
-      { gtin: PASTA, name: 'Pâtes spaghetti n°5 BARILLA', packaging: 'la boîte de 500g', quantity: 2, price: 1.98 },
-    ]);
-    expect(c).toMatchObject({ rejected: [EGGS], total: 5.67, deliveryFee: 7.9, link: LINK });
+  it('panier : total, article refusé, lien reconstruit', () => {
+    expect(readCart(resultTexts(ADDED.map((text) => ({ type: 'text', text }))), items)).toEqual({ rejected: [EGGS], total: 3.89, verified: true, link: LINK });
   });
 
-  it('lien hors de Carrefour.fr ou texte sans JSON : refusé', () => {
-    for (const l of ['https://evil.example/cart/x', 'javascript:alert(1)', 'https://www.carrefour.fr.evil.example/cart/x']) expect(readCart([CART.replace(LINK, l)], items)).toBeNull();
+  it('nombre d’ajouts incohérent, grand total, identifiant absent', () => {
+    expect(readCart([ADDED[0]!.replace('added 2', 'added 1'), ADDED[3]!], items)).toMatchObject({ verified: false, total: null });
+    expect(readCart(['announce 1 234,50 € on its own', ADDED[3]!], items)).toMatchObject({ total: 1234.5, verified: false });
+    expect(readCart(ADDED.slice(0, 3), items)).toBeNull();
     expect(readCart(['Search failed [400]'], items)).toBeNull();
   });
 
-  it('magasins Drive après une phrase, entrepôt de livraison', () => {
-    const list = '[{"id":"6745","name":"City Paris Voltaire 74","city":"Paris","facility_service_id":"6745-150-800340"}]';
-    expect(readStores(['list of stores', `Store identifiers [see doc]: ${list}`], 'DRIVE')).toEqual([
+  it('magasins : livraison avec minimum, Drive, aucun, illisible', () => {
+    expect(readStores(LAD, 'LAD')).toEqual([
+      { facility_service_id: '1110-151-900504', id: '1110', name: 'Paris Intra Muros Vitry', city: 'Vitry-sur-Seine', service_type: 'LAD', minOrder: 60 },
+    ]);
+    const drive = '[{"id":"6745","name":"City Paris Voltaire 74","city":"Paris","facility_service_id":"6745-150-800340"}]';
+    expect(readStores(['list of stores', IDS + drive], 'DRIVE')).toEqual([
       { facility_service_id: '6745-150-800340', id: '6745', name: 'City Paris Voltaire 74', city: 'Paris', service_type: 'DRIVE' },
     ]);
-    const lad = '{"auto_selected_store":{"id":"1110","name":"Vitry","city":"Vitry-sur-Seine","services":[{"facility_service_id":"1110-151-900504"}]},"min_order_amount":60}';
-    expect(readStores([lad], 'LAD')).toMatchObject([{ facility_service_id: '1110-151-900504', minOrder: 60, service_type: 'LAD' }]);
-    expect(readStores(['{}'], 'LAD')).toEqual([]);
+    expect(readStores(['Aucun point de préparation.'], 'LAD')).toEqual([]);
+    expect(readStores([`${IDS}n/a`], 'LAD')).toBeNull();
   });
 });
 
@@ -110,13 +105,7 @@ describe('produit associé', () => {
     expect(packsFor(l([{ unit: 'g', value: 100 }]), { quantity: 6, unit: 'u' })).toBeNull();
   });
 
-  it('format annoncé', () => {
-    expect(packagingContent('le pot de 400g')).toEqual({ quantity: 400, unit: 'g' });
-    expect(packagingContent('le pack de 6x1L')).toEqual({ quantity: 6000, unit: 'ml' });
-    expect(packagingContent('la bouteille de 1,5 L')).toEqual({ quantity: 1500, unit: 'ml' });
-    expect(packagingContent('la boîte de 6')).toBeNull();
-    expect(packagingDiffers({ gtin: NUTELLA, quantity: 750, unit: 'g', packaging: 'le pot de 400g' })).toBe(true);
-    expect(packagingDiffers({ gtin: NUTELLA, quantity: 400, unit: 'g', packaging: 'le pot de 400g' })).toBe(false);
+  it('poids cuit', () => {
     expect(isCooked('Pâtes cuites')).toBe(true);
     expect(isCooked('Biscuit')).toBe(false);
   });
@@ -147,7 +136,7 @@ describe('dépôt et client', () => {
   it('appels : fonction, corps, réponse vérifiée', async () => {
     const seen: unknown[] = [];
     const client = (data: unknown) => ({ functions: { invoke: async (name: string, o: { body: unknown }) => (seen.push([name, o.body]), { data, error: null }) } }) as unknown as Client;
-    const cart = readCart([CART], items)!;
+    const cart = readCart(ADDED, items)!;
     expect(await prepareCart(client({ cart }), store, items, true)).toEqual(cart);
     expect(seen[0]).toEqual(['carrefour-cart', { action: 'cart', store, items }]);
     await expect(prepareCart(client({ cart: { ...cart, link: 'https://evil.example/' } }), store, items, true)).rejects.toThrow();
