@@ -31,7 +31,7 @@
     <li>Votre adresse e-mail, utilisée pour la connexion par code.</li>
     <li>
       Les données de l'app : aliments, recettes (et leur image du plat, réduite et sans métadonnées de l'appareil),
-      phases, journées alimentaires et modèles. Les journées alimentaires et les objectifs sont des données de santé.
+      phases, journées alimentaires, modèles (semaine type comprise) et courses. Les journées alimentaires et les objectifs sont des données de santé.
     </li>
     <li>
       Si vous activez le suivi du cycle : les dates de début de vos règles, la durée moyenne de votre cycle, la date de

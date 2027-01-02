@@ -20,7 +20,11 @@ type Entity = SyncChange['data'];
  * on les compte tous, majorant sûr.
  */
 function pushable(id: string, data: Entity): boolean {
-  if (!UUID.test(id)) return false;
+  return UUID.test(id) && fitsServer(data);
+}
+
+/** L'entité tient dans la limite de taille du serveur. */
+export function fitsServer(data: Entity): boolean {
   const json = JSON.stringify(data);
   const extra = json.match(/[,:]/g)?.length ?? 0;
   return new TextEncoder().encode(json).length + extra < MAX_DATA_BYTES;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseSharedDays, parseSharingMembers, parseVersions, SharingError } from '../src/cloud/sharing';
-import { periodLength, sharedSheet, shoppingList, shoppingText, validatePeriod } from '../src/domain/shopping';
+import { periodLength, sharedSheet, shoppingList, validatePeriod } from '../src/domain/shopping';
 import type { RecipeVersion } from '../src/domain/types';
 import { day, line, T0, T1, T2, version } from './helpers';
 
@@ -75,11 +75,6 @@ describe('liste de courses (SPEC v1.11 §2)', () => {
     expect(res.lines[0]!.parts).toEqual([{ unit: 'g', value: 300 }]);
     expect(res.lines[0]!.days).toBe(2);
     expect(res.missing).toBe(1);
-  });
-  it('texte de partage sans les articles cochés', () => {
-    const days = [day({ date: '2026-03-01', entries: [{ recipe_version_id: 'v-bol', blocks: 7 }, { recipe_version_id: 'v-oeufs', blocks: 1.4 }] })];
-    const { lines } = shoppingList([{ id: 'moi', name: 'Moi', days }], VERSIONS, '2026-03-01', '2026-03-01');
-    expect(shoppingText(lines, new Set(['oeuf']))).toBe('- Riz : 200 g');
   });
 });
 

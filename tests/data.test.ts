@@ -29,8 +29,8 @@ async function setup() {
 }
 
 describe('schéma Dexie', () => {
-  it('ouvre la version 6 avec les tables attendues', () => {
-    expect(db.verno).toBe(6);
+  it('ouvre la version 7 avec les tables attendues', () => {
+    expect(db.verno).toBe(7);
     expect(db.tables.map((t) => t.name).sort()).toEqual(
       [
         'cookingModes',
@@ -40,6 +40,7 @@ describe('schéma Dexie', () => {
         'foodGroups',
         'foods',
         'outbox',
+        'pantry',
         'periods',
         'phases',
         'recipeDrafts',
@@ -49,6 +50,7 @@ describe('schéma Dexie', () => {
         'settings',
         'syncState',
         'templates',
+        'weekPlans',
       ].sort(),
     );
   });

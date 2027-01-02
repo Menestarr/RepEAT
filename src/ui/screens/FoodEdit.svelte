@@ -46,6 +46,7 @@
     unitWeight: '',
     unitLabel: '',
     unitHalf: false,
+    edible: '',
   });
 
   /**
@@ -75,6 +76,7 @@
           unitWeight: str(x.unit_weight_g),
           unitLabel: x.unit_label ?? '',
           unitHalf: x.unit_step === 0.5,
+          edible: str(x.edible_pct),
         };
         indicativeKey = x.unit_indicative ? unitKey : null;
         await refreshOutdated();
@@ -129,12 +131,13 @@
       unit_label: f.unitLabel.trim() || undefined,
       unit_step: f.unitHalf ? 0.5 : undefined,
       unit_indicative: indicative || undefined,
+      edible_pct: parseNumber(f.edible) ?? undefined,
       // Création après un scan sans résultat : le code est enregistré avec l'aliment.
       ...(isNew && barcode ? { barcode } : {}),
     }),
   );
   const badNumbers = $derived(
-    [...Object.values(f.n), f.density, f.unitWeight].filter((v) => v.trim() !== '' && parseNumber(v) === null),
+    [...Object.values(f.n), f.density, f.unitWeight, f.edible].filter((v) => v.trim() !== '' && parseNumber(v) === null),
   );
   const errors = $derived([...validateFood(draft), ...badNumbers.map(() => 'Une valeur numérique est invalide.').slice(0, 1)]);
   const dirty = $derived(loaded && JSON.stringify(f) !== initial);
@@ -295,6 +298,13 @@
       </div>
     </div>
     <label class="check"><input type="checkbox" bind:checked={f.unitHalf} /> Arrondir à la ½ unité (fruits)</label>
+
+    <h2>Pour les courses</h2>
+    <div class="field">
+      <label for="fedible">Part comestible (%)</label>
+      <input id="fedible" inputmode="decimal" bind:value={f.edible} placeholder="100" />
+      <span class="small muted">Ce qui reste sans peau, os ni noyau. Sans effet si l'aliment a un poids à l'unité : on achète alors des pièces entières.</span>
+    </div>
 
     {#if tried && errors.length}
       <ul class="errors">
