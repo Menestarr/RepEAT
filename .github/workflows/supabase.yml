@@ -1,8 +1,8 @@
 name: Supabase
 
 # Mise en service et mises à jour du serveur (SPEC-v1.5.md §7, supabase/README.md) :
-# tables et règles d'accès, fonctions off-product, send-reminders (v1.11) et reel-recipe (v1.17, TikTok v1.18, pages web v1.20), reel-admin (v1.21), secrets
-# des fonctions.
+# tables et règles d'accès, fonctions off-product, send-reminders (v1.11) et reel-recipe (v1.17, TikTok v1.18, pages web v1.20), reel-admin (v1.21), carrefour-cart (v1.28),
+# secrets des fonctions.
 # Lancement automatique à chaque push sur main touchant supabase/ ou ce fichier (une migration fusionnée sans
 # déploiement casse la synchronisation : v1.13.1), ou manuel (onglet Actions → Supabase → Run workflow).
 # Depuis main seulement : les secrets ne sont jamais lus par une branche.
@@ -135,6 +135,11 @@ jobs:
       # Toujours déployée depuis la v1.26 : elle sert aussi à trancher les produits de la base commune.
       - name: Déployer la fonction reel-admin
         run: npx --yes "$SUPABASE_CLI" functions deploy reel-admin --yes
+
+      # Même clé que l'import depuis un lien (SPEC-v1.28.md) ; après ADMIN_EMAILS, qui en réserve l'accès.
+      - name: Déployer la fonction carrefour-cart
+        if: env.REEL_IMPORT == '1'
+        run: npx --yes "$SUPABASE_CLI" functions deploy carrefour-cart --yes
 
       - name: Secrets du rappel
         if: env.REMINDERS_SECRET != ''

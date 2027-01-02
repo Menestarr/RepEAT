@@ -28,12 +28,13 @@ const MESSAGES = {
   server: 'Action impossible pour le moment, réessayez plus tard.',
 } as const;
 
-type Client = Pick<SupabaseClient, 'functions'>;
+export type Client = Pick<SupabaseClient, 'functions'>;
 
-async function invoke(client: Client | null, action: AdminAction, body: Record<string, unknown>, online: boolean): Promise<unknown> {
+/** Appel d'une Edge Function réservée aux administrateurs ; toute erreur devient une AdminError affichable. */
+export async function invokeAdmin(client: Client | null, name: string, body: Record<string, unknown>, online: boolean, timeout = 30_000): Promise<unknown> {
   if (!online) throw new AdminError(MESSAGES.offline, 'offline');
   if (!client) throw new AdminError(MESSAGES.auth, 'auth');
-  const { data, error } = await client.functions.invoke<unknown>('reel-admin', { body: { action, ...body }, timeout: 30_000 });
+  const { data, error } = await client.functions.invoke<unknown>(name, { body, timeout });
   if (error instanceof FunctionsHttpError) {
     const res = error.context as Response;
     if (res.status === 401) throw new AdminError(MESSAGES.auth, 'auth');
@@ -50,6 +51,9 @@ async function invoke(client: Client | null, action: AdminAction, body: Record<s
   if (error) throw new AdminError(MESSAGES.server, 'server');
   return data;
 }
+
+const invoke = (client: Client | null, action: AdminAction, body: Record<string, unknown>, online: boolean) =>
+  invokeAdmin(client, 'reel-admin', { action, ...body }, online);
 
 const bad = () => new AdminError(MESSAGES.server, 'server');
 

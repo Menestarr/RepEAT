@@ -109,6 +109,11 @@
         texte de la page, ou la légende et des images de la vidéo. Ce sont des contenus publics, transmis par
         l'intermédiaire du serveur, jamais avec un identifiant ou une information sur vous.
       </li>
+      <li>
+        Panier Carrefour (administrateurs seulement), quand vous le demandez : Anthropic (IA Claude) et Carrefour reçoivent
+        l'adresse ou la ville saisie pour trouver le magasin, puis les codes-barres et les quantités à acheter. Jamais votre
+        nom ni votre e-mail. Si vous ouvrez le panier sur Carrefour.fr, ses propres conditions s'appliquent.
+      </li>
     {/if}
   </ul>
 </section>

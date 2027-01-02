@@ -1,3 +1,5 @@
+import type { CarrefourStore } from '../../supabase/functions/carrefour-cart/carrefour';
+
 export type MacroKey = 'kcal' | 'prot' | 'carb' | 'fat';
 
 /**
@@ -257,7 +259,10 @@ export type Stock = { quantity: number; unit: 'g' | 'ml' | 'u'; at: string };
  * Courses d'un aliment (v1.27), catalogue partagé par le foyer ; `id` = id de l'aliment. `bought` : période de la liste
  * où il est coché.
  */
-export type PantryItem = { id: string; stock?: Stock; bought?: { from: string; to: string } } & Timestamps;
+export type PantryItem = { id: string; stock?: Stock; bought?: { from: string; to: string }; product?: StoreProduct } & Timestamps;
+
+/** Produit Carrefour associé à un aliment (v1.28) : code-barres et contenu du paquet ; nom et format donnés par Carrefour. */
+export type StoreProduct = { gtin: string; quantity: number; unit: Stock['unit']; name?: string; packaging?: string };
 
 export type TemplateRecipeEntry = {
   recipe_id: string;
@@ -310,6 +315,9 @@ export type Settings = {
   /** Message envoyé à Claude (v1.27) : code postal de livraison et préférences d'achat. */
   claude_postal_code?: string;
   claude_notes?: string;
+  /** Panier Carrefour (v1.28) : magasin ou entrepôt choisi, adresse ou ville saisie. Jamais synchronisés. */
+  carrefour_store?: CarrefourStore;
+  carrefour_query?: string;
   ciqual_version: string;
 };
 

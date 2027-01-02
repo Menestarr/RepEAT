@@ -24,6 +24,7 @@ functions/off-product/      Edge Function du code-barres (proxy Open Food Facts)
 functions/send-reminders/   Edge Function du rappel de validation (web push, appelée par pg_cron)
 functions/reel-recipe/      Edge Function de l'import d'une recette (page web, vidéo Instagram ou TikTok ; Apify, analyse Claude), facultative
 functions/reel-admin/       Edge Function de l'administration (comptes autorisés, produits de la base commune à trancher)
+functions/carrefour-cart/   Edge Function du panier Carrefour (administrateurs, SPEC v1.28) : connecteur MCP de l'API Claude
 tests/                      tests SQL (npm run test:db), sur un Postgres local
 ```
 
