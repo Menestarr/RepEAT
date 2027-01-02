@@ -3,7 +3,7 @@ import { isImageData, isImageSize } from './image';
 import { isSourceUrl } from './sourceUrl';
 import { isIsoDate } from './dates';
 import { validateCycleLength } from './cycle';
-import type { CookingMode, CookingOverride, CycleSettings, Day, Food, FoodGroup, Period, Phase, Recipe, RecipeImage, RecipeVersion, Template } from './types';
+import type { CookingMode, CookingOverride, CycleSettings, Day, Food, FoodGroup, PantryItem, Period, Phase, Recipe, RecipeImage, RecipeVersion, Template, WeekPlan } from './types';
 import { CATEGORIES, IMAGE_SOURCES, IMAGE_TYPES, MACRO_ROLES } from './types';
 import { UNITS } from './units';
 import { validateFreeLines, validateQuantities, validateTolerance } from './validation';
@@ -30,6 +30,10 @@ export type EntityTables = {
   cookingOverrides: CookingOverride[];
   /** v1.25 : image du plat, catalogue partagé par le foyer. */
   recipeImages: RecipeImage[];
+  /** v1.27 : semaine type, personnelle. */
+  weekPlans: WeekPlan[];
+  /** v1.27 : placard et articles cochés, catalogue partagé par le foyer. */
+  pantry: PantryItem[];
 };
 export type EntityTableName = keyof EntityTables;
 
@@ -123,6 +127,8 @@ function checkFood(c: Checker, o: Obj) {
   if (!flags.every((f) => MACRO_KEYS.includes(f as (typeof MACRO_KEYS)[number]))) throw c.err('missing_flags invalide.');
   checkUnitFields(c, o);
   c.bool(o, 'unit_indicative', true);
+  c.num(o, 'edible_pct', { optional: true });
+  if (typeof o.edible_pct === 'number' && !(o.edible_pct > 0 && o.edible_pct <= 100)) throw c.err('« edible_pct » doit être entre 0 et 100.');
   c.bool(o, 'archived');
   c.timestamps(o);
 }
@@ -252,11 +258,9 @@ function checkSwaps(c: Checker, e: Obj, withSnapshot: boolean) {
   }
 }
 
-function checkDay(c: Checker, o: Obj) {
-  c.date(o, 'date');
-  c.oneOf(o, 'status', ['draft', 'validated']);
-  c.num(o, 'kcal_target_snapshot');
-  for (const e of c.arr(o, 'entries')) {
+/** Entrées d'une journée, ou d'un jour de la semaine type. */
+function checkDayEntries(c: Checker, entries: unknown[]) {
+  for (const e of entries) {
     if (!isObj(e)) throw c.err('entrée invalide.');
     if (e.food !== undefined) {
       checkFoodEntry(c, e);
@@ -276,6 +280,40 @@ function checkDay(c: Checker, o: Obj) {
       const err = validateFreeLines(e.free, e.quantities);
       if (err) throw c.err(err);
     }
+  }
+}
+
+function checkDay(c: Checker, o: Obj) {
+  c.date(o, 'date');
+  c.oneOf(o, 'status', ['draft', 'validated']);
+  c.num(o, 'kcal_target_snapshot');
+  checkDayEntries(c, c.arr(o, 'entries'));
+  c.str(o, 'week_hash', true);
+  c.timestamps(o);
+}
+
+function checkWeekPlan(c: Checker, o: Obj) {
+  const days = c.arr(o, 'days');
+  if (days.length !== 7) throw c.err('« days » doit compter 7 jours.');
+  for (const d of days) {
+    if (!Array.isArray(d)) throw c.err('jour de la semaine invalide.');
+    checkDayEntries(c, d);
+  }
+  c.timestamps(o);
+}
+
+function checkPantryItem(c: Checker, o: Obj) {
+  if (o.stock !== undefined) {
+    if (!isObj(o.stock)) throw c.err('« stock » invalide.');
+    c.num(o.stock, 'quantity');
+    if (!((o.stock.quantity as number) > 0)) throw c.err('« stock.quantity » doit être strictement positive.');
+    c.oneOf(o.stock, 'unit', ['g', 'ml', 'u']);
+    c.str(o.stock, 'at');
+  }
+  if (o.bought !== undefined) {
+    if (!isObj(o.bought)) throw c.err('« bought » invalide.');
+    c.date(o.bought, 'from');
+    c.date(o.bought, 'to');
   }
   c.timestamps(o);
 }
@@ -355,6 +393,8 @@ const ENTITY_CHECKS: Record<EntityTableName, (c: Checker, o: Obj) => void> = {
   cookingModes: checkCookingMode,
   cookingOverrides: checkCookingOverride,
   recipeImages: checkRecipeImage,
+  weekPlans: checkWeekPlan,
+  pantry: checkPantryItem,
 };
 
 /**

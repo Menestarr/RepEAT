@@ -2,7 +2,6 @@
  * Liste de courses et feuille du foyer (SPEC v1.11 §2 et §4). Pur : les journées, les versions et les personnes sont
  * fournies par l'appelant (journées de l'appareil, et journées partagées du foyer lues en ligne).
  */
-import { formatParts } from './amountFormat';
 import { aggregate, aggregatePortions, itemKcal, itemPortion, type AggregatedLine, type DayItem, type Portion } from './entry';
 import { entryItem, isFoodEntry } from './foodEntries';
 import { addDays } from './dates';
@@ -91,14 +90,6 @@ export function shoppingList(people: PersonDays[], versions: ReadonlyMap<string,
 function resolvedLines(item: DayItem): { food_id: string }[] {
   const p = itemPortion(item);
   return [...p.lines, ...p.fixed];
-}
-
-/** Texte brut de la liste, pour le partage (« - Riz : 1 200 g »). Articles cochés omis. */
-export function shoppingText(lines: readonly AggregatedLine[], checked: ReadonlySet<string>): string {
-  return lines
-    .filter((l) => !checked.has(l.food_id))
-    .map((l) => `- ${l.name} : ${formatParts(l.parts, l.snapshot)}`)
-    .join('\n');
 }
 
 // ---------- Feuille du foyer (§4) ----------

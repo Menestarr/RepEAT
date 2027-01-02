@@ -279,6 +279,13 @@ appliquée, une app v1.21 peut encore retirer des lignes libres.
 `migrations/20261228000000_revoke_invites.sql` : `remove_member` annule les invitations non utilisées du foyer. Le
 propriétaire en crée une nouvelle si besoin. Ordre indifférent avec le déploiement de l'app.
 
+### Migration 19 : semaine type et courses (v1.27)
+
+`migrations/20270102000000_week_plan.sql` ([SPEC-v1.27.md](../SPEC-v1.27.md) §5) : `entities_kind` accepte `weekPlans`
+(personnel, refusé sous un propriétaire foyer, `RPE09`) et `pantry` (catalogue : partagé par le foyer, déplacé par
+`move_catalog`). Format du client inchangé. **Ordre** : migration avant l'app ; sinon la synchronisation d'un compte qui
+utilise la semaine type est refusée jusqu'à la migration, sans perte (file d'envoi).
+
 ## 3. Authentification par code à usage unique
 
 *Authentication → Sign In / Providers → Email* **(emplacements à vérifier)** :

@@ -45,6 +45,7 @@
     type RecipeVersion,
     type Template,
     type Unit,
+    type WeekPlan,
   } from '../../domain/types';
   import { defaultUnit } from '../../domain/units';
   import { carbTarget as carbTargetOf } from '../../domain/macroTarget';
@@ -75,6 +76,8 @@
   import { confirmAction } from '../confirm.svelte';
   import MealPicker from '../components/MealPicker.svelte';
   import FoodPicker from '../components/FoodPicker.svelte';
+  import { isUntouched } from '../../domain/merge';
+  import { weekdayIndex, WEEKDAYS } from '../../domain/weekPlan';
   import WeekStrip from '../components/WeekStrip.svelte';
   import { swipe } from '../swipe';
 
@@ -92,6 +95,8 @@
   let currents = $state(new Map<string, RecipeVersion>());
   let dayVersions = $state(new Map<string, RecipeVersion>());
   let templates = $state<Template[]>([]);
+  /** Semaine type (v1.27). */
+  let weekPlan = $state<WeekPlan | undefined>(undefined);
   /** Suivi du cycle (v1.9) : durée moyenne et débuts de règles ; null si désactivé. */
   let cycle = $state<{ length: number; starts: string[] } | null>(null);
   let query = $state('');
@@ -176,7 +181,7 @@
 
   async function load(d: string) {
     const r = repos();
-    const [ph, dd, yd, rs, cur, tpl, cs, periods, md, ov, gr, fs, all] = await Promise.all([
+    const [ph, dd, yd, rs, cur, tpl, cs, periods, md, ov, gr, fs, all, wp] = await Promise.all([
       r.phases.list(),
       r.days.getByDate(d),
       r.days.getByDate(addDays(d, -1)),
@@ -190,6 +195,7 @@
       r.cooking.groups({ includeArchived: true }),
       r.foods.list({ includeArchived: true }),
       r.days.list(),
+      r.weekPlan.get(),
     ]);
     const versions = dd ? await r.recipes.getVersions(recipeVersionIds(dd.entries)) : new Map();
     if (d !== date) return; // la date a changé pendant le chargement
@@ -200,6 +206,7 @@
     currents = cur;
     dayVersions = versions;
     templates = tpl;
+    weekPlan = wp;
     modes = md;
     overrides = ov;
     foodGroups = gr;
@@ -760,6 +767,18 @@
     }
   }
 
+  // ---------- Semaine type (SPEC v1.27 §1) ----------
+
+  const weekday = $derived(weekdayIndex(date));
+  const plannedEntries = $derived(weekPlan?.days[weekday]?.length ?? 0);
+
+  async function saveAsWeekday() {
+    if (!day) return;
+    const entries = $state.snapshot(day.entries) as DayEntry[];
+    const ok = await attempt(() => repos().weekPlan.setDay(weekday, entries), `Enregistré comme ${WEEKDAYS[weekday]} type.`);
+    if (ok) moreOpen = false;
+  }
+
   const isToday = $derived(date === todayLocal());
   const heading = $derived(dayHeadingFr(date, todayLocal()));
 
@@ -858,6 +877,11 @@
         <button disabled={templates.length === 0} onclick={() => (templatesOpen = true)}>
           <span class="ico" aria-hidden="true">📋</span> Modèle
         </button>
+        {#if plannedEntries > 0 && phase}
+          <button class="full" onclick={() => attempt(() => repos().weekPlan.applyTo(date), 'Semaine type appliquée.')}>
+            <span class="ico" aria-hidden="true">📅</span> Comme {WEEKDAYS[weekday]} type
+          </button>
+        {/if}
       </div>
     </section>
   {/if}
@@ -865,7 +889,8 @@
   {#if day || phase}
     <div class="menu-head">
       <h2>Au menu</h2>
-      {#if readOnly}<span class="badge ok">✓ Validée</span>{/if}
+      {#if readOnly}<span class="badge ok">✓ Validée</span>
+      {:else if weekPlan && day && isUntouched(day)}<a class="badge" href={href('/semaine-type')}>📅 Semaine type</a>{/if}
       <button class="round ghost more-btn" aria-label="Plus d'actions" onclick={() => (moreOpen = true)}>⋯</button>
     </div>
 
@@ -937,6 +962,14 @@
     <li>
       <a class="pick" href={href(`/courses?du=${date}&au=${addDays(date, 6)}`)}><span class="emoji" aria-hidden="true">🛒</span><span class="grow">Liste de courses</span></a>
     </li>
+    <li>
+      <a class="pick" href={href('/semaine-type')}><span class="emoji" aria-hidden="true">📅</span><span class="grow">Semaine type</span></a>
+    </li>
+    {#if items.length > 0}
+      <li>
+        <button class="pick" onclick={saveAsWeekday}><span class="emoji" aria-hidden="true">🔁</span><span class="grow">Enregistrer comme {WEEKDAYS[weekday]} type</span></button>
+      </li>
+    {/if}
     {#if items.length > 0}
       <li>
         {#if showTemplateForm}
@@ -1455,6 +1488,11 @@
     gap: 0.25rem;
     line-height: 1.15;
     font-size: 0.92rem;
+  }
+  .choices .full {
+    grid-column: 1 / -1;
+    min-height: 52px;
+    flex-direction: row;
   }
   .choices .ico {
     font-size: 1.35rem;

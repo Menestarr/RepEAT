@@ -10,8 +10,9 @@
   import { href, replace, route } from './router.svelte';
   import ConfirmDialog from './components/ConfirmDialog.svelte';
   import { progressState } from './progress.svelte';
-  import { editing } from './store.svelte';
-  import { dismiss, toasts } from './toast.svelte';
+  import { data, editing } from './store.svelte';
+  import { attempt, dismiss, toasts } from './toast.svelte';
+  import { todayLocal } from '../domain/dates';
   import Admin from './screens/Admin.svelte';
   import Catalogue from './screens/Catalogue.svelte';
   import Day from './screens/Day.svelte';
@@ -32,6 +33,7 @@
   import Settings from './screens/Settings.svelte';
   import Sheet from './screens/Sheet.svelte';
   import Shopping from './screens/Shopping.svelte';
+  import WeekPlan from './screens/WeekPlan.svelte';
 
   const blocked = mustInstallFirst();
 
@@ -57,6 +59,17 @@
   const needsLogin = $derived(cloudEnabled && account.userId === null);
   // Consentement aux données de santé (v1.8) : ni app ni synchronisation avant `ok`.
   const needsConsent = $derived(cloudEnabled && account.userId !== null && account.consent !== 'ok');
+
+  // Semaine type (SPEC v1.27 §1) : journées générées à l'ouverture, au retour au premier plan (changement de jour) et
+  // après chaque écriture, synchronisation comprise. Sans changement, rien n'est écrit : pas de boucle.
+  let foreground = $state(0);
+  $effect(() => {
+    void data.rev;
+    void foreground;
+    if (blocked || needsLogin || needsConsent || syncView.mismatch) return;
+    const timer = setTimeout(() => void attempt(() => repos().weekPlan.generate(todayLocal())), 300);
+    return () => clearTimeout(timer);
+  });
 
   onMount(async () => {
     if (blocked) return;
@@ -89,7 +102,7 @@
   ];
 
   function activeNav(id: string): boolean {
-    if (id === 'jour') return section === 'jour' || section === 'feuille' || section === 'courses';
+    if (id === 'jour') return section === 'jour' || section === 'feuille' || section === 'courses' || section === 'semaine-type';
     if (id === 'catalogue') return section === 'catalogue' || section === 'recette' || section === 'import-reel' || section === 'recettes-supprimees';
     if (id === 'aliments') return section === 'aliments' || section === 'aliment';
     if (id === 'reglages') return section === 'reglages' || section === 'cycle' || section === 'confidentialite' || section === 'admin' || section === 'aide';
@@ -97,6 +110,8 @@
     return section === id;
   }
 </script>
+
+<svelte:document onvisibilitychange={() => document.visibilityState === 'visible' && foreground++} />
 
 {#if blocked}
   <InstallGate />
@@ -137,6 +152,8 @@
       <Sheet date={route.parts[1] ?? ''} />
     {:else if section === 'courses'}
       <Shopping />
+    {:else if section === 'semaine-type'}
+      <WeekPlan />
     {:else if section === 'catalogue'}
       <Catalogue />
     {:else if section === 'recette'}

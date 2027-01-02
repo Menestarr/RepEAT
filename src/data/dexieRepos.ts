@@ -1,6 +1,7 @@
 import { CIQUAL_VERSION, flagsToKeys, type CiqualFood } from '../ciqual/format';
 import { validateCycleLength, validatePeriodStart } from '../domain/cycle';
 import { nowIso, todayLocal } from '../domain/dates';
+import { entriesHash, isUntouched } from '../domain/merge';
 import { canValidate } from '../domain/progress';
 import { validateMacroTarget } from '../domain/macroTarget';
 import type { GenericFood } from '../generic/foods';
@@ -18,10 +19,12 @@ import {
   type CookingMode,
   type CookingSnapshot,
   type CycleSettings,
+  type Day,
   type DayEntry,
   type ExtraLine,
   type FoodGroup,
   type Food,
+  type PantryItem,
   type Period,
   type MacroKey,
   type Phase,
@@ -33,6 +36,7 @@ import {
   type Settings,
   type TemplateEntry,
   type TemplateRecipeEntry,
+  type WeekPlan,
 } from '../domain/types';
 import { indicativeFields, unitDefaultsFor } from '../domain/unitDefaults';
 import { DEFAULT_UNIT_STEP, hasUnitWeight } from '../domain/units';
@@ -50,10 +54,11 @@ import {
   validateTolerance,
 } from '../domain/validation';
 import { byRecentUse } from '../domain/templates';
-import { currentVersion, sameContent, sortVersions } from '../domain/versions';
+import { activePhase, currentVersion, sameContent, sortVersions } from '../domain/versions';
+import { planChanges, planVersionIds, resolvePlanDay, weekdayIndex, type PlanSources } from '../domain/weekPlan';
 import type { RepeatDB } from './db';
 import { withOutbox } from './outbox';
-import { createSyncRepo } from './syncRepo';
+import { createSyncRepo, fitsServer } from './syncRepo';
 import { DataError, type ExtraInput, type LineInput, type PeriodStart, type Repos } from './repos';
 
 /** Contenu d'une version : lignes principales, cuisson, assaisonnement (champs absents quand vides). */
@@ -70,7 +75,7 @@ function imageErrors(i: ImageInput): string[] {
 }
 
 /** Champs optionnels d'un aliment : une valeur `undefined` supprime la clé (JSON stable). */
-const OPTIONAL_FOOD_KEYS = ['density_g_ml', 'unit_weight_g', 'unit_label', 'unit_step', 'unit_indicative', 'generic_code'] as const;
+const OPTIONAL_FOOD_KEYS = ['density_g_ml', 'unit_weight_g', 'unit_label', 'unit_step', 'unit_indicative', 'edible_pct', 'generic_code'] as const;
 
 /**
  * Normalise un aliment avant écriture : retire les clés optionnelles vides et
@@ -82,6 +87,7 @@ function normalizeFood(f: Food): Food {
   if (out.unit_label !== undefined) out.unit_label = out.unit_label.trim() || undefined;
   if (out.unit_label === undefined) delete out.unit_label;
   if (!out.unit_indicative) delete out.unit_indicative;
+  if (out.edible_pct === 100) delete out.edible_pct;
   // Pas par défaut (1) non stocké : une seule représentation, donc un instantané stable.
   if (out.unit_step === DEFAULT_UNIT_STEP) delete out.unit_step;
   return out;
@@ -281,6 +287,61 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
     const r = await db.recipes.get(recipeId);
     if (r) await db.recipes.put({ ...r, updated_at: nowIso() });
     return v;
+  }
+
+  // ---------- Semaine type (v1.27) ----------
+
+  /** Semaine type active : la plus récente si deux appareils en ont créé une hors ligne. */
+  async function activeWeekPlan(): Promise<WeekPlan | undefined> {
+    const list = (await db.weekPlans.toArray()).filter(alive);
+    return list.sort((a, b) => (a.updated_at !== b.updated_at ? (a.updated_at < b.updated_at ? 1 : -1) : a.id < b.id ? 1 : -1))[0];
+  }
+
+  async function writeWeekPlan(change: (days: DayEntry[][]) => DayEntry[][]): Promise<WeekPlan> {
+    return write('semaine type', ['weekPlans'], async () => {
+      const cur = await activeWeekPlan();
+      const now = nowIso();
+      const days = change(cur?.days ?? Array.from({ length: 7 }, () => []));
+      const next: WeekPlan = { id: cur?.id ?? newId(), days, created_at: cur?.created_at ?? now, updated_at: now };
+      if (!fitsServer(next)) throw new DataError('Semaine type trop volumineuse : retire quelques aliments ou recettes.');
+      await db.weekPlans.put(next);
+      return next;
+    });
+  }
+
+  /** Catalogue nécessaire à la semaine type, lu dans la transaction de l'appelant. */
+  async function planSources(plan: WeekPlan): Promise<PlanSources> {
+    const defined = <T extends { id: string }>(list: (T | undefined)[]) => new Map(list.flatMap((x) => (x ? [[x.id, x] as const] : [])));
+    const versions = defined(await db.recipeVersions.bulkGet(planVersionIds(plan)));
+    const recipeIds = [...new Set([...versions.values()].map((v) => v.recipe_id))];
+    const foodIds = [...new Set(plan.days.flat().flatMap((e) => (isFoodEntry(e) ? [e.food.food_id] : [])))];
+    const recipes = defined(await db.recipes.bulkGet(recipeIds));
+    const foods = defined(await db.foods.bulkGet(foodIds));
+    const all = await db.recipeVersions.where('recipe_id').anyOf(recipeIds).toArray();
+    const currents = new Map<string, RecipeVersion>();
+    for (const id of recipeIds) {
+      const cur = currentVersion(all.filter((v) => v.recipe_id === id));
+      if (cur) currents.set(id, cur);
+    }
+    return { versions, currents, recipes, foods };
+  }
+
+  const PLAN_TABLES = ['weekPlans', 'days', 'phases', 'recipes', 'recipeVersions', 'foods'];
+
+  async function writePantry(ids: string[], change: (p: PantryItem) => void): Promise<void> {
+    await write('courses', ['pantry'], async () => {
+      const now = nowIso();
+      const rows = await db.pantry.bulkGet(ids);
+      const next = ids.map((id, i): PantryItem => {
+        const cur = rows[i];
+        const p: PantryItem = cur && !cur.deleted_at ? { ...cur, updated_at: now } : { id, created_at: cur?.created_at ?? now, updated_at: now };
+        change(p);
+        // Plus rien à retenir : tombstone.
+        if (p.stock === undefined && p.bought === undefined) p.deleted_at = now;
+        return p;
+      });
+      await db.pantry.bulkPut(next);
+    });
   }
 
   const SETTINGS_DEFAULTS: Settings = { ciqual_version: CIQUAL_VERSION };
@@ -755,6 +816,94 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
           const cur = await mustGet(db.templates.get(id), 'Modèle');
           const now = nowIso();
           await db.templates.put({ ...cur, deleted_at: now, updated_at: now });
+        });
+      },
+    },
+
+    weekPlan: {
+      get: activeWeekPlan,
+      async save(days) {
+        if (days.length !== 7) throw new DataError('Une semaine type compte 7 jours.');
+        days.forEach((d) => checkEntries(d));
+        if (days.every((d) => d.length === 0)) throw new DataError('Cette semaine est vide.');
+        const plain = days.map((d) => d.map(plainDayEntry));
+        return writeWeekPlan(() => plain);
+      },
+      async setDay(weekday, entries) {
+        checkEntries(entries);
+        const plain = entries.map(plainDayEntry);
+        return writeWeekPlan((days) => days.map((d, i) => (i === weekday ? plain : d)));
+      },
+      remove(today) {
+        return write('semaine type', ['weekPlans', 'days'], async () => {
+          const now = nowIso();
+          const plans = (await db.weekPlans.toArray()).filter(alive);
+          await db.weekPlans.bulkPut(plans.map((p) => ({ ...p, deleted_at: now, updated_at: now })));
+          const days = (await db.days.where('date').above(today).toArray()).filter((d) => alive(d) && isUntouched(d));
+          await db.days.bulkPut(days.map((d) => ({ ...d, deleted_at: now, updated_at: now })));
+        });
+      },
+      async generate(today) {
+        if (!(await activeWeekPlan())) return 0;
+        let count = 0;
+        try {
+          await db.transaction('rw', withOutbox(PLAN_TABLES), async () => {
+            const plan = await activeWeekPlan();
+            if (!plan) return;
+            const days = await db.days.where('date').aboveOrEqual(today).toArray();
+            const puts = planChanges(plan, days, (await db.phases.toArray()).filter(alive), await planSources(plan), today);
+            count = puts.length;
+            if (count > 0) await db.days.bulkPut(puts);
+          });
+        } catch (e) {
+          throw new DataError(`Échec de la semaine type : ${errorMessage(e)}.`);
+        }
+        if (count > 0) notify();
+        return count;
+      },
+      applyTo(date) {
+        return write('journée', PLAN_TABLES, async () => {
+          const plan = await activeWeekPlan();
+          if (!plan) throw new DataError('Aucune semaine type.');
+          if ((await db.days.where('date').equals(date).toArray()).some(alive)) throw new DataError('Une journée existe déjà à cette date.');
+          const phase = activePhase((await db.phases.toArray()).filter(alive), date);
+          if (!phase) throw new DataError('Aucune phase à cette date.');
+          const r = resolvePlanDay(plan, weekdayIndex(date), await planSources(plan));
+          if (!r) throw new DataError('Recettes pas encore synchronisées : réessaie dans un instant.');
+          if (r.entries.length === 0) throw new DataError('Ce jour est vide dans la semaine type.');
+          const now = nowIso();
+          const day: Day = {
+            id: newId(),
+            date,
+            status: 'draft',
+            kcal_target_snapshot: phase.kcal_target,
+            entries: r.entries,
+            week_hash: entriesHash(r.entries),
+            created_at: now,
+            updated_at: now,
+          };
+          await db.days.add(day);
+          return day;
+        });
+      },
+    },
+
+    pantry: {
+      async list() {
+        return new Map((await db.pantry.toArray()).filter(alive).map((p) => [p.id, p]));
+      },
+      async setStock(foodId, stock) {
+        if (stock && !(Number.isFinite(stock.quantity) && stock.quantity >= 0)) throw new DataError('Quantité invalide.');
+        await writePantry([foodId], (p) => {
+          if (stock && stock.quantity > 0) p.stock = { quantity: stock.quantity, unit: stock.unit, at: p.updated_at };
+          else delete p.stock;
+        });
+      },
+      async setBought(foodIds, period) {
+        if (foodIds.length === 0) return;
+        await writePantry(foodIds, (p) => {
+          if (period) p.bought = { from: period.from, to: period.to };
+          else delete p.bought;
         });
       },
     },

@@ -6,6 +6,7 @@ import type {
   Day,
   Food,
   FoodGroup,
+  PantryItem,
   Period,
   Phase,
   Recipe,
@@ -13,12 +14,13 @@ import type {
   RecipeImage,
   RecipeVersion,
   Template,
+  WeekPlan,
 } from '../domain/types';
 import { outboxMiddleware } from './outbox';
 
 export type SettingRow = { key: string; value: unknown };
 
-/** Tables synchronisées avec le compte (SPEC v1.5 §3, cycle : v1.9, cuisine : v1.14, images : v1.25). Brouillons et réglages restent locaux. */
+/** Tables synchronisées avec le compte (SPEC v1.5 §3, cycle : v1.9, cuisine : v1.14, images : v1.25, semaine type et courses : v1.27). Brouillons et réglages restent locaux. */
 export const SYNCED_TABLES = [
   'foods',
   'recipes',
@@ -32,11 +34,13 @@ export const SYNCED_TABLES = [
   'cookingModes',
   'cookingOverrides',
   'recipeImages',
+  'weekPlans',
+  'pantry',
 ] as const;
 export type SyncedTable = (typeof SYNCED_TABLES)[number];
 
 /** Catalogue : partagé par le foyer, s'il y en a un (SPEC v1.6 §3.1). Le reste est toujours personnel. */
-export const CATALOG_TABLES: readonly SyncedTable[] = ['foods', 'recipes', 'recipeVersions', 'foodGroups', 'cookingModes', 'recipeImages'];
+export const CATALOG_TABLES: readonly SyncedTable[] = ['foods', 'recipes', 'recipeVersions', 'foodGroups', 'cookingModes', 'recipeImages', 'pantry'];
 
 export function isCatalogTable(kind: string): boolean {
   return (CATALOG_TABLES as readonly string[]).includes(kind);
@@ -66,6 +70,9 @@ export class RepeatDB extends Dexie {
   cookingOverrides!: EntityTable<CookingOverride, 'id'>;
   /** v1.25 : image du plat (id = id de la recette), catalogue. */
   recipeImages!: EntityTable<RecipeImage, 'id'>;
+  /** v1.27 : semaine type (personnelle) ; placard et articles cochés (id = id de l'aliment), catalogue. */
+  weekPlans!: EntityTable<WeekPlan, 'id'>;
+  pantry!: EntityTable<PantryItem, 'id'>;
   settings!: EntityTable<SettingRow, 'key'>;
   /** v1.1 : brouillons de l'écran Recette, locaux à l'appareil (jamais exportés). */
   recipeDrafts!: EntityTable<RecipeDraft, 'id'>;
@@ -131,6 +138,18 @@ export class RepeatDB extends Dexie {
     this.version(6)
       .stores({
         recipeImages: 'id',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('syncState')
+          .filter((r: SyncStateRow) => r.key === 'cursor' || r.key.startsWith('cursor:'))
+          .delete();
+      });
+    // v1.27 : semaine type et courses. Même raison que la version 4 : les curseurs repartent de 0.
+    this.version(7)
+      .stores({
+        weekPlans: 'id',
+        pantry: 'id',
       })
       .upgrade(async (tx) => {
         await tx

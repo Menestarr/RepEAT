@@ -18,6 +18,7 @@ import type {
   Food,
   FoodGroup,
   ImageInput,
+  PantryItem,
   Phase,
   Recipe,
   RecipeDraft,
@@ -25,8 +26,10 @@ import type {
   RecipeLine,
   RecipeVersion,
   Settings,
+  Stock,
   Template,
   TemplateEntry,
+  WeekPlan,
 } from '../domain/types';
 
 export type ListOptions = { includeArchived?: boolean };
@@ -189,6 +192,30 @@ export interface TemplateRepo {
   remove(id: string): Promise<void>;
 }
 
+/** Semaine type (SPEC v1.27 §1). */
+export interface WeekPlanRepo {
+  get(): Promise<WeekPlan | undefined>;
+  /** Crée ou remplace la semaine type : 7 jours, lundi d'abord. */
+  save(days: DayEntry[][]): Promise<WeekPlan>;
+  /** Remplace un jour (0 = lundi) ; crée la semaine type au besoin. */
+  setDay(weekday: number, entries: DayEntry[]): Promise<WeekPlan>;
+  /** Arrête la semaine type ; les journées futures générées et non retouchées sont supprimées. */
+  remove(today: string): Promise<void>;
+  /** Crée et met à jour les journées générées. Sans changement, n'écrit ni ne notifie rien. Renvoie le nombre d'écritures. */
+  generate(today: string): Promise<number>;
+  /** Journée de la semaine type à une date sans journée, même si une journée y a été supprimée. */
+  applyTo(date: string): Promise<Day>;
+}
+
+/** Placard et articles cochés (SPEC v1.27 §2), par id d'aliment. */
+export interface PantryRepo {
+  list(): Promise<Map<string, PantryItem>>;
+  /** Reste au placard ; null : plus rien. */
+  setStock(foodId: string, stock: Pick<Stock, 'quantity' | 'unit'> | null): Promise<void>;
+  /** Coche des articles pour une période ; null : décoche. */
+  setBought(foodIds: string[], period: { from: string; to: string } | null): Promise<void>;
+}
+
 /** Début de règles enregistré (tombstones exclus). */
 export type PeriodStart = { id: string; start_date: string };
 
@@ -292,6 +319,8 @@ export type Repos = {
   phases: PhaseRepo;
   days: DayRepo;
   templates: TemplateRepo;
+  weekPlan: WeekPlanRepo;
+  pantry: PantryRepo;
   cycle: CycleRepo;
   cooking: CookingRepo;
   settings: SettingsRepo;

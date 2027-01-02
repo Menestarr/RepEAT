@@ -91,6 +91,12 @@
   <a class="btn" href={href('/cycle')}>{cycleEnabled ? 'Gérer le cycle' : 'Activer'}</a>
 </section>
 
+<section class="card">
+  <h2><span aria-hidden="true">📅</span> Semaine type</h2>
+  <p class="small muted">Les mêmes menus chaque semaine, et la liste de courses qui va avec.</p>
+  <a class="btn" href={href('/semaine-type')}>Ouvrir</a>
+</section>
+
 {#if templates.length > 0}
   <section class="card">
     <h2><span aria-hidden="true">📋</span> Modèles de journée</h2>

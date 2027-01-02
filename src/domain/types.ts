@@ -79,6 +79,8 @@ export type Food = {
   unit_label?: string;
   /** Pas d'arrondi en unités. Défaut : 1. */
   unit_step?: UnitStep;
+  /** Part comestible d'un aliment acheté au poids, en % (v1.27). Absent : 100. Sert seulement à la liste de courses. */
+  edible_pct?: number;
   /** Valeurs d'unité pré-remplies (unitDefaults.ts), pas encore modifiées par l'utilisateur. */
   unit_indicative?: boolean;
   /**
@@ -238,7 +240,24 @@ export type Day = {
   status: 'draft' | 'validated';
   kcal_target_snapshot: number;
   entries: DayEntry[];
+  /** Journée issue de la semaine type (v1.27) : empreinte des entrées générées. Entrées différentes : retouchée. */
+  week_hash?: string;
 } & Timestamps;
+
+/**
+ * Semaine type (v1.27), personnelle : entrées de chaque jour, lundi (0) à dimanche (6). Une seule active, la plus
+ * récente si deux appareils en ont créé une hors ligne.
+ */
+export type WeekPlan = { id: string; days: DayEntry[][] } & Timestamps;
+
+/** Reste au placard, tel qu'acheté (v1.27). `at` : date de la saisie. */
+export type Stock = { quantity: number; unit: 'g' | 'ml' | 'u'; at: string };
+
+/**
+ * Courses d'un aliment (v1.27), catalogue partagé par le foyer ; `id` = id de l'aliment. `bought` : période de la liste
+ * où il est coché.
+ */
+export type PantryItem = { id: string; stock?: Stock; bought?: { from: string; to: string } } & Timestamps;
 
 export type TemplateRecipeEntry = {
   recipe_id: string;
@@ -288,6 +307,9 @@ export type Settings = {
   seen_achievements?: string[];
   /** Recettes dont la conversion (v1.14 §7) est écartée sur cet appareil (« Ne plus proposer »). */
   convert_dismissed?: string[];
+  /** Message envoyé à Claude (v1.27) : code postal de livraison et préférences d'achat. */
+  claude_postal_code?: string;
+  claude_notes?: string;
   ciqual_version: string;
 };
 
