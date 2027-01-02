@@ -27,6 +27,7 @@ import type {
   RecipeVersion,
   Settings,
   Stock,
+  StoreProduct,
   Template,
   TemplateEntry,
   WeekPlan,
@@ -214,6 +215,8 @@ export interface PantryRepo {
   setStock(foodId: string, stock: Pick<Stock, 'quantity' | 'unit'> | null): Promise<void>;
   /** Coche des articles pour une période ; null : décoche. */
   setBought(foodIds: string[], period: { from: string; to: string } | null): Promise<void>;
+  /** Produit Carrefour associé (v1.28) ; null : dissocie. */
+  setProduct(foodId: string, product: StoreProduct | null): Promise<void>;
 }
 
 /** Début de règles enregistré (tombstones exclus). */

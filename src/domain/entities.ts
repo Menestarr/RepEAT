@@ -315,6 +315,14 @@ function checkPantryItem(c: Checker, o: Obj) {
     c.date(o.bought, 'from');
     c.date(o.bought, 'to');
   }
+  if (o.product !== undefined) {
+    if (!isObj(o.product)) throw c.err('« product » invalide.');
+    c.str(o.product, 'gtin');
+    c.num(o.product, 'quantity');
+    if (!((o.product.quantity as number) > 0)) throw c.err('« product.quantity » doit être strictement positive.');
+    c.oneOf(o.product, 'unit', ['g', 'ml', 'u']);
+    for (const k of ['name', 'packaging']) if (o.product[k] !== undefined) c.str(o.product, k);
+  }
   c.timestamps(o);
 }
 

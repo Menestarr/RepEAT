@@ -1,3 +1,4 @@
+import { isValidGtin } from '../domain/barcode';
 import { CIQUAL_VERSION, flagsToKeys, type CiqualFood } from '../ciqual/format';
 import { validateCycleLength, validatePeriodStart } from '../domain/cycle';
 import { nowIso, todayLocal } from '../domain/dates';
@@ -337,7 +338,7 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
         const p: PantryItem = cur && !cur.deleted_at ? { ...cur, updated_at: now } : { id, created_at: cur?.created_at ?? now, updated_at: now };
         change(p);
         // Plus rien à retenir : tombstone.
-        if (p.stock === undefined && p.bought === undefined) p.deleted_at = now;
+        if (p.stock === undefined && p.bought === undefined && p.product === undefined) p.deleted_at = now;
         return p;
       });
       await db.pantry.bulkPut(next);
@@ -904,6 +905,14 @@ export function createDexieRepos(db: RepeatDB, newId: () => string = () => crypt
         await writePantry(foodIds, (p) => {
           if (period) p.bought = { from: period.from, to: period.to };
           else delete p.bought;
+        });
+      },
+      async setProduct(foodId, product) {
+        if (product && !isValidGtin(product.gtin)) throw new DataError('Code-barres invalide.');
+        if (product && !(Number.isFinite(product.quantity) && product.quantity > 0)) throw new DataError('Contenu du paquet invalide.');
+        await writePantry([foodId], (p) => {
+          if (product) p.product = { ...product };
+          else delete p.product;
         });
       },
     },

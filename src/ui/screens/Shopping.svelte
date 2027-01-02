@@ -3,9 +3,10 @@
    * Liste de courses (SPEC v1.11 §2, v1.27 §2 et §3) : journées en brouillon d'une période, pour moi ou pour le foyer,
    * en quantités à acheter, placard déduit ; envoi à Claude.
    */
+  import { adminState, checkAdmin } from '../../admin/status.svelte';
   import { cloudEnabled } from '../../cloud/config';
   import { loadHouseholdDays, sharingState, type SharingState } from '../../cloud/householdDays';
-  import { syncView } from '../../cloud/session.svelte';
+  import { account, syncView } from '../../cloud/session.svelte';
   import { repos } from '../../data';
   import { formatAmount, formatParts } from '../../domain/amountFormat';
   import { addDays, formatAgoFr, formatDateFr, isIsoDate, todayLocal } from '../../domain/dates';
@@ -17,9 +18,11 @@
   import { unitOptionLabel } from '../../domain/units';
   import { mondayOf } from '../../domain/weekPlan';
   import { shareOrCopyText } from '../../platform';
+  import { reelImportBuilt } from '../../reel/enabled';
   import { href, replace, route } from '../router.svelte';
   import { data } from '../store.svelte';
   import BottomSheet from '../components/BottomSheet.svelte';
+  import CarrefourSheet from '../components/CarrefourSheet.svelte';
   import InfoTip from '../components/InfoTip.svelte';
   import { attempt, errorText, notify } from '../toast.svelte';
 
@@ -148,6 +151,17 @@
     else if (res === 'failed') notify('Partage impossible sur cet appareil.', 'error');
   }
 
+  // ---------- Panier Carrefour (SPEC v1.28), administrateurs ----------
+
+  let carrefourOpen = $state(false);
+  const isAdmin = $derived(cloudEnabled && reelImportBuilt && adminState.admin && adminState.userId === account.userId);
+
+  $effect(() => {
+    const uid = account.userId;
+    if (!cloudEnabled || !reelImportBuilt || !uid) return;
+    void import('../../cloud/client').then(({ supabase }) => checkAdmin(uid, supabase()));
+  });
+
   // ---------- Envoi à Claude (SPEC v1.27 §3) ----------
 
   let claudeOpen = $state(false);
@@ -275,7 +289,10 @@
           <button class="small" disabled={remaining === 0} onclick={share}>Partager</button>
         </span>
       </div>
-      <button class="primary wide" disabled={remaining === 0} onclick={() => (claudeOpen = true)}>Envoyer à Claude pour Carrefour</button>
+      {#if isAdmin}
+        <button class="primary wide" disabled={remaining === 0} onclick={() => (carrefourOpen = true)}>Préparer mon panier Carrefour</button>
+      {/if}
+      <button class={['wide', { primary: !isAdmin }]} disabled={remaining === 0} onclick={() => (claudeOpen = true)}>Envoyer à Claude pour Carrefour</button>
       <ul class="items">
         {#each toBuy as l (l.food_id)}
           {const done = $derived(checked.has(l.food_id))}
@@ -334,6 +351,17 @@
     </form>
   {/if}
 </BottomSheet>
+
+{#if isAdmin}
+  <CarrefourSheet
+    open={carrefourOpen}
+    lines={toBuy.filter((l) => !checked.has(l.food_id))}
+    {foods}
+    {pantry}
+    onclose={() => (carrefourOpen = false)}
+    onbought={(ids) => void setChecked(ids, true)}
+  />
+{/if}
 
 <BottomSheet open={claudeOpen} title="Envoyer à Claude" onclose={() => (claudeOpen = false)}>
   <form onsubmit={sendToClaude} novalidate>
