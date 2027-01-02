@@ -122,8 +122,9 @@ async function run(r: CartRequest): Promise<{ result: unknown; tokens: { input: 
   const texts = resultTexts(results[0]!.content);
   if (r.action === 'stores') {
     const stores = readStores(texts, r.service_type);
+    if (!stores) throw bad('unreadable', 'Réponse de Carrefour illisible, réessayez plus tard.');
     if (stores.length === 0) {
-      throw new Failure(404, 'no_store', r.service_type === 'LAD' ? 'Aucune livraison trouvée pour cette adresse : indiquez la rue, le code postal et la ville.' : 'Aucun Drive trouvé près de ce lieu.');
+      throw new Failure(404, 'no_store', r.service_type === 'LAD' ? 'Carrefour ne trouve pas de livraison à cette adresse. Vérifiez la rue, le code postal et la ville, ou essayez le Drive.' : 'Aucun Drive trouvé près de ce lieu.');
     }
     return { result: { stores }, tokens };
   }

@@ -321,7 +321,6 @@ function checkPantryItem(c: Checker, o: Obj) {
     c.num(o.product, 'quantity');
     if (!((o.product.quantity as number) > 0)) throw c.err('« product.quantity » doit être strictement positive.');
     c.oneOf(o.product, 'unit', ['g', 'ml', 'u']);
-    for (const k of ['name', 'packaging']) if (o.product[k] !== undefined) c.str(o.product, k);
   }
   c.timestamps(o);
 }

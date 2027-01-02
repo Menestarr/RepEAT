@@ -261,8 +261,8 @@ export type Stock = { quantity: number; unit: 'g' | 'ml' | 'u'; at: string };
  */
 export type PantryItem = { id: string; stock?: Stock; bought?: { from: string; to: string }; product?: StoreProduct } & Timestamps;
 
-/** Produit Carrefour associé à un aliment (v1.28) : code-barres et contenu du paquet ; nom et format donnés par Carrefour. */
-export type StoreProduct = { gtin: string; quantity: number; unit: Stock['unit']; name?: string; packaging?: string };
+/** Produit Carrefour associé à un aliment (v1.28) : code-barres et contenu du paquet. */
+export type StoreProduct = { gtin: string; quantity: number; unit: Stock['unit'] };
 
 export type TemplateRecipeEntry = {
   recipe_id: string;
